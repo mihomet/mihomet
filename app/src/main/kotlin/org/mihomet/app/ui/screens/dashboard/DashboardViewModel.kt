@@ -115,7 +115,7 @@ class DashboardViewModel(
                 if (_uiState.value.isRootMode && !ServiceState.isRunning.value) {
                     val rootRunning = RootShellManager.isDaemonRunning()
                     if (rootRunning) {
-                        ServiceState.setRunning(true)
+                        ServiceState.setRunning(RunningService.ROOT)
                     }
                 }
                 delay(5000)
