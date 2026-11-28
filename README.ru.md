@@ -19,9 +19,9 @@
   - График трафика и мониторинг скорости в реальном времени.
   - Локализация: русский и английский.
 - **Поддержка современных протоколов:**
-  - VLESS (Reality, Vision), VMess, Shadowsocks (включая 2022), Trojan, Hysteria 2, Hysteria (v1), TUIC.
+  - VLESS (Reality, Vision, post-quantum), VMess, Shadowsocks (включая SS2022), Trojan, Hysteria 1/2, TUIC v5, WireGuard, AnyTLS, ShadowTLS, HTTP/SOCKS5.
 - **Универсальные подписки:**
-  - Автоматическая конвертация форматов (Base64, Sing-box JSON, Clash YAML, ссылки `vless://`/`tuic://`/`hysteria://` и др.).
+  - Автоматическая конвертация форматов (Base64 URI-списки, Clash YAML, sing-box JSON, Xray JSON, WireGuard/AmneziaWG `.conf` и ссылки `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria(2)://`, `tuic://`, `ssh://`, `snell://`, `wg://`, `awg://`).
   - Xray JSONC/Happ-массивы: отдельные пространства тегов, все серверы/пользователи, совместимая маршрутизация. Сохранённый отчёт объясняет пропущенные узлы, правила и параметры; непереносимые требования проверки сервера отклоняются. Clash/Mihomo YAML сохраняется в нативном формате.
   - Отчёт конвертации можно сохранить или отправить без исходных данных. В текущих
     development-сборках есть отдельный подтверждаемый экспорт доступного исходника,
@@ -116,7 +116,9 @@
 adb install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 ```
 
-Release-подпись задаётся переменными окружения `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (в CI — секретами репозитория).
+Для локальной подписанной сборки задайте `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` и `KEY_PASSWORD`.
+
+В GitHub Actions keystore хранится в секрете репозитория `KEYSTORE_BASE64`, workflow декодирует его во временный файл runner-а и передаёт путь как `KEYSTORE_FILE`; остальные три значения подписи хранятся отдельными секретами. Без этих переменных локальная release-сборка остаётся неподписанной.
 
 ---
 

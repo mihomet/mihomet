@@ -121,7 +121,9 @@ Core binaries are **not stored in git** — they are a patched mihomo build (non
 adb install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 ```
 
-Release signing is provided via the `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` environment variables (repo secrets in CI). Without them the release build is left unsigned.
+For a local signed build, set `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`.
+
+The GitHub release workflows keep the keystore in the `KEYSTORE_BASE64` repository secret, decode it into a temporary runner file, and pass that path as `KEYSTORE_FILE`; the other three signing values remain separate repository secrets. Without these variables, a local release build is left unsigned.
 
 ---
 
