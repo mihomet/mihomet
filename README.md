@@ -27,11 +27,10 @@
 - **Universal subscriptions:**
   - Automatic conversion of every popular format: Base64 URI lists, Clash YAML, sing-box JSON, Xray JSON, share links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `tuic://`, `snell://`, `wg://`, `ssh://`), incl. SIP003 plugins (simple-obfs, v2ray-plugin).
   - Xray JSONC/Happ arrays: scoped tags, complete server/user expansion and compatible routing. Persistent per-profile reports explain skipped nodes, rules and options; unsupported server-verification requirements are rejected. Native Clash/Mihomo stays native.
-  - **Unreleased:** conversion reports can be saved or shared without source data.
-    A warning/error report from an import or manual refresh also offers a separately
-    confirmed source export when the input is available, including unimported fields.
-    This extra diagnostic copy stays in memory until the report is dismissed or
-    replaced; reopening a saved profile report cannot recover it.
+  - Conversion reports can be saved or shared without source data. Current development
+    builds also offer a separately confirmed source export when the input is available,
+    including unimported fields. This extra diagnostic copy stays in memory until the
+    report is dismissed or replaced; reopening a saved profile report cannot recover it.
   - Per-subscription custom headers (e.g. a panel access token) — encrypted at rest together with the URL.
   - Global identity settings: custom `User-Agent`, `x-hwid` on/off + override, per-profile overrides with the precedence *profile > global > default*.
   - Content-aware UA fallback: validate every response, prefer balancing/routing content over a flat list, and continue after a partial conversion to seek a less lossy rich response.
@@ -55,18 +54,21 @@
   - External-link imports require explicit confirmation; panel hints (auto-select profile, per-app routing, mode switch) apply only after user consent.
   - The core binary is a patched build from [mihomet/core](https://github.com/mihomet/core), verified by sha256 — and runtime core updates additionally by a signed manifest (rollback on any failure).
   - In-app self-update with a fail-closed verifier: semver, version-info.json binding, versionCode monotonicity and signing-certificate equality before anything is installed.
-  - **Unreleased:** [optional usage analytics](docs/analytics.md) is off by default
-    and requires a supported Aptabase cloud key configured before building the APK,
-    plus user opt-in. It excludes subscription/configuration contents; settings
-    disclose the SDK metadata.
+  - [Optional usage analytics](docs/analytics.md) is off by default and only available
+    in builds made with a supported Aptabase cloud key plus user opt-in. The tagged
+    v1.3.8 release was built without that key. Subscription/configuration contents
+    are excluded; the settings screen discloses the SDK metadata.
 
 ---
 
 ## 📸 Screenshots
 
-| Dashboard | Nodes | Profiles | Settings |
-|---|---|---|---|
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Proxies](docs/screenshots/proxies.png) | ![Profiles](docs/screenshots/profiles.png) | ![Settings](docs/screenshots/settings.png) |
+| Servers | Conversion report | AMOLED settings |
+|---|---|---|
+| ![Servers](docs/promo/media/v1.3.8-servers-api35.png) | ![Conversion report](docs/promo/media/v1.3.8-conversion-report-api35.png) | ![AMOLED settings](docs/promo/media/v1.3.8-amoled-api35.png) |
+
+The gallery uses sanitized API 35 emulator captures; the displayed local endpoints and
+profile names are test data.
 
 ---
 
@@ -131,7 +133,7 @@ Release signing is provided via the `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_A
 - **Storage:** Room 2.8 (profiles and sessions; URLs/headers encrypted), DataStore Preferences (settings)
 - **Network client:** Ktor 3 (subscription downloads, traffic WebSocket, core REST API)
 - **Core:** `libmihomo.so` — a patched build from [mihomet/core](https://github.com/mihomet/core), downloaded at build time (see above)
-- **Quality:** 630+ unit tests, 14 instrumented tests in a CI emulator matrix (API 29/35), Android Lint + detekt, JaCoCo coverage report
+- **Quality:** 700+ unit tests, API 26/API 35 instrumentation coverage, Android Lint + detekt, and a JaCoCo coverage report
 - **Agent/contributor documentation:** [AGENTS.md](AGENTS.md)
 
 ---
@@ -139,8 +141,10 @@ Release signing is provided via the `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_A
 ## 🛡 Trust & threat model (read before installing)
 
 - The project's code is **entirely AI-generated** (ZCode/GLM, Antigravity/Gemini) under the direction of a single maintainer who did not write it by hand and **does not vouch for its security**.
-- **No independent audit with a named auditor exists.** The internal security review of 2026-10-31 (24 findings, all closed) is a self-report, not an external audit.
-- The project is days old: 2 stars, 0 forks, 0 external contributors. Do not treat it like a mature client.
+- **No independent external security audit with a named auditor has been completed.** The
+  internal security review of 2026-10-31 (24 findings, all closed) is a self-report.
+- Current verification covers host checks and emulators. Physical ARM devices, a real VPN
+  tunnel and root/TProxy hardware remain unverified in the latest reports.
 - **Do not use it on your primary phone** for banking or work data. Use a separate profile/device, a throwaway subscription, and avoid the root mode.
 - Verify APKs: the per-release SHA-256 table and the certificate fingerprint `b85405a2fae2ef6df0ce370f8a89d6d68e1216380f919def5b32e060ae3110f4`.
 - An `x-hwid` device header (a stable device identifier) is sent by default — if you distrust your panel, disable it in Settings → Subscriptions.

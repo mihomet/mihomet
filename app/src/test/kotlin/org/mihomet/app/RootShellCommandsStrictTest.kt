@@ -445,6 +445,36 @@ class RootShellCommandsStrictTest {
         )
     }
 
+    @Test
+    fun `core routing refresh follows the new physical network table`() {
+        val v4 = FirewallEngine.buildCoreRoutingRefreshCommands(
+            ipv6Enabled = false,
+            defaultTable = "rmnet_data0"
+        )
+        val v6 = FirewallEngine.buildCoreRoutingRefreshCommands(
+            ipv6Enabled = true,
+            defaultTable = "wlan0"
+        )
+
+        assertEquals(
+            listOf(
+                purgeV4,
+                "ip rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup rmnet_data0 pref ${CoreConstants.POLICY_RULE_PREF_MAIN}",
+                purgeV6
+            ),
+            v4
+        )
+        assertEquals(
+            listOf(
+                purgeV4,
+                "ip rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup wlan0 pref ${CoreConstants.POLICY_RULE_PREF_MAIN}",
+                purgeV6,
+                "ip -6 rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup wlan0 pref ${CoreConstants.POLICY_RULE_PREF_MAIN}"
+            ),
+            v6
+        )
+    }
+
     // ---------- F10: sysctl backup / restore ----------
 
     @Test

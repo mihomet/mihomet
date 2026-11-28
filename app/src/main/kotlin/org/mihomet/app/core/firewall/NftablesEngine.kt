@@ -73,6 +73,12 @@ class NftablesEngine : FirewallEngine {
         val leftover = Shell.cmd("nft list table inet mihomet 2>/dev/null").exec()
         if (leftover.isSuccess) {
             Log.e(TAG, "nftables teardown incomplete: table inet mihomet still present")
+            throw RuntimeException("nftables teardown incomplete: table inet mihomet still present")
+        }
+        if (failed.isNotEmpty()) {
+            throw RuntimeException(
+                "nftables teardown incomplete: ${failed.joinToString("; ")}"
+            )
         }
     }
 

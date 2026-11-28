@@ -57,6 +57,38 @@ interface FirewallEngine {
                     "echo \"\$RPDEF\" > /proc/sys/net/ipv4/conf/default/rp_filter 2>/dev/null || true; " +
                     "rm -f ${CoreConstants.ROOT_SYSCTL_BACKUP_FILE}; fi"
         )
+
+        /**
+         * Rebinds core-owned traffic to the current physical network table after
+         * Wi-Fi/mobile handover. The TPROXY local route is stable; only the
+         * fwmark-666 rule must follow Android's newly selected default table.
+         */
+        fun buildCoreRoutingRefreshCommands(
+            ipv6Enabled: Boolean,
+            defaultTable: String
+        ): List<String> = buildList {
+            add(
+                "while ip rule del pref ${CoreConstants.POLICY_RULE_PREF_MAIN} " +
+                        "fwmark ${CoreConstants.CORE_ROUTING_MARK} 2>/dev/null; do true; done"
+            )
+            add(
+                "ip rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup $defaultTable " +
+                        "pref ${CoreConstants.POLICY_RULE_PREF_MAIN}"
+            )
+            // Always purge stale IPv6 core rules. When IPv6 is disabled, a rule
+            // left by a previous session would still route marked core packets
+            // into a dead interface table.
+            add(
+                "while ip -6 rule del pref ${CoreConstants.POLICY_RULE_PREF_MAIN} " +
+                        "fwmark ${CoreConstants.CORE_ROUTING_MARK} 2>/dev/null; do true; done"
+            )
+            if (ipv6Enabled) {
+                add(
+                    "ip -6 rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup $defaultTable " +
+                            "pref ${CoreConstants.POLICY_RULE_PREF_MAIN}"
+                )
+            }
+        }
     }
 }
 

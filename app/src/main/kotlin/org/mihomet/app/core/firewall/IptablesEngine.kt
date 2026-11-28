@@ -101,11 +101,18 @@ class IptablesEngine : FirewallEngine {
         // Belt-and-braces post-check: our mangle chains must be gone. A chain
         // that still exists means the kernel refused the cleanup — log it
         // instead of swallowing (audit N03: show the actual teardown errors).
+        val leftovers = mutableListOf<String>()
         for (tool in listOf("iptables", "ip6tables")) {
             val leftover = Shell.cmd("$tool -t mangle -nL MIHOMET_PREROUTING 2>/dev/null").exec()
             if (leftover.isSuccess) {
                 Log.e(TAG, "iptables teardown incomplete: $tool mangle chain MIHOMET_PREROUTING still present")
+                leftovers += "$tool: MIHOMET_PREROUTING"
             }
+        }
+        if (failed.isNotEmpty() || leftovers.isNotEmpty()) {
+            throw RuntimeException(
+                "iptables teardown incomplete: " + (failed + leftovers).joinToString("; ")
+            )
         }
     }
 

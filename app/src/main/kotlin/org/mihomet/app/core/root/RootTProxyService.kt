@@ -173,6 +173,21 @@ class RootTProxyService : Service(), KoinComponent {
                     stopSelf()
                 }
             }
+            // Android may recreate a START_STICKY service without the original
+            // intent. Restore root mode exactly like the VPN service does.
+            null -> {
+                val notification = buildNotification(getString(R.string.root_notification_starting))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    )
+                } else {
+                    startForeground(NOTIFICATION_ID, notification)
+                }
+                serviceScope.launch { startProxy() }
+            }
         }
         return START_STICKY
     }
@@ -695,6 +710,7 @@ class RootTProxyService : Service(), KoinComponent {
                     if (activeNet != network) {
                         activeNet = network
                         serviceScope.launch {
+                            refreshCoreRouting()
                             runCatching { apiClientProvider.current().closeAllConnections() }
                         }
                     }
@@ -703,6 +719,7 @@ class RootTProxyService : Service(), KoinComponent {
                     if (activeNet == network) {
                         activeNet = cm.activeNetwork
                         serviceScope.launch {
+                            refreshCoreRouting()
                             runCatching { apiClientProvider.current().closeAllConnections() }
                         }
                     }
@@ -718,6 +735,17 @@ class RootTProxyService : Service(), KoinComponent {
             runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) }
         }
         networkCallback = null
+    }
+
+    private suspend fun refreshCoreRouting() {
+        val settings = runCatching { settingsRepository.settingsFlow.first() }.getOrNull() ?: return
+        rootMutex.withLock {
+            if (isStopping || !ServiceState.isRunning.value) return@withLock
+            firewallManager.refreshCoreRouting(settings.ipv6Enabled)
+                .onFailure { error ->
+                    android.util.Log.e("RootTProxy", "Failed to refresh routing after network change", error)
+                }
+        }
     }
 
     private fun startSpeedUpdates() {
