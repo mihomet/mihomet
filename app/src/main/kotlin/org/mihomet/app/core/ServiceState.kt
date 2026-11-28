@@ -1,5 +1,7 @@
 package org.mihomet.app.core
 
+import android.content.Context
+import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -10,6 +12,10 @@ enum class RunningService {
 }
 
 object ServiceState {
+    private val stateLock = Any()
+    @Volatile
+    private var preferences: SharedPreferences? = null
+
     private val _runningService = MutableStateFlow(RunningService.NONE)
     val runningService = _runningService.asStateFlow()
 
@@ -19,37 +25,81 @@ object ServiceState {
     private val _connectionStartTime = MutableStateFlow<Long?>(null)
     val connectionStartTime = _connectionStartTime.asStateFlow()
 
+    /** Initialize the small durable session marker before either service can report state. */
+    fun initialize(context: Context) {
+        preferences = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
     fun setRunning(service: RunningService) {
         android.util.Log.d("MihometVpn", "ServiceState.setRunning(service=$service)")
-        _runningService.value = service
-        val running = (service != RunningService.NONE)
-        _isRunning.value = running
-        if (running && _connectionStartTime.value == null) {
-            _connectionStartTime.value = System.currentTimeMillis()
-        } else if (!running) {
-            _connectionStartTime.value = null
+        synchronized(stateLock) {
+            if (service == RunningService.NONE) {
+                clearRunningState()
+                return
+            }
+
+            val prefs = preferences
+            val storedService = prefs?.getString(KEY_SERVICE, null)
+            val storedStart = prefs?.getLong(KEY_START_TIME, 0L)?.takeIf { it > 0L }
+            val startTime = resolveConnectionStartTime(
+                currentService = _runningService.value,
+                requestedService = service,
+                currentStartTime = _connectionStartTime.value,
+                persistedService = storedService,
+                persistedStartTime = storedStart,
+                now = System.currentTimeMillis()
+            )
+
+            _runningService.value = service
+            _isRunning.value = true
+            _connectionStartTime.value = startTime
+            prefs?.edit()
+                ?.putString(KEY_SERVICE, service.name)
+                ?.putLong(KEY_START_TIME, startTime)
+                ?.apply()
         }
     }
 
     fun stopService(service: RunningService) {
         android.util.Log.d("MihometVpn", "ServiceState.stopService(service=$service, current=${_runningService.value})")
-        if (_runningService.value == service || service == RunningService.NONE) {
-            _runningService.value = RunningService.NONE
-            _isRunning.value = false
-            _connectionStartTime.value = null
+        synchronized(stateLock) {
+            if (_runningService.value == service || service == RunningService.NONE) {
+                clearRunningState()
+            }
         }
     }
 
-    fun setRunning(running: Boolean) {
-        android.util.Log.d("MihometVpn", "ServiceState.setRunning($running) called")
-        _isRunning.value = running
-        if (running && _connectionStartTime.value == null) {
-            _connectionStartTime.value = System.currentTimeMillis()
-        } else if (!running) {
-            _runningService.value = RunningService.NONE
-            _connectionStartTime.value = null
-        }
+    private fun clearRunningState() {
+        _runningService.value = RunningService.NONE
+        _isRunning.value = false
+        _connectionStartTime.value = null
+        preferences?.edit()
+            ?.remove(KEY_SERVICE)
+            ?.remove(KEY_START_TIME)
+            ?.apply()
     }
+
+    internal fun resolveConnectionStartTime(
+        currentService: RunningService,
+        requestedService: RunningService,
+        currentStartTime: Long?,
+        persistedService: String?,
+        persistedStartTime: Long?,
+        now: Long
+    ): Long {
+        if (currentService == requestedService && currentStartTime != null) return currentStartTime
+
+        val previousService = persistedService?.let { name ->
+            runCatching { RunningService.valueOf(name) }.getOrNull()
+        }
+        return persistedStartTime
+            ?.takeIf { currentService == RunningService.NONE && previousService == requestedService && it > 0L }
+            ?: now
+    }
+
+    private const val PREFS_NAME = "connection_session"
+    private const val KEY_SERVICE = "service"
+    private const val KEY_START_TIME = "start_time"
 
     fun formatDuration(ms: Long): String {
         val totalSec = (ms / 1000).coerceAtLeast(0)

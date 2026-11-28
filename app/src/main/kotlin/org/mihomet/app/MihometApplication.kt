@@ -22,6 +22,7 @@ import org.mihomet.app.data.api.AppLogBuffer
 import org.mihomet.app.data.api.MihomoApiClientProvider
 import org.mihomet.app.data.analytics.AnalyticsTracker
 import org.mihomet.app.data.crypto.SecretsCipher
+import org.mihomet.app.core.ServiceState
 import org.mihomet.app.data.preferences.SettingsRepository
 import org.mihomet.app.data.subs.SubscriptionRefreshWorker
 import org.mihomet.app.di.appModule
@@ -46,6 +47,7 @@ class MihometApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ServiceState.initialize(this)
 
         // Configure LibSu
         Shell.setDefaultBuilder(
