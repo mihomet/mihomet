@@ -16,7 +16,7 @@ class ServiceStateStrictTest {
 
     @Before
     fun resetState() {
-        ServiceState.setRunning(false)
+        ServiceState.setRunning(RunningService.NONE)
     }
 
     @Test
@@ -51,7 +51,7 @@ class ServiceStateStrictTest {
         assertTrue(ServiceState.isRunning.value)
 
         // ...and vice versa
-        ServiceState.setRunning(false)
+        ServiceState.setRunning(RunningService.NONE)
         ServiceState.setRunning(RunningService.VPN)
         ServiceState.stopService(RunningService.ROOT)
         assertEquals(RunningService.VPN, ServiceState.runningService.value)
@@ -85,17 +85,47 @@ class ServiceStateStrictTest {
     }
 
     @Test
-    fun `boolean setRunning false resets the service, true keeps it`() {
+    fun `setting NONE resets the service`() {
         ServiceState.setRunning(RunningService.VPN)
-        ServiceState.setRunning(false)
+        ServiceState.setRunning(RunningService.NONE)
         assertEquals(RunningService.NONE, ServiceState.runningService.value)
         assertFalse(ServiceState.isRunning.value)
 
-        // setRunning(true) only flips the aggregate flag; the service enum is untouched
         ServiceState.setRunning(RunningService.VPN)
-        ServiceState.setRunning(true)
         assertTrue(ServiceState.isRunning.value)
         assertEquals(RunningService.VPN, ServiceState.runningService.value)
+    }
+
+    @Test
+    fun `adopting a surviving root daemon restores its saved connection start`() {
+        val originalStart = 1_795_890_000_000L
+
+        val restoredStart = ServiceState.resolveConnectionStartTime(
+            currentService = RunningService.NONE,
+            requestedService = RunningService.ROOT,
+            currentStartTime = null,
+            persistedService = RunningService.ROOT.name,
+            persistedStartTime = originalStart,
+            now = originalStart + 60_000L
+        )
+
+        assertEquals(originalStart, restoredStart)
+    }
+
+    @Test
+    fun `a stale session from a different service does not set the next start time`() {
+        val now = 1_795_890_000_000L
+
+        val start = ServiceState.resolveConnectionStartTime(
+            currentService = RunningService.NONE,
+            requestedService = RunningService.VPN,
+            currentStartTime = null,
+            persistedService = RunningService.ROOT.name,
+            persistedStartTime = now - 60_000L,
+            now = now
+        )
+
+        assertEquals(now, start)
     }
 
     @Test
