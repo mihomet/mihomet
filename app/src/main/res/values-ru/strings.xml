@@ -148,7 +148,7 @@
     <string name="profile_auto_update_12h">Каждые 12 часов</string>
     <string name="profile_auto_update_24h">Каждые 24 часа</string>
     <string name="profile_headers_title">Заголовки подписки</string>
-    <string name="profile_headers_hint">По одному заголовку в строке: Имя: Значение. Отправляются при каждой загрузке этой подписки поверх глобальных настроек идентификации.</string>
+    <string name="profile_headers_hint">По одному заголовку в строке: Имя: Значение. Они отправляются только при загрузке подписки, а не при проксировании трафика. После сохранения существующего профиля нажмите «Обновить». При редиректе на другой домен передаётся только User-Agent.</string>
     <string name="profile_headers_saved">Заголовки сохранены</string>
     <string name="profiles_headers_error_size">Ввод слишком большой</string>
     <string name="profiles_headers_error_too_many">Слишком много заголовков (макс. %1$d)</string>
