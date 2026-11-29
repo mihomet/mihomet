@@ -504,7 +504,7 @@ class RootShellCommandsStrictTest {
         assertTrue(backupCmd.contains("cat /proc/sys/net/ipv4/ip_forward"))
         assertTrue(backupCmd.contains("cat /proc/sys/net/ipv4/conf/all/rp_filter"))
         assertTrue(backupCmd.contains("cat /proc/sys/net/ipv4/conf/default/rp_filter"))
-        assertTrue(backupCmd.contains("awk 'NF != 1 || \\$1 !~ /^[0-9]+$/"))
+        assertTrue(backupCmd.contains("awk 'NF != 1 || \$1 !~ /^[0-9]+$/"))
         assertTrue("snapshot must be atomically published", backupCmd.contains("mv -f \"$bak.tmp.\$\$\" \"$bak\""))
         assertTrue("failed snapshot must be removed", backupCmd.contains("else rm -f \"$bak.tmp.\$\$\"; exit 1; fi"))
 
