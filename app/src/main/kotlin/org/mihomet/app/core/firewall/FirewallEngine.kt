@@ -21,7 +21,7 @@ interface FirewallEngine {
         /** Preserve the original sysctls once, publishing only a complete snapshot. */
         fun buildSysctlBackupCommands(): List<String> = buildList {
             val bak = CoreConstants.ROOT_SYSCTL_BACKUP_FILE
-            val tmp = "\$bak.tmp.\$\$"
+            val tmp = "$bak.tmp.\$\$"
             add("mkdir -p ${CoreConstants.ROOT_RUN_DIR}")
             val validSnapshot = "awk 'NF != 1 || \\$1 !~ /^[0-9]+$/ { exit 1 } END { if (NR != 3) exit 1 }'"
             add(
