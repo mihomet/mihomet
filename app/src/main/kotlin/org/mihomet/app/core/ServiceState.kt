@@ -1,7 +1,10 @@
 package org.mihomet.app.core
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.SystemClock
+import android.provider.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -13,8 +16,12 @@ enum class RunningService {
 
 object ServiceState {
     private val stateLock = Any()
+
     @Volatile
     private var preferences: SharedPreferences? = null
+
+    @Volatile
+    private var contentResolver: ContentResolver? = null
 
     private val _runningService = MutableStateFlow(RunningService.NONE)
     val runningService = _runningService.asStateFlow()
@@ -22,12 +29,15 @@ object ServiceState {
     private val _isRunning = MutableStateFlow(false)
     val isRunning = _isRunning.asStateFlow()
 
+    /** Monotonic elapsed-realtime timestamp, valid only during the current boot. */
     private val _connectionStartTime = MutableStateFlow<Long?>(null)
     val connectionStartTime = _connectionStartTime.asStateFlow()
 
     /** Initialize the small durable session marker before either service can report state. */
     fun initialize(context: Context) {
-        preferences = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val appContext = context.applicationContext
+        preferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        contentResolver = appContext.contentResolver
     }
 
     fun setRunning(service: RunningService) {
@@ -38,25 +48,36 @@ object ServiceState {
                 return
             }
 
+            val nowElapsed = SystemClock.elapsedRealtime().coerceAtLeast(1L)
+            val currentBootCount = readBootCount()
             val prefs = preferences
             val storedService = prefs?.getString(KEY_SERVICE, null)
-            val storedStart = prefs?.getLong(KEY_START_TIME, 0L)?.takeIf { it > 0L }
-            val startTime = resolveConnectionStartTime(
+            val storedStartElapsed = prefs?.getLong(KEY_START_ELAPSED, 0L)?.takeIf { it > 0L }
+            val storedBootCount = prefs?.getInt(KEY_BOOT_COUNT, -1)?.takeIf { it >= 0 }
+            val startTime = resolveConnectionStartElapsed(
                 currentService = _runningService.value,
                 requestedService = service,
                 currentStartTime = _connectionStartTime.value,
                 persistedService = storedService,
-                persistedStartTime = storedStart,
-                now = System.currentTimeMillis()
+                persistedStartElapsed = storedStartElapsed,
+                persistedBootCount = storedBootCount,
+                currentBootCount = currentBootCount,
+                nowElapsed = nowElapsed
             )
 
             _runningService.value = service
             _isRunning.value = true
             _connectionStartTime.value = startTime
-            prefs?.edit()
+
+            val edit = prefs?.edit()
                 ?.putString(KEY_SERVICE, service.name)
-                ?.putLong(KEY_START_TIME, startTime)
-                ?.apply()
+                ?.putLong(KEY_START_ELAPSED, startTime)
+            if (currentBootCount != null) {
+                edit?.putInt(KEY_BOOT_COUNT, currentBootCount)
+            } else {
+                edit?.remove(KEY_BOOT_COUNT)
+            }
+            edit?.apply()
         }
     }
 
@@ -75,31 +96,44 @@ object ServiceState {
         _connectionStartTime.value = null
         preferences?.edit()
             ?.remove(KEY_SERVICE)
-            ?.remove(KEY_START_TIME)
+            ?.remove(KEY_START_ELAPSED)
+            ?.remove(KEY_BOOT_COUNT)
             ?.apply()
     }
 
-    internal fun resolveConnectionStartTime(
+    private fun readBootCount(): Int? = runCatching {
+        contentResolver?.let { Settings.Global.getInt(it, Settings.Global.BOOT_COUNT, -1) }
+            ?.takeIf { it >= 0 }
+    }.getOrNull()
+
+    /** A monotonic timestamp is reusable only when Android confirms the same boot. */
+    internal fun resolveConnectionStartElapsed(
         currentService: RunningService,
         requestedService: RunningService,
         currentStartTime: Long?,
         persistedService: String?,
-        persistedStartTime: Long?,
-        now: Long
+        persistedStartElapsed: Long?,
+        persistedBootCount: Int?,
+        currentBootCount: Int?,
+        nowElapsed: Long
     ): Long {
         if (currentService == requestedService && currentStartTime != null) return currentStartTime
 
         val previousService = persistedService?.let { name ->
             runCatching { RunningService.valueOf(name) }.getOrNull()
         }
-        return persistedStartTime
-            ?.takeIf { currentService == RunningService.NONE && previousService == requestedService && it > 0L }
-            ?: now
+        if (currentService != RunningService.NONE || previousService != requestedService) return nowElapsed
+
+        return persistedStartElapsed?.takeIf { start ->
+            persistedBootCount != null && persistedBootCount == currentBootCount &&
+                start in 1L..nowElapsed
+        } ?: nowElapsed
     }
 
     private const val PREFS_NAME = "connection_session"
     private const val KEY_SERVICE = "service"
-    private const val KEY_START_TIME = "start_time"
+    private const val KEY_START_ELAPSED = "start_elapsed"
+    private const val KEY_BOOT_COUNT = "boot_count"
 
     fun formatDuration(ms: Long): String {
         val totalSec = (ms / 1000).coerceAtLeast(0)

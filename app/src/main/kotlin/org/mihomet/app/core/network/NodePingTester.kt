@@ -39,6 +39,10 @@ data class ConnectionTestResult(
 
 object NodePingTester {
 
+    /** Convert a monotonic elapsed interval to whole milliseconds without displaying a false 0 ms. */
+    internal fun elapsedLatencyMillis(startNanos: Long, endNanos: Long): Long =
+        ((endNanos - startNanos).coerceAtLeast(0L) / 1_000_000L).coerceAtLeast(1L)
+
     /**
      * Sentinel latency returned by [testIcmpPing] when ICMP as such is not
      * usable on this device (no `ping` binary or the OS refuses the exec) —
@@ -291,18 +295,23 @@ object NodePingTester {
      * End-to-end check of current active connection (latency + public IP + location).
      */
     suspend fun testCurrentConnection(timeoutMs: Int = 3000): ConnectionTestResult = withContext(Dispatchers.IO) {
-        val start = System.currentTimeMillis()
+        val start = System.nanoTime()
+        var conn: HttpURLConnection? = null
         try {
             // Test reachability to Cloudflare trace / Google 204
             val testUrl = URL("https://1.1.1.1/cdn-cgi/trace")
-            val conn = (testUrl.openConnection() as HttpURLConnection).apply {
+            conn = (testUrl.openConnection() as HttpURLConnection).apply {
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
                 setRequestProperty("User-Agent", "Mihomet-Diagnostics")
             }
-            val elapsed = System.currentTimeMillis() - start
+            // responseCode performs DNS/connect/TLS and waits for response headers.
+            // Measure after that blocking operation; measuring just before inputStream
+            // used to report a near-zero duration for every successful check.
+            val responseCode = conn.responseCode
+            if (responseCode !in 200..299) throw java.io.IOException("HTTP $responseCode")
+            val elapsed = elapsedLatencyMillis(start, System.nanoTime())
             val responseBody = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
 
             var ip = ""
             var loc = ""
@@ -320,18 +329,19 @@ object NodePingTester {
         } catch (e: Exception) {
             // Fallback to simple 204
             try {
-                val fbStart = System.currentTimeMillis()
+                conn?.disconnect()
+                conn = null
+                val fbStart = System.nanoTime()
                 val fbUrl = URL(CoreConstants.AUTO_PROBE_URL)
-                val fbConn = (fbUrl.openConnection() as HttpURLConnection).apply {
+                conn = (fbUrl.openConnection() as HttpURLConnection).apply {
                     connectTimeout = timeoutMs
                     readTimeout = timeoutMs
                 }
-                val code = fbConn.responseCode
-                fbConn.disconnect()
+                val code = conn.responseCode
                 if (code == 204 || code == 200) {
                     ConnectionTestResult(
                         isSuccess = true,
-                        latencyMs = System.currentTimeMillis() - fbStart,
+                        latencyMs = elapsedLatencyMillis(fbStart, System.nanoTime()),
                         ip = "OK",
                         location = "OK"
                     )
@@ -341,6 +351,8 @@ object NodePingTester {
             } catch (e2: Exception) {
                 ConnectionTestResult(isSuccess = false, errorMessage = e2.message ?: "timeout")
             }
+        } finally {
+            conn?.disconnect()
         }
     }
 }

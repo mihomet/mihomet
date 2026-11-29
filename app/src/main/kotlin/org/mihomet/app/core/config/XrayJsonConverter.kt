@@ -96,6 +96,8 @@ internal object XrayJsonConverter {
             val routingScope = scopes.maxWithOrNull(compareBy<Scope> { it.balancers.isNotEmpty() }
                 .thenBy { it.item.obj("routing").array("rules").size })
             sourceRules = routingScope?.item?.obj("routing")?.array("rules")?.size ?: 0
+            scopes.filter { it.item.array("inbounds").isNotEmpty() }
+                .forEach { issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${it.index}].inbounds") }
             alternativeRules = scopes.filter { it !== routingScope }
                 .sumOf { it.item.obj("routing").array("rules").size }
             scopes.filter { it !== routingScope && it.item.obj("routing").array("rules").isNotEmpty() }
@@ -108,11 +110,17 @@ internal object XrayJsonConverter {
             if (nodes.isEmpty()) return result("")
 
             val mainName = name("PROXY")
-            val balancers = groups.values.filter { it["type"] != "select" }.map { it["name"].toString() }
+            val childProxies = groups.values
+                .flatMap { (it["proxies"] as? List<*>).orEmpty() }
+                .mapTo(mutableSetOf()) { it.toString() }
             val firstScope = scopes.firstOrNull()
             val firstTarget = firstScope?.defaultTarget
             val defaultTarget = firstTarget?.takeIf { scopes.size == 1 && exists(it) }
-            val mainMembers = (listOfNotNull(defaultTarget) + balancers + nodes.keys).distinct()
+            val mainMembers = (
+                listOfNotNull(defaultTarget) +
+                    groups.values.map { it["name"].toString() } +
+                    nodes.keys.filterNot { it in childProxies }
+                ).distinct()
             groups[mainName] = linkedMapOf("name" to mainName, "type" to "select", "proxies" to mainMembers)
 
             val rules = linkedSetOf<String>()
@@ -130,6 +138,9 @@ internal object XrayJsonConverter {
                     if (rule == null || target == null || !exists(target)) {
                         issue(ConversionIssueCode.UNRESOLVED_REFERENCE, path)
                     } else {
+                        for (field in listOf("ruleTag", "domainMatcher")) {
+                            if (field in rule) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.$field")
+                        }
                         val translated = XrayRouting.convert(rule, target)
                         if (translated == null) issue(ConversionIssueCode.UNSUPPORTED_RULE, path)
                         else { rules.add(translated); importedRules++ }
@@ -290,7 +301,15 @@ internal object XrayJsonConverter {
                 val path = "configs[${scope.index}].routing.balancers[$index]"
                 val selectors = balancer.array("selector").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
                 val members = scope.members.filterKeys { tag -> selectors.any { tag.startsWith(it) } }.values.flatten().distinct()
-                val fallback = scope.targets[balancer.text("fallbackTag")]
+                val fallbackTag = balancer.text("fallbackTag")
+                val fallback = scope.targets[fallbackTag]
+                if (fallbackTag.isNotBlank()) {
+                    if (fallback != null && exists(fallback)) {
+                        issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.fallbackTag")
+                    } else if (members.isNotEmpty()) {
+                        issue(ConversionIssueCode.UNRESOLVED_REFERENCE, "$path.fallbackTag")
+                    }
+                }
                 val selected = members.ifEmpty { if (fallback != null && exists(fallback)) listOf(fallback) else emptyList() }
                 if (selected.isEmpty()) { issue(ConversionIssueCode.UNRESOLVED_REFERENCE, path); return@forEachIndexed }
                 val strategy = balancer.obj("strategy").text("type").ifBlank { "random" }

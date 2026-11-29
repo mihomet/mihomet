@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -158,7 +159,7 @@ class VpnNotificationController(
                 client.streamTraffic()
             }.collect { sample ->
                 val durationStr = ServiceState.connectionStartTime.value?.let { start ->
-                    ServiceState.formatDuration(System.currentTimeMillis() - start)
+                    ServiceState.formatDuration(SystemClock.elapsedRealtime() - start)
                 } ?: ""
                 val speedText = "↓\u00A0${formatSpeed(sample.down)}   ↑\u00A0${formatSpeed(sample.up)}"
                 update(

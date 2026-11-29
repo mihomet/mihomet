@@ -12,10 +12,14 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
+import android.os.SystemClock
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.topjohnwu.superuser.Shell
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,11 +32,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.mihomet.app.R
 import org.mihomet.app.core.CoreConstants
+import org.mihomet.app.core.network.NetworkEligibility
 import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.config.ConfigGenerator
@@ -63,6 +68,13 @@ class RootTProxyService : Service(), KoinComponent {
 
         /** Interval between core REST API readiness probes. */
         private const val CORE_READINESS_INTERVAL_MS = 500L
+
+        /** Grace period for a detached daemon whose PID exists before its API responds. */
+        private const val CORE_UNREADY_GRACE_MS = 15_000L
+
+        /** Wait for Android/OEM network callbacks to publish the active interface. */
+        private const val ACTIVE_INTERFACE_TIMEOUT_MS = 8_000L
+        private const val ACTIVE_INTERFACE_POLL_MS = 250L
 
         /** Uptime (with reachable API) the daemon must reach before the restart counter resets. */
         private const val CORE_STABILITY_DELAY_MS = 30_000L
@@ -154,6 +166,7 @@ class RootTProxyService : Service(), KoinComponent {
                 } else {
                     startForeground(NOTIFICATION_ID, notification)
                 }
+                isStopping = false
                 serviceScope.launch {
                     startProxy()
                 }
@@ -173,6 +186,22 @@ class RootTProxyService : Service(), KoinComponent {
                     stopSelf()
                 }
             }
+            // Android may recreate a START_STICKY service without the original
+            // intent. Restore root mode exactly like the VPN service does.
+            null -> {
+                val notification = buildNotification(getString(R.string.root_notification_starting))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    )
+                } else {
+                    startForeground(NOTIFICATION_ID, notification)
+                }
+                isStopping = false
+                serviceScope.launch { startProxy() }
+            }
         }
         return START_STICKY
     }
@@ -186,10 +215,9 @@ class RootTProxyService : Service(), KoinComponent {
     }
 
     private suspend fun startProxyLocked() {
-        // A fresh start clears a stale stop flag (VPN parity): the mutex
-        // serializes us with any queued user STOP, which still runs right after
-        // this start and wins (it is the last user action).
-        isStopping = false
+        // The start command clears a stale stop flag synchronously in
+        // onStartCommand. Never clear it here: a STOP may arrive while this
+        // coroutine is queued on rootMutex.
         // N06: armed BEFORE the first system-state change (Private DNS / OEM
         // chains recovery, daemon spawn): ANY failure from here on must roll the
         // session back (audit F11). rollbackRootStart() is best-effort and
@@ -308,14 +336,19 @@ class RootTProxyService : Service(), KoinComponent {
             RootShellManager.startDaemon(CoreConstants.ROOT_CONFIG_PATH).getOrThrow()
             rootDaemonStarted = true
 
-            // 5. Setup netfilter firewall rules
+            // 5. Setup netfilter firewall rules. Android can keep policy tables
+            // for both Wi-Fi and cellular; bind the initial lookup to the same
+            // physical interface selected by ConnectivityManager.
+            val preferredInterface = awaitActivePhysicalInterface()
+                ?: error("No active physical network interface is available")
             firewallManager.setup(
                 engineType = settings.firewallEngine,
                 tproxyPort = settings.tproxyPort,
                 dnsPort = settings.dnsPort,
                 perAppMode = settings.perAppMode,
                 appUids = settings.selectedAppUids,
-                ipv6Enabled = settings.ipv6Enabled
+                ipv6Enabled = settings.ipv6Enabled,
+                preferredInterface = preferredInterface
             ).getOrThrow()
 
             // 6. Readiness gate: a PID from nohup proves nothing — the core may die
@@ -382,22 +415,39 @@ class RootTProxyService : Service(), KoinComponent {
             daemonMonitorJob?.cancel()
             daemonMonitorJob = serviceScope.launch {
                 var attempts = 0
-                // Moment of the first alive-detection of the current daemon
+                // Moment of the first ready-detection of the current daemon
                 // generation; null while the daemon is considered unstable.
                 var stableSinceMillis: Long? = null
+                // A detached daemon may keep its PID while its controller is
+                // restarting. Give that transient state a bounded grace period.
+                var unreadySinceMillis: Long? = null
                 while (isActive && !isStopping && org.mihomet.app.core.ServiceState.isRunning.value) {
                     kotlinx.coroutines.delay(10_000)
-                    if (RootShellManager.isDaemonRunning()) {
-                        // First detection opens the stability window; only a daemon
-                        // alive for CORE_STABILITY_DELAY_MS renews the budget.
+                    val ready = isDaemonReady()
+                    if (ready) {
+                        unreadySinceMillis = null
+                        // First readiness detection opens the stability window;
+                        // only a daemon with a reachable API for the full delay
+                        // renews the restart budget.
                         val stableSince = stableSinceMillis
-                            ?: System.currentTimeMillis().also { stableSinceMillis = it }
-                        if (System.currentTimeMillis() - stableSince >= CORE_STABILITY_DELAY_MS) {
+                            ?: SystemClock.elapsedRealtime().also { stableSinceMillis = it }
+                        if (SystemClock.elapsedRealtime() - stableSince >= CORE_STABILITY_DELAY_MS) {
                             attempts = 0
                         }
                         continue
                     }
-                    // Daemon gone: the stability window closes, a round is consumed.
+                    // Any readiness outage closes the stability window, even if
+                    // the daemon remains within the short restart grace period.
+                    stableSinceMillis = null
+                    val now = SystemClock.elapsedRealtime()
+                    val unreadySince = unreadySinceMillis ?: now.also { unreadySinceMillis = it }
+                    if (RootShellManager.isDaemonRunning() && now - unreadySince < CORE_UNREADY_GRACE_MS) {
+                        continue
+                    }
+                    // Daemon gone or its controller stayed unavailable beyond
+                    // the grace period: the stability window closes and a round
+                    // is consumed.
+                    unreadySinceMillis = null
                     stableSinceMillis = null
                     attempts++
                     if (attempts > MAX_DAEMON_RESTARTS) {
@@ -432,11 +482,10 @@ class RootTProxyService : Service(), KoinComponent {
                                 .onFailure { failure -> android.util.Log.e("RootTProxy", "daemon restart failed", failure) }
                         }
                     }
-                    if (RootShellManager.isDaemonRunning()) {
-                        // Fresh PID: reopen the stability window instead of resetting
-                        // attempts immediately (a briefly alive daemon must not renew
-                        // the restart budget).
-                        stableSinceMillis = System.currentTimeMillis()
+                    if (!isStopping && awaitCoreReadiness()) {
+                        // Fresh daemon: reopen the stability window only after
+                        // the REST API is reachable; a PID alone proves nothing.
+                        stableSinceMillis = SystemClock.elapsedRealtime()
                     }
                 }
             }
@@ -466,19 +515,27 @@ class RootTProxyService : Service(), KoinComponent {
      * mirrors the settings the runtime config was generated with.
      */
     private suspend fun awaitCoreReadiness(): Boolean {
-        val deadline = System.currentTimeMillis() + CORE_READINESS_TIMEOUT_MS
+        val deadline = SystemClock.elapsedRealtime() + CORE_READINESS_TIMEOUT_MS
         while (!isStopping) {
             if (!RootShellManager.isDaemonRunning()) return false
-            val answered = runCatching {
-                withTimeout(CORE_READINESS_PROBE_TIMEOUT_MS) {
-                    apiClientProvider.current().getVersion().isSuccess
-                }
-            }.getOrDefault(false)
-            if (answered) return true
-            if (System.currentTimeMillis() >= deadline) break
+            if (isDaemonReady()) return true
+            if (SystemClock.elapsedRealtime() >= deadline) break
             kotlinx.coroutines.delay(CORE_READINESS_INTERVAL_MS)
         }
         return false
+    }
+
+    private suspend fun isDaemonReady(): Boolean {
+        if (!RootShellManager.isDaemonRunning()) return false
+        return try {
+            withTimeoutOrNull(CORE_READINESS_PROBE_TIMEOUT_MS) {
+                apiClientProvider.awaitCurrent().getVersion().isSuccess
+            } ?: false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**
@@ -592,6 +649,44 @@ class RootTProxyService : Service(), KoinComponent {
     private var screenStateReceiver: BroadcastReceiver? = null
     private var isScreenOn = true
 
+    private fun registerScreenStateReceiver() {
+        if (screenStateReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_ON -> {
+                        isScreenOn = true
+                        serviceScope.launch {
+                            val settings = runCatching {
+                                settingsRepository.settingsFlow.first()
+                            }.getOrNull()
+                            if (settings?.showSpeedInNotification == true) {
+                                startSpeedUpdates()
+                            }
+                        }
+                    }
+                    Intent.ACTION_SCREEN_OFF -> {
+                        isScreenOn = false
+                        speedJob?.cancel()
+                        speedJob = null
+                        val content = activeNotificationContent.ifBlank { getString(R.string.tile_connected) }
+                        updateNotification(content)
+                    }
+                }
+            }
+        }
+        screenStateReceiver = receiver
+        registerReceiver(receiver, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        })
+    }
+
+    private fun unregisterScreenStateReceiver() {
+        screenStateReceiver?.let { runCatching { unregisterReceiver(it) } }
+        screenStateReceiver = null
+    }
+
     private fun buildNotification(
         content: String,
         ongoing: Boolean = true,
@@ -645,79 +740,244 @@ class RootTProxyService : Service(), KoinComponent {
     }
 
     private var speedJob: Job? = null
-    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private data class RootNetworkChange(
+        val registration: Long,
+        val selection: Long,
+        val network: Network?
+    )
 
-    private fun registerScreenStateReceiver() {
-        if (screenStateReceiver != null) return
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                when (intent.action) {
-                    Intent.ACTION_SCREEN_ON -> {
-                        isScreenOn = true
-                        serviceScope.launch {
-                            val settings = runCatching {
-                                settingsRepository.settingsFlow.first()
-                            }.getOrNull()
-                            if (settings?.showSpeedInNotification == true) {
-                                startSpeedUpdates()
-                            }
-                        }
-                    }
-                    Intent.ACTION_SCREEN_OFF -> {
-                        isScreenOn = false
-                        speedJob?.cancel()
-                        speedJob = null
-                        val content = activeNotificationContent.ifBlank { getString(R.string.tile_connected) }
-                        updateNotification(content)
-                    }
-                }
+    private val networkTrackerLock = Any()
+    private val networkUpdateMutex = Mutex()
+    private var networkConnectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var networkRegistering = false
+    private var networkTrackerGeneration = 0L
+    private var networkSelectionGeneration = 0L
+    private var hasPublishedNetwork = false
+    private var activePhysicalNetwork: Network? = null
+    private val knownNetworks = linkedMapOf<Network, NetworkCapabilities>()
+
+    private suspend fun awaitActivePhysicalInterface(): String? {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
+        val deadline = SystemClock.elapsedRealtime() + ACTIVE_INTERFACE_TIMEOUT_MS
+        while (!isStopping) {
+            val active = cm.activeNetwork
+            val capabilities = active?.let(cm::getNetworkCapabilities)
+            if (NetworkEligibility.isUsable(capabilities)) {
+                val interfaceName = active?.let { resolvePhysicalInterface(it, cm) }
+                if (!interfaceName.isNullOrBlank()) return interfaceName
             }
+            if (SystemClock.elapsedRealtime() >= deadline) return null
+            kotlinx.coroutines.delay(ACTIVE_INTERFACE_POLL_MS)
         }
-        screenStateReceiver = receiver
-        registerReceiver(receiver, IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
-        })
+        return null
     }
 
-    private fun unregisterScreenStateReceiver() {
-        screenStateReceiver?.let { runCatching { unregisterReceiver(it) } }
-        screenStateReceiver = null
+    private fun resolvePhysicalInterface(network: Network?, cm: ConnectivityManager? = networkConnectivityManager): String? {
+        if (network == null || cm == null) return null
+        return runCatching { cm.getLinkProperties(network)?.interfaceName }.getOrNull()
     }
 
     private fun registerNetworkTracker() {
-        if (networkCallback != null) return
+        val registration = synchronized(networkTrackerLock) {
+            if (networkCallback != null || networkRegistering) return
+            networkRegistering = true
+            networkTrackerGeneration++
+            networkSelectionGeneration = 0L
+            hasPublishedNetwork = false
+            activePhysicalNetwork = null
+            knownNetworks.clear()
+            networkTrackerGeneration
+        }
+        var callbackRegistered = false
+        var registeredCallback: ConnectivityManager.NetworkCallback? = null
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val callback = object : ConnectivityManager.NetworkCallback() {
-                private var activeNet: Network? = cm.activeNetwork
-                override fun onAvailable(network: Network) {
-                    if (activeNet != network) {
-                        activeNet = network
-                        serviceScope.launch {
-                            runCatching { apiClientProvider.current().closeAllConnections() }
-                        }
-                    }
-                }
-                override fun onLost(network: Network) {
-                    if (activeNet == network) {
-                        activeNet = cm.activeNetwork
-                        serviceScope.launch {
-                            runCatching { apiClientProvider.current().closeAllConnections() }
-                        }
-                    }
+            val abortedBeforeCallback = synchronized(networkTrackerLock) {
+                if (networkTrackerGeneration != registration || !networkRegistering) {
+                    true
+                } else {
+                    networkConnectivityManager = cm
+                    false
                 }
             }
-            networkCallback = callback
-            cm.registerDefaultNetworkCallback(callback)
-        } catch (_: Exception) {}
+            if (abortedBeforeCallback) return
+
+            fun publishSelectedNetwork(force: Boolean = false) {
+                val change = synchronized(networkTrackerLock) {
+                    if (networkTrackerGeneration != registration || networkCallback == null) return
+                    val selected = NetworkEligibility.choose(cm.activeNetwork, knownNetworks)
+                    if (!force && hasPublishedNetwork && activePhysicalNetwork == selected) return
+                    hasPublishedNetwork = true
+                    activePhysicalNetwork = selected
+                    networkSelectionGeneration++
+                    RootNetworkChange(registration, networkSelectionGeneration, selected)
+                }
+                serviceScope.launch { applyNetworkChange(change) }
+            }
+
+            fun updateKnownNetwork(network: Network, capabilities: NetworkCapabilities?) {
+                synchronized(networkTrackerLock) {
+                    if (networkTrackerGeneration != registration || networkCallback == null) return
+                    if (NetworkEligibility.isUsable(capabilities)) {
+                        capabilities?.let { knownNetworks[network] = it }
+                    } else {
+                        knownNetworks.remove(network)
+                    }
+                }
+                publishSelectedNetwork()
+            }
+
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    updateKnownNetwork(network, cm.getNetworkCapabilities(network))
+                }
+
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                    updateKnownNetwork(network, capabilities)
+                }
+
+                override fun onLinkPropertiesChanged(
+                    network: Network,
+                    linkProperties: android.net.LinkProperties
+                ) {
+                    // Android may publish the active network before its interface
+                    // and routes are available. Retry routing once LinkProperties
+                    // arrive even though the selected Network object is unchanged.
+                    publishSelectedNetwork(force = true)
+                }
+
+                override fun onLost(network: Network) {
+                    synchronized(networkTrackerLock) {
+                        if (networkTrackerGeneration != registration || networkCallback == null) return
+                        knownNetworks.remove(network)
+                    }
+                    publishSelectedNetwork()
+                }
+            }
+            registeredCallback = callback
+
+            // Hold the state lock across platform registration so a concurrent
+            // stop cannot unregister a callback before it has been registered.
+            val abortedDuringCallback = synchronized(networkTrackerLock) {
+                if (networkTrackerGeneration != registration || !networkRegistering) {
+                    true
+                } else {
+                    cm.registerNetworkCallback(
+                        NetworkRequest.Builder()
+                            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                            .build(),
+                        callback
+                    )
+                    callbackRegistered = true
+                    networkCallback = callback
+                    networkRegistering = false
+                    false
+                }
+            }
+            if (abortedDuringCallback) return
+
+            // Seed existing physical networks for OEMs that do not replay every
+            // matching callback after a root service starts.
+            cm.allNetworks.forEach { network ->
+                updateKnownNetwork(network, cm.getNetworkCapabilities(network))
+            }
+            publishSelectedNetwork()
+        } catch (e: Exception) {
+            val (cm, callbackToUnregister) = synchronized(networkTrackerLock) {
+                val state = networkConnectivityManager to (if (callbackRegistered) registeredCallback else networkCallback)
+                if (networkTrackerGeneration == registration) {
+                    networkTrackerGeneration++
+                    networkSelectionGeneration++
+                    networkRegistering = false
+                    networkCallback = null
+                    networkConnectivityManager = null
+                    activePhysicalNetwork = null
+                    hasPublishedNetwork = false
+                    knownNetworks.clear()
+                }
+                state
+            }
+            runCatching { callbackToUnregister?.let { cm?.unregisterNetworkCallback(it) } }
+            serviceScope.launch {
+                rootMutex.withLock {
+                    if (!isStopping && ServiceState.isRunning.value) {
+                        firewallManager.clearCoreRouting()
+                            .onFailure { error ->
+                                android.util.Log.e("RootTProxy", "Failed to clear routing after network callback failure", error)
+                            }
+                    }
+                }
+                try {
+                    apiClientProvider.awaitCurrent().closeAllConnections()
+                } catch (_: Exception) {
+                    // Registration already failed; connection cleanup is best-effort.
+                }
+            }
+            android.util.Log.w("RootTProxy", "Failed to register network callback: ${e.message}")
+        }
     }
 
     private fun unregisterNetworkTracker() {
-        networkCallback?.let {
-            runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) }
+        val (cm, callback) = synchronized(networkTrackerLock) {
+            networkTrackerGeneration++
+            networkSelectionGeneration++
+            val state = networkConnectivityManager to networkCallback
+            networkCallback = null
+            networkRegistering = false
+            networkConnectivityManager = null
+            activePhysicalNetwork = null
+            hasPublishedNetwork = false
+            knownNetworks.clear()
+            state
         }
-        networkCallback = null
+        runCatching { callback?.let { cm?.unregisterNetworkCallback(it) } }
+    }
+
+    private fun isCurrentNetworkChange(change: RootNetworkChange): Boolean =
+        synchronized(networkTrackerLock) {
+            networkTrackerGeneration == change.registration &&
+                networkSelectionGeneration == change.selection &&
+                networkCallback != null
+        }
+
+    private suspend fun applyNetworkChange(change: RootNetworkChange) {
+        networkUpdateMutex.withLock networkUpdate@{
+            if (!isCurrentNetworkChange(change)) return@networkUpdate
+            val settings = if (change.network != null) {
+                runCatching { settingsRepository.settingsFlow.first() }.getOrNull()
+            } else {
+                null
+            }
+            val interfaceName = change.network?.let { resolvePhysicalInterface(it) }
+            rootMutex.withLock rootLock@{
+                if (!isCurrentNetworkChange(change) || isStopping || !ServiceState.isRunning.value) {
+                    return@rootLock
+                }
+                // Never leave the previous network's policy table in place when
+                // the new network is unknown or its LinkProperties are not ready.
+                val result = if (change.network == null || interfaceName == null || settings == null) {
+                    firewallManager.clearCoreRouting()
+                } else {
+                    firewallManager.refreshCoreRouting(
+                        ipv6Enabled = settings.ipv6Enabled,
+                        preferredInterface = interfaceName
+                    )
+                }
+                result.onFailure { error ->
+                    android.util.Log.e("RootTProxy", "Failed to update routing after network change", error)
+                }
+            }
+            if (!isCurrentNetworkChange(change)) return@networkUpdate
+            try {
+                apiClientProvider.awaitCurrent().closeAllConnections()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.d("RootTProxy", "Connection flush after network change failed: ${e.message}")
+            }
+        }
     }
 
     private fun startSpeedUpdates() {
@@ -731,7 +991,7 @@ class RootTProxyService : Service(), KoinComponent {
                 client.streamTraffic()
             }.collect { sample ->
                 val durationStr = ServiceState.connectionStartTime.value?.let { start ->
-                    ServiceState.formatDuration(System.currentTimeMillis() - start)
+                    ServiceState.formatDuration(SystemClock.elapsedRealtime() - start)
                 } ?: ""
                 val speedText = "↓\u00A0${formatSpeed(sample.down)}   ↑\u00A0${formatSpeed(sample.up)}"
                 updateNotification(

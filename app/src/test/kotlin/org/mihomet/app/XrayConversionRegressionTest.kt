@@ -119,6 +119,62 @@ class XrayConversionRegressionTest {
         assertTrue((output["rules"] as List<String>).first().endsWith(",fast"))
     }
 
+    @Test fun `only the first tier member stays at root as the configured default`() {
+        val tiers = (9..11).joinToString(",") { index ->
+            node("TIER1-$index", "credential-$index").replace("example.com", "node-$index.example.com")
+        }
+        val source = config(
+            "$tiers,${node("standalone", "standalone-credential")}",
+            """, "routing":{"balancers":[{"tag":"tier1","selector":["TIER1-"],"strategy":{"type":"leastPing"}}]}"""
+        )
+        val output = map(source)
+        val groups = output["proxy-groups"] as List<Map<String, Any>>
+        val tierGroup = groups.first { it["name"] == "tier1" }
+        val root = groups.first { it["name"] == "PROXY" }
+
+        assertEquals(listOf("TIER1-9", "TIER1-10", "TIER1-11"), tierGroup["proxies"])
+        assertEquals(listOf("TIER1-9", "tier1", "standalone"), root["proxies"])
+        assertEquals(setOf("TIER1-9", "TIER1-10", "TIER1-11", "standalone"), proxies(output).map { it["name"] }.toSet())
+    }
+
+    @Test fun `first outbound stays the default when it is also a balancer member`() {
+        val source = config(
+            "${node("node-a", "a")},${node("node-b", "b")}",
+            """, "routing":{"balancers":[{"tag":"fast","selector":["node-"],"strategy":{"type":"leastPing"}}]}"""
+        )
+        val output = map(source)
+        val groups = output["proxy-groups"] as List<Map<String, Any>>
+        val root = groups.first { it["name"] == "PROXY" }
+
+        assertEquals("node-a", (root["proxies"] as List<String>).first())
+        assertEquals(listOf("node-a", "node-b"), groups.first { it["name"] == "fast" }["proxies"])
+    }
+
+    @Test fun `balancer fallbackTag is reported instead of silently dropped`() {
+        val source = config(
+            "${node("node-a", "a")},${node("node-b", "b")},${node("escape", "escape")}",
+            """, "routing":{"balancers":[{"tag":"fast","selector":["node-"],"fallbackTag":"escape","strategy":{"type":"leastPing"}}]}"""
+        )
+        val result = outcome(source)
+        val output = Yaml().load<Map<String, Any>>(result.yaml)
+        val group = (output["proxy-groups"] as List<Map<String, Any>>).first { it["name"] == "fast" }
+
+        assertEquals(listOf("node-a", "node-b"), group["proxies"])
+        assertTrue(result.report!!.issues.any {
+            it.code == ConversionIssueCode.UNSUPPORTED_FIELD &&
+                it.path == "configs[0].routing.balancers[0].fallbackTag"
+        })
+
+        val missing = outcome(config(
+            "${node("node-a", "a")},${node("node-b", "b")}",
+            """, "routing":{"balancers":[{"tag":"fast","selector":["node-"],"fallbackTag":"missing","strategy":{"type":"leastPing"}}]}"""
+        ))
+        assertTrue(missing.report!!.issues.any {
+            it.code == ConversionIssueCode.UNRESOLVED_REFERENCE &&
+                it.path == "configs[0].routing.balancers[0].fallbackTag"
+        })
+    }
+
     @Test fun `invalid transport and cyclic or missing chains cannot produce fake usable nodes`() {
         val badTransport = outcome(config(node(extra = """, "streamSettings":{"network":"kcp"}""")))
         assertEquals("", badTransport.yaml)

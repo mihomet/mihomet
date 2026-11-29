@@ -212,13 +212,13 @@ class MihomoApiClientStrictTest {
     }
 
     @Test
-    fun `testGroupDelay maps non-2xx to empty map`() = runTest {
+    fun `testGroupDelay returns failure on non-2xx`() = runTest {
         server.enqueue(MockResponse().setResponseCode(500))
 
         val result = client().testGroupDelay("PROXY")
 
-        assertTrue(result.isSuccess)
-        assertEquals(emptyMap<String, Int>(), result.getOrThrow())
+        assertTrue("non-2xx must surface as Result.failure, got $result", result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("500"))
     }
 
     // ----------------------------------------------------------- connections
@@ -386,6 +386,17 @@ class MihomoApiClientStrictTest {
     }
 
     // ------------------------------------------------------------- lifecycle (P2.3)
+
+    @Test
+    fun `closed client completes websocket flow without reconnecting`() = runTest {
+        val isolated = client()
+        isolated.close()
+
+        val samples = isolated.streamTraffic().toList()
+
+        assertTrue(samples.isEmpty())
+        assertNull("closed client must not open a websocket", server.takeRequest(250, TimeUnit.MILLISECONDS))
+    }
 
     @Test
     fun `close releases the engine and is idempotent`() = runTest {

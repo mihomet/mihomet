@@ -82,7 +82,7 @@ the time of the study, not a promise of complete cross-core equivalence.
 | `sing-box://import-remote?url=` | SFA | ✅ |
 | `happ://add/<base64-payload>` | one-tap node add | ✅ |
 | `happ://routing/add|onadd/{base64-JSON}` | routing profile (GlobalProxy, DirectSites…) | ✅ (onadd = import + activate) |
-| `happ://crypt4/`, `crypt5/` | encrypted subscription (AES-128-GCM, `crypto.happ.su`) | ✅ decryption per spec (keyring in DataStore, IV 'kkkkkkkkkkkk', tag in encrypt-tag); keyring UI ready (Settings → Advanced) |
+| `happ://crypt4/`, `crypt5/` | encrypted link that hides the subscription URL | passed through; the link envelope is not decrypted, and the response keyring does not apply |
 | `incy://add/<url>`, `incy://import/{data}` | Incy | ✅ |
 | `incy://crypt1/<payload>` | base64url(iv‖ct‖tag) | passthrough (warning) |
 | `incy://connect|disconnect|toggle`, `mihomet://start|stop` | VPN control via link | ✅ (MainActivity.handleControlLink) |
@@ -118,8 +118,7 @@ Subscriptions → User-Agent = `ClashMetaForAndroid/2.11.5.Meta` (or a per-subsc
   `Subscription-Always-Hwid-Enable`, `Tun-Mode`, `Per-App-Proxy-Mode/List`, `encrypt-tag`.
 - Incy adds: `support-url`, `announce-url`, `banner-*`, `sort-order` (`base64:<…>`),
   `fragmentation-*`, `noises-*`.
-- Subscription content encryption: AES-128-GCM, IV `"kkkkkkkkkkkk"`, tag `encrypt-tag`
-  (mihomet does not support this yet — passthrough with a warning).
+- Separate response-body encryption: handled only when the response has `encrypt-tag`, the URL supplies a key ID, and the provider has supplied the corresponding key out of band. This optional provider-specific keyring is unrelated to `happ://crypt4/` / `crypt5/`; ordinary subscriptions do not need it.
 
 ## Borrowed patterns (FlClash / CMFA) — already in mihomet
 

@@ -26,16 +26,20 @@ object RootShellManager {
             val res = Shell.cmd(
                 "if [ -f ${CoreConstants.ROOT_PID_FILE} ]; then " +
                         "PID=\$(cat ${CoreConstants.ROOT_PID_FILE}); " +
-                        "if kill -0 \$PID 2>/dev/null; then echo ALIVE; else echo DEAD; fi; " +
+                        "case \"\$PID\" in ''|*[!0-9]*) echo DEAD;; " +
+                        "*) if kill -0 \"\$PID\" 2>/dev/null && " +
+                        "[ -e /proc/\$PID/exe ] && " +
+                        "[ \"\$(readlink -f /proc/\$PID/exe 2>/dev/null)\" = \"${CoreConstants.ROOT_BIN_PATH}\" ]; " +
+                        "then echo ALIVE; else echo DEAD; fi;; esac; " +
                         "else echo DEAD; fi"
             ).exec()
-            res.out.any { it.trim() == "ALIVE" }
+            res.isSuccess && res.out.any { it.trim() == "ALIVE" }
         }.getOrDefault(false)
     }
 
     fun startDaemon(configPath: String): Result<Int> = runCatching {
         // Stop any running instance first
-        stopDaemon()
+        stopDaemon().getOrThrow()
 
         // 1. OnePlus / Realme / ColorOS Android 16 fix: snapshot the custom OEM
         //    DNS reject chains in the kernel's own iptables-save format (F09 —
@@ -115,7 +119,25 @@ object RootShellManager {
     }
 
     fun stopDaemon(): Result<Unit> = runCatching {
-        Shell.cmd(*buildStopDaemonCommands().toTypedArray()).exec()
+        val failures = buildStopDaemonCommands().mapIndexedNotNull { index, command ->
+            val result = Shell.cmd(command).exec()
+            if (result.isSuccess) {
+                null
+            } else {
+                val details = (result.err + result.out)
+                    .filter { it.isNotBlank() }
+                    .takeLast(3)
+                    .joinToString("; ")
+                    .take(300)
+                "command[$index] failed${details.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""}"
+            }
+        }
+        if (failures.isNotEmpty()) {
+            throw IllegalStateException("Failed to stop root daemon: ${failures.joinToString("; ")}")
+        }
+        if (isDaemonRunning()) {
+            throw IllegalStateException("Root daemon is still running after stop")
+        }
     }
 
     /**
@@ -144,9 +166,14 @@ object RootShellManager {
     fun buildStopDaemonCommands(): List<String> = listOf(
         "if [ -f ${CoreConstants.ROOT_PID_FILE} ]; then " +
                 "PID=\$(cat ${CoreConstants.ROOT_PID_FILE}); " +
-                "kill -15 \$PID 2>/dev/null; " +
+                "case \"\$PID\" in ''|*[!0-9]*) ;; " +
+                "*) if kill -0 \"\$PID\" 2>/dev/null && " +
+                "[ -e /proc/\$PID/exe ] && " +
+                "[ \"\$(readlink -f /proc/\$PID/exe 2>/dev/null)\" = \"${CoreConstants.ROOT_BIN_PATH}\" ]; then " +
+                "kill -15 \"\$PID\" 2>/dev/null; " +
                 "sleep 0.2; " +
-                "kill -9 \$PID 2>/dev/null; " +
+                "kill -9 \"\$PID\" 2>/dev/null; " +
+                "fi;; esac; " +
                 "rm -f ${CoreConstants.ROOT_PID_FILE}; " +
                 "fi; ",
         // F10: name-based `killall mihomo` / `killall libmihomo.so` murdered a

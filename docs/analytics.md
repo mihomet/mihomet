@@ -1,8 +1,8 @@
 # Analytics
 
-Mihomet analytics is optional and disabled by default. This integration is in
-`Unreleased`; the published v1.3.8 does not include it. It uses the Aptabase
-Kotlin SDK only after the user enables the setting.
+Mihomet analytics is optional and disabled by default. The integration is available
+in development builds; the published v1.3.8 release was built without an Aptabase
+app key. It uses the Aptabase Kotlin SDK only after the user enables the setting.
 
 ## Build configuration
 

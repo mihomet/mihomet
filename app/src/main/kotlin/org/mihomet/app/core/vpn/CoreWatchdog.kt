@@ -1,5 +1,6 @@
 package org.mihomet.app.core.vpn
 
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -48,6 +49,9 @@ class CoreWatchdog(
         /** Re-runs the core start ([MihometVpnService.startVpnInternal]) with the mutex held. */
         suspend fun restartCore()
 
+        /** Returns true only when this process and its controller/TUN are usable. */
+        suspend fun isCoreReady(process: Process): Boolean
+
         /** stopForeground(REMOVE) + stopSelf(). */
         fun teardownForegroundService()
 
@@ -63,6 +67,9 @@ class CoreWatchdog(
 
         /** Uptime (with reachable API) the core must reach before the restart counter resets. */
         const val CORE_STABILITY_DELAY_MS = 30_000L
+
+        /** Retry interval for a transient controller outage during the stability window. */
+        const val CORE_STABILITY_PROBE_INTERVAL_MS = 1_000L
     }
 
     /**
@@ -167,13 +174,25 @@ class CoreWatchdog(
      */
     fun scheduleStabilityReset(process: Process) {
         scope.launch {
-            delay(CORE_STABILITY_DELAY_MS)
-            if (!hooks.isStopping() && hooks.currentProcess() === process && process.isAlive) {
-                android.util.Log.d(
-                    "MihometVpn",
-                    "Core stable for ${CORE_STABILITY_DELAY_MS / 1000}s — coreRestartAttempts reset"
-                )
-                coreRestartAttempts = 0
+            var readySince: Long? = null
+            while (!hooks.isStopping() && hooks.currentProcess() === process && process.isAlive) {
+                if (hooks.isCoreReady(process)) {
+                    val now = SystemClock.elapsedRealtime()
+                    val since = readySince ?: now.also { readySince = it }
+                    if (now - since >= CORE_STABILITY_DELAY_MS) {
+                        android.util.Log.d(
+                            "MihometVpn",
+                            "Core stable for ${CORE_STABILITY_DELAY_MS / 1000}s — coreRestartAttempts reset"
+                        )
+                        coreRestartAttempts = 0
+                        return@launch
+                    }
+                } else {
+                    // Stability means uninterrupted readiness. A controller or TUN
+                    // outage closes the window even if the process itself survives.
+                    readySince = null
+                }
+                delay(CORE_STABILITY_PROBE_INTERVAL_MS)
             }
         }
     }

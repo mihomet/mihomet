@@ -305,8 +305,6 @@ internal object XrayOutboundParser {
                 "public-key" to (realitySettings["publicKey"]?.jsonPrimitive?.contentOrNull ?: ""),
                 "short-id" to (realitySettings["shortId"]?.jsonPrimitive?.contentOrNull ?: "")
             )
-            val spiderX = realitySettings["spiderX"]?.jsonPrimitive?.contentOrNull
-            if (!spiderX.isNullOrBlank()) realityOpts["spider-x"] = spiderX
             map["reality-opts"] = realityOpts
             val fp = realitySettings["fingerprint"]?.jsonPrimitive?.contentOrNull ?: ""
             if (fp.isNotBlank()) map["client-fingerprint"] = fp

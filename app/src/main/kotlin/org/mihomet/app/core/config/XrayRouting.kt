@@ -10,6 +10,9 @@ internal object XrayRouting {
 
     fun convert(rule: JsonObject, target: String): String? {
         if ((rule["type"] as? JsonPrimitive)?.contentOrNull.let { it != null && it != "field" }) return null
+        // domainMatcher changes how domain conditions are interpreted; importing
+        // them without an equivalent Mihomo matcher would broaden the rule.
+        if ("domainMatcher" in rule) return null
         if (rule.keys.any { it !in known }) return null
         val clauses = mutableListOf<String>()
         for ((field, value) in rule) {

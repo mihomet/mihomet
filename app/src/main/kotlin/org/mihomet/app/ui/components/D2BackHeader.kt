@@ -22,11 +22,19 @@ fun D2BackHeader(
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            D2IconAction(Icons.AutoMirrored.Filled.ArrowBack, backContentDescription, onBack,
-                tint = MaterialTheme.colorScheme.onSurface)
+            D2IconAction(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                backContentDescription,
+                onBack,
+                tint = MaterialTheme.colorScheme.onSurface
+            )
             Spacer(Modifier.weight(1f))
             trailing()
         }
-        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+        )
     }
 }

@@ -12,16 +12,17 @@ class NftablesEngine : FirewallEngine {
         tproxyPort: Int,
         perAppMode: PerAppMode,
         appUids: Set<Int>,
-        ipv6Enabled: Boolean
+        ipv6Enabled: Boolean,
+        preferredInterface: String?
     ): Result<Unit> = runCatching {
-        teardown(ipv6Enabled)
+        // Resolve routing before changing firewall state. Never install rules that
+        // pin core traffic to a guessed interface when the device has no route.
+        val defaultTable = DefaultTableProbe.detect(preferredInterface)
+            ?: error("No usable physical-network routing table is available")
+        teardown(ipv6Enabled).getOrThrow()
 
-        // 1. Detect active default network table (WiFi / Mobile Data) and apply
-        //    the routing rules with per-command verification (audit N03): the
-        //    mandatory `ip rule add` / `ip route add` commands run individually
-        //    and abort the setup on a non-zero exit, the self-guarded optionals
-        //    run as one best-effort batch.
-        val defaultTable = DefaultTableProbe.detect()
+        // Apply routing with per-command verification: mandatory commands run
+        // individually; self-guarded optional commands run as a best-effort batch.
         val optionalBatch = mutableListOf<String>()
         for (spec in buildRoutingSpecs(ipv6Enabled, defaultTable)) {
             if (spec.mandatory) {
@@ -73,6 +74,12 @@ class NftablesEngine : FirewallEngine {
         val leftover = Shell.cmd("nft list table inet mihomet 2>/dev/null").exec()
         if (leftover.isSuccess) {
             Log.e(TAG, "nftables teardown incomplete: table inet mihomet still present")
+            throw IllegalStateException("nftables teardown incomplete: table inet mihomet still present")
+        }
+        if (failed.isNotEmpty()) {
+            throw IllegalStateException(
+                "nftables teardown incomplete: ${failed.joinToString("; ")}"
+            )
         }
     }
 
@@ -107,7 +114,9 @@ class NftablesEngine : FirewallEngine {
         fun buildRoutingSpecs(
             ipv6Enabled: Boolean,
             defaultTable: String = DefaultTableProbe.FALLBACK
-        ): List<FirewallSetupCommand> = buildList {
+        ): List<FirewallSetupCommand> {
+            require(DefaultTableProbe.isSafeTable(defaultTable)) { "Invalid routing table" }
+            return buildList {
             // Purge stale fwmark-666 rules from previous sessions on other networks —
             // a rule pointing at a dead network blackholes every core DNS query.
             // F10: filtered by our fwmark — a bare `pref 100` loop would also delete
@@ -129,6 +138,7 @@ class NftablesEngine : FirewallEngine {
                 add(m("ip -6 rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup $defaultTable pref ${CoreConstants.POLICY_RULE_PREF_MAIN}"))
                 add(m("ip -6 rule add fwmark ${CoreConstants.TPROXY_MARK_IPV6} table ${CoreConstants.POLICY_ROUTING_TABLE} pref ${CoreConstants.POLICY_RULE_PREF_LOCAL}"))
                 add(m("ip -6 route add local ::/0 dev lo table ${CoreConstants.POLICY_ROUTING_TABLE}"))
+            }
             }
         }
 

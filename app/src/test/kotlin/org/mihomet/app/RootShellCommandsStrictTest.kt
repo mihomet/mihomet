@@ -93,8 +93,9 @@ class RootShellCommandsStrictTest {
     private val bak = CoreConstants.ROOT_SYSCTL_BACKUP_FILE
 
     private val allowedNumbers = setOf(
-        0, 1, 2, // shell redirects: 2>/dev/null, 2>&1; head/tail line indexes
-        4, 6     // per-family save/tmp-file suffixes (.oplus_v4.rules[.tmp]) / "ip -6"
+        0, 1, 2, 3, // shell redirects and the three snapshotted sysctls
+        4, 6,       // per-family save/tmp-file suffixes / "ip -6"
+        9, 77       // SIGKILL and restrictive umask 077
     )
 
     /** The exact fwmark-filtered purge loops (F10) — shared by both engines. */
@@ -390,6 +391,12 @@ class RootShellCommandsStrictTest {
         // never a broad pattern kill
         assertFalse("stopDaemon must never use 'pkill -9 -f'", joined.contains("pkill -9 -f"))
 
+        val pidBlock = cmds.first { "PID=\$(cat" in it }
+        assertTrue("pid must be accepted only when it is numeric", pidBlock.contains("*[!0-9]*"))
+        assertTrue("pid liveness must verify the executable path", pidBlock.contains("readlink -f /proc/\$PID/exe"))
+        assertTrue("pid liveness must match Mihomet's exact binary", pidBlock.contains(CoreConstants.ROOT_BIN_PATH))
+        assertTrue("pid teardown must quote the validated pid", pidBlock.contains("kill -15 \"\$PID\""))
+
         // shutdown pairing: the pid-file kill (SIGTERM -> SIGKILL) stays primary
         val pidIdx = cmds.indexOfFirst { "kill -15" in it }
         val pkillIdx = cmds.indexOfFirst { it.startsWith("pkill -f") }
@@ -445,40 +452,74 @@ class RootShellCommandsStrictTest {
         )
     }
 
+    @Test
+    fun `core routing refresh follows the new physical network table`() {
+        val v4 = FirewallEngine.buildCoreRoutingRefreshCommands(
+            ipv6Enabled = false,
+            defaultTable = "rmnet_data0"
+        )
+        val v6 = FirewallEngine.buildCoreRoutingRefreshCommands(
+            ipv6Enabled = true,
+            defaultTable = "wlan0"
+        )
+
+        assertEquals(
+            listOf(
+                purgeV4,
+                "ip rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup rmnet_data0 pref ${CoreConstants.POLICY_RULE_PREF_MAIN}",
+                purgeV6
+            ),
+            v4
+        )
+        assertEquals(
+            listOf(
+                purgeV4,
+                "ip rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup wlan0 pref ${CoreConstants.POLICY_RULE_PREF_MAIN}",
+                purgeV6,
+                "ip -6 rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup wlan0 pref ${CoreConstants.POLICY_RULE_PREF_MAIN}"
+            ),
+            v6
+        )
+    }
+
     // ---------- F10: sysctl backup / restore ----------
 
     @Test
-    fun `sysctl values are snapshotted before the engines change them and restored on teardown`() {
+    fun `sysctl snapshot is atomic and retained until every restore is verified`() {
         val backup = FirewallEngine.buildSysctlBackupCommands()
         val restore = FirewallEngine.buildSysctlRestoreCommands()
         assertEquals("mkdir plus one gated snapshot command", 2, backup.size)
         assertEquals("one gated restore command", 1, restore.size)
 
         assertEquals("mkdir -p ${CoreConstants.ROOT_RUN_DIR}", backup[0])
+        val bak = CoreConstants.ROOT_SYSCTL_BACKUP_FILE
         val backupCmd = backup[1]
-        // the backup is gated on the file's absence: a stale snapshot from a crashed
-        // session is never overwritten with the already-modified values
         assertTrue(
-            "backup must be gated on the file's absence, got: $backupCmd",
-            backupCmd.startsWith("if [ ! -f $bak ]; then ")
+            "a valid prior snapshot must be kept instead of overwritten",
+            backupCmd.contains("if [ -f \"$bak\" ]; then ")
         )
-        assertTrue(backupCmd.contains("cat /proc/sys/net/ipv4/ip_forward > $bak 2>/dev/null; "))
-        assertTrue(backupCmd.contains("cat /proc/sys/net/ipv4/conf/all/rp_filter >> $bak 2>/dev/null; "))
-        assertTrue(backupCmd.contains("cat /proc/sys/net/ipv4/conf/default/rp_filter >> $bak 2>/dev/null; fi"))
-        assertFalse("backup must not clobber an existing snapshot", backupCmd.contains("> $bak; fi"))
+        assertTrue("a new snapshot is created only when none exists", backupCmd.contains("else umask 077; "))
+        assertTrue(backupCmd.contains(".tmp.\$\$"))
+        assertTrue(backupCmd.contains("cat /proc/sys/net/ipv4/ip_forward"))
+        assertTrue(backupCmd.contains("cat /proc/sys/net/ipv4/conf/all/rp_filter"))
+        assertTrue(backupCmd.contains("cat /proc/sys/net/ipv4/conf/default/rp_filter"))
+        assertTrue(backupCmd.contains("awk 'NF != 1 || \\$1 !~ /^[0-9]+$/"))
+        assertTrue("snapshot must be atomically published", backupCmd.contains("mv -f \"\$bak.tmp.\$\$\" \"$bak\""))
+        assertTrue("failed snapshot must be removed", backupCmd.contains("else rm -f \"\$bak.tmp.\$\$\"; exit 1; fi"))
 
         val restoreCmd = restore.single()
-        // restore only when a backup exists — "if no backup, do not touch"
+        assertTrue("restore must be gated on an existing snapshot", restoreCmd.startsWith("if [ -f $bak ]; then "))
+        assertTrue(restoreCmd.contains("sed -n '1p' \"$bak\""))
+        assertTrue(restoreCmd.contains("sed -n '2p' \"$bak\""))
+        assertTrue(restoreCmd.contains("sed -n '3p' \"$bak\""))
+        assertTrue("snapshot values must be validated before writes", restoreCmd.contains("case \"\$IPFWD:\$RPALL:\$RPDEF\" in [0-9]:[0-9]:[0-9]"))
+        assertTrue("each value must be read back after restore", restoreCmd.contains("[ \"\$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)\" = \"\$IPFWD\" ]"))
+        assertTrue("failed restore must retain the snapshot", restoreCmd.contains("sysctl restore failed; snapshot kept at $bak"))
         assertTrue(
-            "restore must be gated on the backup file, got: $restoreCmd",
-            restoreCmd.startsWith("if [ -f $bak ]; then ")
+            "snapshot is deleted only after all writes verify, and failures are reported",
+            restoreCmd.endsWith("then rm -f \"$bak\"; else echo 'mihomet: sysctl restore failed; snapshot kept at $bak' >&2; exit 1; fi; fi")
         )
-        assertTrue(restoreCmd.contains("echo \"\$IPFWD\" > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true; "))
-        assertTrue(restoreCmd.contains("echo \"\$RPALL\" > /proc/sys/net/ipv4/conf/all/rp_filter 2>/dev/null || true; "))
-        assertTrue(restoreCmd.contains("echo \"\$RPDEF\" > /proc/sys/net/ipv4/conf/default/rp_filter 2>/dev/null || true; "))
-        assertTrue("restore must consume the backup file", restoreCmd.endsWith("rm -f $bak; fi"))
 
-        // wiring: backup precedes the sysctl writes in both engines' setup batches
         val iptSetup = IptablesEngine.buildSetupCommands(
             tproxyPort = CoreConstants.DEFAULT_TPROXY_PORT,
             perAppMode = PerAppMode.ALL,
@@ -487,25 +528,15 @@ class RootShellCommandsStrictTest {
         )
         val backupIdx = iptSetup.indexOfFirst { it.contains(bak) }
         val writeIdx = iptSetup.indexOfFirst { it.contains("echo 1 > /proc/sys/net/ipv4/ip_forward") }
-        assertTrue("iptables setup must snapshot the sysctls before changing them", backupIdx in 0 until writeIdx)
+        assertTrue("iptables setup must snapshot before changing sysctls", backupIdx in 0 until writeIdx)
 
         val nftRouting = NftablesEngine.buildRoutingCommands(ipv6Enabled = true)
         val backupStr = backup.drop(1).joinToString("; ")
-        assertTrue("nftables routing must carry the sysctl snapshot", nftRouting.contains(backupStr))
-        assertTrue(
-            "nftables routing must snapshot the sysctls before changing them",
-            nftRouting.indexOf(backupStr) < nftRouting.indexOf("echo 1 > /proc/sys/net/ipv4/ip_forward")
-        )
+        assertTrue("nftables routing must carry the snapshot", nftRouting.contains(backupStr))
+        assertTrue("nftables setup must snapshot before changing sysctls", nftRouting.indexOf(backupStr) < nftRouting.indexOf("echo 1 > /proc/sys/net/ipv4/ip_forward"))
 
-        // wiring: restore is part of both engines' teardown batches
-        assertTrue(
-            "iptables teardown must restore the snapshotted sysctls",
-            IptablesEngine.buildTeardownCommands().contains(restoreCmd)
-        )
-        assertTrue(
-            "nftables teardown must restore the snapshotted sysctls",
-            NftablesEngine.buildTeardownCommands().contains(restoreCmd)
-        )
+        assertTrue("iptables teardown must restore the snapshot", IptablesEngine.buildTeardownCommands().contains(restoreCmd))
+        assertTrue("nftables teardown must restore the snapshot", NftablesEngine.buildTeardownCommands().contains(restoreCmd))
     }
 
     // ---------- shell hygiene ----------

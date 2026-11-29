@@ -14,6 +14,7 @@ import io.ktor.client.request.patch
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.serialization.kotlinx.json.json
@@ -51,6 +52,9 @@ class MihomoApiClient(
         encodeDefaults = true
     }
 
+    @Volatile
+    private var closed = false
+
     private val httpClient = HttpClient {
         install(ContentNegotiation) {
             json(json)
@@ -72,50 +76,63 @@ class MihomoApiClient(
         }
     }
 
-    suspend fun getVersion(): Result<MihomoVersion> = runCatching {
-        httpClient.get("$baseUrl/version") {
-            applyAuth()
-        }.body()
+    private suspend fun <T> apiCall(block: suspend () -> T): Result<T> {
+        if (closed) return Result.failure(IllegalStateException("Mihomo API client is closed"))
+        return try {
+            Result.success(block())
+        } catch (e: CancellationException) {
+            // Closing this client cancels Ktor's engine job. Surface that as a
+            // normal Result failure for late callers while preserving caller
+            // cancellation for a live client.
+            if (closed) Result.failure(e) else throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
-    suspend fun getProxies(): Result<ProxiesResponse> = runCatching {
-        httpClient.get("$baseUrl/proxies") {
-            applyAuth()
-        }.body()
+    private fun HttpResponse.requireSuccessful(): HttpResponse {
+        if (status.value !in 200..299) {
+            error("Mihomo API returned HTTP ${status.value}")
+        }
+        return this
     }
 
-    suspend fun selectProxyNode(groupName: String, nodeName: String): Result<Unit> = runCatching {
+    suspend fun getVersion(): Result<MihomoVersion> = apiCall {
+        httpClient.get("$baseUrl/version") { applyAuth() }.requireSuccessful().body()
+    }
+
+    suspend fun getProxies(): Result<ProxiesResponse> = apiCall {
+        httpClient.get("$baseUrl/proxies") { applyAuth() }.requireSuccessful().body()
+    }
+
+    suspend fun selectProxyNode(groupName: String, nodeName: String): Result<Unit> = apiCall {
         val encodedGroup = groupName.encodeURLPathPart()
         httpClient.put("$baseUrl/proxies/$encodedGroup") {
             applyAuth()
             contentType(ContentType.Application.Json)
             setBody(UpdateProxyRequest(name = nodeName))
-        }
+        }.requireSuccessful()
+        Unit
     }
 
     suspend fun testGroupDelay(
         groupName: String,
         testUrl: String = "https://www.gstatic.com/generate_204",
         timeoutMs: Int = 5000
-    ): Result<Map<String, Int>> = runCatching {
+    ): Result<Map<String, Int>> = apiCall {
         val encodedGroup = groupName.encodeURLPathPart()
-        val response = httpClient.get("$baseUrl/group/$encodedGroup/delay") {
+        httpClient.get("$baseUrl/group/$encodedGroup/delay") {
             applyAuth()
             parameter("url", testUrl)
             parameter("timeout", timeoutMs)
-        }
-        if (response.status.value in 200..299) {
-            response.body()
-        } else {
-            emptyMap()
-        }
+        }.requireSuccessful().body()
     }
 
     suspend fun testNodeDelay(
         nodeName: String,
         testUrl: String = "https://www.gstatic.com/generate_204",
         timeoutMs: Int = 5000
-    ): Result<Int> = runCatching {
+    ): Result<Int> = apiCall {
         val encodedNode = nodeName.encodeURLPathPart()
         val response = httpClient.get("$baseUrl/proxies/$encodedNode/delay") {
             applyAuth()
@@ -126,48 +143,42 @@ class MihomoApiClient(
             val delayResp: DelayResponse = response.body()
             delayResp.delay
         } else {
+            // Existing callers use -1 to display an unavailable node test result.
             -1
         }
     }
 
-    suspend fun getConnections(): Result<ConnectionsResponse> = runCatching {
-        httpClient.get("$baseUrl/connections") {
-            applyAuth()
-        }.body()
+    suspend fun getConnections(): Result<ConnectionsResponse> = apiCall {
+        httpClient.get("$baseUrl/connections") { applyAuth() }.requireSuccessful().body()
     }
 
     /** Live memory usage of the mihomo core: `{"inuse":123,"oslimit":0}`. */
-    suspend fun getMemory(): Result<MemoryInfo> = runCatching {
-        httpClient.get("$baseUrl/memory") {
-            applyAuth()
-        }.body()
+    suspend fun getMemory(): Result<MemoryInfo> = apiCall {
+        httpClient.get("$baseUrl/memory") { applyAuth() }.requireSuccessful().body()
     }
 
-    suspend fun closeConnection(id: String): Result<Unit> = runCatching {
+    suspend fun closeConnection(id: String): Result<Unit> = apiCall {
         val encodedId = id.encodeURLPathPart()
-        httpClient.delete("$baseUrl/connections/$encodedId") {
-            applyAuth()
-        }
+        httpClient.delete("$baseUrl/connections/$encodedId") { applyAuth() }.requireSuccessful()
+        Unit
     }
 
-    suspend fun closeAllConnections(): Result<Unit> = runCatching {
-        httpClient.delete("$baseUrl/connections") {
-            applyAuth()
-        }
+    suspend fun closeAllConnections(): Result<Unit> = apiCall {
+        httpClient.delete("$baseUrl/connections") { applyAuth() }.requireSuccessful()
+        Unit
     }
 
-    suspend fun getConfigs(): Result<ConfigsState> = runCatching {
-        httpClient.get("$baseUrl/configs") {
-            applyAuth()
-        }.body()
+    suspend fun getConfigs(): Result<ConfigsState> = apiCall {
+        httpClient.get("$baseUrl/configs") { applyAuth() }.requireSuccessful().body()
     }
 
-    suspend fun updateMode(mode: String): Result<Unit> = runCatching {
+    suspend fun updateMode(mode: String): Result<Unit> = apiCall {
         httpClient.patch("$baseUrl/configs") {
             applyAuth()
             contentType(ContentType.Application.Json)
             setBody(ConfigsUpdateRequest(mode = mode))
-        }
+        }.requireSuccessful()
+        Unit
     }
 
     private companion object {
@@ -182,7 +193,7 @@ class MihomoApiClient(
      */
     private fun <T> streamWebSocket(path: String, decode: (String) -> T): Flow<T> = flow {
         var retryDelayMs = WS_RETRY_INITIAL_DELAY_MS
-        while (currentCoroutineContext().isActive) {
+        while (currentCoroutineContext().isActive && !closed) {
             try {
                 httpClient.webSocket(
                     urlString = "$wsUrl$path",
@@ -205,6 +216,7 @@ class MihomoApiClient(
                 // Connection error or Mihomo not running yet — reconnect
             }
             currentCoroutineContext().ensureActive()
+            if (closed) return@flow
             delay(retryDelayMs)
             retryDelayMs = (retryDelayMs * 2).coerceAtMost(WS_RETRY_MAX_DELAY_MS)
         }
@@ -227,6 +239,8 @@ class MihomoApiClient(
      * and safe to call while requests are in flight — Ktor cancels them.
      */
     override fun close() {
+        if (closed) return
+        closed = true
         runCatching { httpClient.close() }
     }
 }

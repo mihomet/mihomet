@@ -97,32 +97,116 @@ class ServiceStateStrictTest {
     }
 
     @Test
-    fun `adopting a surviving root daemon restores its saved connection start`() {
-        val originalStart = 1_795_890_000_000L
-
-        val restoredStart = ServiceState.resolveConnectionStartTime(
+    fun `adopting a surviving root daemon restores its saved connection start on same boot`() {
+        val restoredStart = ServiceState.resolveConnectionStartElapsed(
             currentService = RunningService.NONE,
             requestedService = RunningService.ROOT,
             currentStartTime = null,
             persistedService = RunningService.ROOT.name,
-            persistedStartTime = originalStart,
-            now = originalStart + 60_000L
+            persistedStartElapsed = 120_000L,
+            persistedBootCount = 42,
+            currentBootCount = 42,
+            nowElapsed = 180_000L
         )
 
-        assertEquals(originalStart, restoredStart)
+        assertEquals(120_000L, restoredStart)
+    }
+
+    @Test
+    fun `monotonic start survives app process recreation on the same boot`() {
+        val restoredStart = ServiceState.resolveConnectionStartElapsed(
+            currentService = RunningService.NONE,
+            requestedService = RunningService.ROOT,
+            currentStartTime = null,
+            persistedService = RunningService.ROOT.name,
+            persistedStartElapsed = 120_000L,
+            persistedBootCount = 42,
+            currentBootCount = 42,
+            nowElapsed = 300_000L
+        )
+
+        assertEquals(120_000L, restoredStart)
+    }
+
+    @Test
+    fun `wall clock changes do not invalidate persisted monotonic session`() {
+        val restoredStart = ServiceState.resolveConnectionStartElapsed(
+            currentService = RunningService.NONE,
+            requestedService = RunningService.ROOT,
+            currentStartTime = null,
+            persistedService = RunningService.ROOT.name,
+            persistedStartElapsed = 120_000L,
+            persistedBootCount = 42,
+            currentBootCount = 42,
+            nowElapsed = 300_000L
+        )
+
+        assertEquals(120_000L, restoredStart)
+    }
+
+    @Test
+    fun `reboot never falls back to the wall clock for a monotonic marker`() {
+        val restoredStart = ServiceState.resolveConnectionStartElapsed(
+            currentService = RunningService.NONE,
+            requestedService = RunningService.ROOT,
+            currentStartTime = null,
+            persistedService = RunningService.ROOT.name,
+            persistedStartElapsed = 10_000L,
+            persistedBootCount = 41,
+            currentBootCount = 42,
+            nowElapsed = 120_000L
+        )
+
+        assertEquals(120_000L, restoredStart)
+    }
+
+    @Test
+    fun `reboot invalidates a persisted start from the previous boot`() {
+        val restoredStart = ServiceState.resolveConnectionStartElapsed(
+            currentService = RunningService.NONE,
+            requestedService = RunningService.ROOT,
+            currentStartTime = null,
+            persistedService = RunningService.ROOT.name,
+            persistedStartElapsed = 900_000L,
+            persistedBootCount = 41,
+            currentBootCount = 42,
+            nowElapsed = 30_000L
+        )
+
+        assertEquals(30_000L, restoredStart)
+    }
+
+    @Test
+    fun `missing boot count conservatively starts a fresh session`() {
+        val now = 120_000L
+
+        val start = ServiceState.resolveConnectionStartElapsed(
+            currentService = RunningService.NONE,
+            requestedService = RunningService.ROOT,
+            currentStartTime = null,
+            persistedService = RunningService.ROOT.name,
+            persistedStartElapsed = 60_000L,
+            persistedBootCount = null,
+            currentBootCount = null,
+            nowElapsed = now
+        )
+
+        assertEquals(now, start)
     }
 
     @Test
     fun `a stale session from a different service does not set the next start time`() {
-        val now = 1_795_890_000_000L
+        val now = 120_000L
 
-        val start = ServiceState.resolveConnectionStartTime(
+        val start = ServiceState.resolveConnectionStartElapsed(
             currentService = RunningService.NONE,
             requestedService = RunningService.VPN,
             currentStartTime = null,
             persistedService = RunningService.ROOT.name,
-            persistedStartTime = now - 60_000L,
-            now = now
+            persistedStartElapsed = 60_000L,
+            persistedBootCount = 42,
+            currentBootCount = 42,
+            nowElapsed = now
         )
 
         assertEquals(now, start)
