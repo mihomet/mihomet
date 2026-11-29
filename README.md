@@ -9,7 +9,7 @@
 
 **RU.** Русская версия этого README: [README.ru.md](README.ru.md).
 
-> **Project status.** The tagged `v1.3.8` release is the latest published baseline. The current development branch also contains backend hardening and the optional AI-review workflow described below; physical ARM VPN roaming and root/TProxy hardware still require device verification.
+> **Project status.** The tagged `v1.3.8` release is the latest published baseline. The current development branch also contains backend hardening; physical ARM VPN roaming and root/TProxy hardware still require device verification.
 
 ---
 
@@ -134,10 +134,6 @@ For a local signed build, set `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
 The GitHub release workflows keep the keystore in the `KEYSTORE_BASE64` repository secret, decode it into a temporary runner file, and pass that path as `KEYSTORE_FILE`; the other three signing values remain separate repository secrets. Without these variables, a local release build is left unsigned.
 
 ---
-
-## 🤖 Optional GitHub AI review
-
-The repository contains an advisory [AI review workflow](docs/ai-review.md). It reads a bounded pull request diff, filters some common secret patterns, and posts a comment; it never approves, merges or executes pull request code. It is disabled until `OPENAI_API_KEY` and the exact account-supported `OPENAI_MODEL` repository variable are configured. The filter is not complete redaction: other secrets or private content may remain. The diff and any `/ai` question are sent to the external API, so review the privacy implications before enabling it.
 
 ## 🏗 Architecture & stack
 

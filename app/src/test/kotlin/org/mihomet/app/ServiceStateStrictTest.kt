@@ -195,6 +195,24 @@ class ServiceStateStrictTest {
     }
 
     @Test
+    fun `a stale session from a different service does not set the next start time`() {
+        val now = 120_000L
+
+        val start = ServiceState.resolveConnectionStartElapsed(
+            currentService = RunningService.NONE,
+            requestedService = RunningService.VPN,
+            currentStartTime = null,
+            persistedService = RunningService.ROOT.name,
+            persistedStartElapsed = 60_000L,
+            persistedBootCount = 42,
+            currentBootCount = 42,
+            nowElapsed = now
+        )
+
+        assertEquals(now, start)
+    }
+
+    @Test
     fun `state flows are state flows exposing the current value`() {
         // Downstream collectors must always see a value (StateFlow semantics),
         // even before any transition happened in this process.
