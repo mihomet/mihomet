@@ -70,6 +70,7 @@ internal object XrayJsonConverter {
         private val groups = linkedMapOf<String, MutableMap<String, Any>>()
         private val usedNames = mutableSetOf("DIRECT", "REJECT", "GLOBAL", "COMPATIBLE", "dns-out")
         private val equivalent = hashMapOf<Map<String, Any>, String>()
+        private val aliasGroups = mutableSetOf<String>()
         private val chains = mutableListOf<Triple<Scope, String, String>>()
         private val issues = invalidConfigs.map { ConversionIssue(ConversionIssueCode.INVALID_NODE, "configs[$it]") }.toMutableList()
         private var sourceNodes = invalidConfigs.size
@@ -110,7 +111,7 @@ internal object XrayJsonConverter {
             if (nodes.isEmpty()) return result("")
 
             val mainName = name("PROXY")
-            val childProxies = groups.values
+            val childProxies = groups.filterKeys { it !in aliasGroups }.values
                 .flatMap { (it["proxies"] as? List<*>).orEmpty() }
                 .mapTo(mutableSetOf()) { it.toString() }
             val firstScope = scopes.firstOrNull()
@@ -221,7 +222,18 @@ internal object XrayJsonConverter {
                     val chain = map["dialer-proxy"] as? String
                     val key = map.filterKeys { it != "name" } + if (chain != null) mapOf("scope" to scope.index) else emptyMap()
                     val existing = equivalent[key]
-                    if (existing != null) { duplicates++; names.add(existing) }
+                    if (existing != null) {
+                        duplicates++
+                        val existingName = nodes[existing]?.get("name")?.toString()
+                        if (label.isNotBlank() && label != existingName) {
+                            val alias = name(label)
+                            groups[alias] = linkedMapOf("name" to alias, "type" to "select", "proxies" to listOf(existing))
+                            aliasGroups.add(alias)
+                            names.add(alias)
+                        } else {
+                            names.add(existing)
+                        }
+                    }
                     else {
                         val nodeName = name(label.ifBlank { "Node ${scope.index + 1}.${index + 1}" })
                         map["name"] = nodeName

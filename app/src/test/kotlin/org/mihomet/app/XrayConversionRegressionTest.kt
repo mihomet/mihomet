@@ -45,6 +45,45 @@ class XrayConversionRegressionTest {
         assertEquals(3, ps.map { it["name"] }.distinct().size)
     }
 
+    @Test fun `identical outbounds keep each independent profile remark as a selectable alias`() {
+        val first = config(node()).dropLast(1) + ",\"remarks\":\"First profile\"}"
+        val second = config(node()).dropLast(1) + ",\"remarks\":\"Second profile\"}"
+        val source = "[$first,$second]"
+        val result = outcome(source)
+        val output = map(source)
+        val report = result.report!!
+        val proxies = proxies(output)
+        val groups = output["proxy-groups"] as List<Map<String, Any>>
+
+        assertEquals(2, report.sourceNodes)
+        assertEquals(1, report.importedNodes)
+        assertEquals(1, report.duplicateNodes)
+        assertEquals(1, proxies.size)
+        assertEquals(setOf("First profile", "Second profile"),
+            (groups.first { it["name"] == "PROXY" }["proxies"] as List<*>).toSet())
+        assertEquals(listOf("First profile"),
+            groups.first { it["name"] == "Second profile" }["proxies"])
+    }
+
+    @Test fun `balancer selectors preserve duplicate source tags as selectable aliases`() {
+        val profile = """{"remarks":"Profile A","outbounds":[${node("proxy")}] }"""
+        val balanced = config(
+            node("TIER1-1"),
+            """, "routing":{"balancers":[{"tag":"pool","selector":["TIER1-"],"strategy":{"type":"leastPing"}}]}"""
+        )
+        val source = "[$profile,$balanced]"
+        val result = outcome(source)
+        val output = map(source)
+        val groups = output["proxy-groups"] as List<Map<String, Any>>
+        val root = groups.first { it["name"] == "PROXY" }
+
+        assertEquals(1, result.report!!.importedNodes)
+        assertEquals(1, result.report.duplicateNodes)
+        assertEquals(listOf("Profile A"), groups.first { it["name"] == "TIER1-1" }["proxies"])
+        assertEquals(listOf("TIER1-1"), groups.first { it["name"] == "pool" }["proxies"])
+        assertTrue((root["proxies"] as List<*>).containsAll(listOf("Profile A", "TIER1-1", "pool")))
+    }
+
     @Test fun `duplicate tags in different Happ items resolve in their own namespace`() {
         val routing = """, "routing":{"rules":[{"domain":["full:example.net"],"outboundTag":"proxy"}]}"""
         val source = "[${config(node(user = "a"))},${config(node(user = "b"), routing)}]"
