@@ -112,7 +112,7 @@ class IptablesEngine : FirewallEngine {
             }
         }
         if (failed.isNotEmpty() || leftovers.isNotEmpty()) {
-            throw RuntimeException(
+            throw IllegalStateException(
                 "iptables teardown incomplete: " + (failed + leftovers).joinToString("; ")
             )
         }

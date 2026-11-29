@@ -64,16 +64,9 @@ class MihomoApiClientProvider(
 
     init {
         scope.launch {
-            try {
-                settingsRepository.settingsFlow.collect { settings ->
-                    onSettingsChanged(settings)
-                    firstSettingsSnapshot.complete(Unit)
-                }
-            } catch (error: Throwable) {
-                // A broken DataStore must not deadlock service readiness forever;
-                // callers will use the safe placeholder client and report failure.
+            settingsRepository.settingsFlow.collect { settings ->
+                onSettingsChanged(settings)
                 firstSettingsSnapshot.complete(Unit)
-                throw error
             }
         }
     }

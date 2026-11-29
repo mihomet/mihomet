@@ -67,7 +67,7 @@ class FirewallManager {
             for (command in FirewallEngine.buildCoreRoutingRefreshCommands(ipv6Enabled, defaultTable)) {
                 val result = Shell.cmd(command).exec()
                 if (!result.isSuccess) {
-                    throw RuntimeException("Failed to refresh core routing: $command")
+                    throw IllegalStateException("Failed to refresh core routing: $command")
                 }
             }
         }
@@ -78,7 +78,7 @@ class FirewallManager {
         for (command in FirewallEngine.buildCoreRoutingClearCommands()) {
             val result = Shell.cmd(command).exec()
             if (!result.isSuccess) {
-                throw RuntimeException("Failed to clear core routing: $command")
+                throw IllegalStateException("Failed to clear core routing: $command")
             }
         }
     }

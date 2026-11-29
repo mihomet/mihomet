@@ -8,11 +8,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.mihomet.app.ui.design2.D2IconAction
 
-/** One compact top row keeps the screen title level with its actions. */
+/** Separate, naturally measured rows keep actions and scaled titles from clipping. */
 @Composable
 fun D2BackHeader(
     title: String,
@@ -21,24 +20,21 @@ fun D2BackHeader(
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        D2IconAction(
-            Icons.AutoMirrored.Filled.ArrowBack,
-            backContentDescription,
-            onBack,
-            tint = MaterialTheme.colorScheme.onSurface
-        )
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            D2IconAction(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                backContentDescription,
+                onBack,
+                tint = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.weight(1f))
+            trailing()
+        }
         Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)
+            title,
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
         )
-        trailing()
     }
 }
