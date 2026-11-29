@@ -747,11 +747,18 @@ private fun HappCryptoKeysSection(
 
             Spacer(modifier = Modifier.width(14.dp))
 
-            Text(
-                stringResource(R.string.settings_happ_keys),
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.settings_happ_keys),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Text(
+                    stringResource(R.string.settings_happ_keys_desc),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         keys.entries.sortedBy { it.key }.forEach { entry ->

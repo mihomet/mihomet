@@ -3,6 +3,7 @@ package org.mihomet.app.data.subs
 import android.content.Context
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.http.HttpHeaders
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
@@ -14,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import io.ktor.client.statement.HttpResponse
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.mihomet.app.BuildConfig
@@ -39,6 +41,7 @@ import org.mihomet.app.ui.screens.profiles.SubscriptionUserinfo
 import org.mihomet.app.ui.screens.profiles.SubscriptionUserinfoParser
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 
 /**
  * Result of a subscription download + conversion: mihomo YAML (with converter
@@ -135,6 +138,11 @@ private data class SubscriptionAttempt(
     val meta: SubscriptionMeta
 )
 
+private sealed interface SubscriptionHttpResult {
+    data class Response(val attempt: SubscriptionAttempt?) : SubscriptionHttpResult
+    data class Redirect(val location: String?) : SubscriptionHttpResult
+}
+
 class SubscriptionRepository(
     private val context: Context,
     private val profileDao: ProfileDao,
@@ -145,6 +153,7 @@ class SubscriptionRepository(
     private val importMutex = Mutex()
 
     private val httpClient = HttpClient {
+        followRedirects = false
         install(HttpTimeout) {
             connectTimeoutMillis = 15000
             requestTimeoutMillis = 30000
@@ -195,55 +204,7 @@ class SubscriptionRepository(
             for (ua in userAgentsToTry) {
                 var attemptPayload: String? = null
                 try {
-                    // prepareGet().execute reads the body INSIDE the block through
-                    // a streaming channel and closes the response on block exit —
-                    // the payload is never buffered up-front, so the 20 MB cap
-                    // applies to the bytes actually read, not to a fully
-                    // downloaded response (external audit F05).
-                    val attempt = httpClient.prepareGet(url) {
-                        header("User-Agent", ua)
-                        // x-hwid accompanies every attempt unless the merge
-                        // resolved it to null (profile override / toggle off /
-                        // custom override — see SubscriptionRequestPlan).
-                        plan.hwidHeader?.let { header(HwidProvider.HWID_HEADER, it) }
-                        plan.extraHeaders.forEach { (k, v) ->
-                            if (!k.equals("User-Agent", ignoreCase = true)) {
-                                header(k, v)
-                            }
-                        }
-                    }.execute { resp ->
-                        if (resp.status.value !in 200..299) return@execute null
-                        // Fast-fail on a declared Content-Length (nothing read yet).
-                        val contentLength = resp.headers["Content-Length"]?.toLongOrNull()
-                        if (contentLength != null && contentLength > MAX_SUBSCRIPTION_BYTES) {
-                            throw SubscriptionTooLargeException(
-                                AppErrorCode.SUBSCRIPTION_TOO_LARGE.name
-                            )
-                        }
-                        // Streamed read with a hard cap enforced on the actual bytes
-                        // received, so it holds even when the server omits
-                        // Content-Length (chunked transfer). Content-Encoding
-                        // (gzip/deflate) is handled by the transport — OkHttp/Ktor
-                        // decompress transparently, the channel yields plaintext.
-                        val body = readBodyWithLimit(
-                            resp.bodyAsChannel(),
-                            MAX_SUBSCRIPTION_BYTES,
-                            AppErrorCode.SUBSCRIPTION_TOO_LARGE.name
-                        )
-                        if (body.isBlank()) return@execute null
-                        // All headers we keep must be captured inside this block:
-                        // the response is closed as soon as it returns.
-                        SubscriptionAttempt(
-                            text = body,
-                            encryptTag = resp.headers[HappCrypto.ENCRYPT_TAG_HEADER],
-                            userinfo = SubscriptionUserinfoParser.parse(resp.headers["Subscription-Userinfo"]),
-                            meta = SubscriptionMetaParser.parse(
-                                resp.headers.names().mapNotNull { name ->
-                                    resp.headers[name]?.let { name to it }
-                                }.toMap()
-                            )
-                        )
-                    }
+                    val attempt = requestSubscription(url, ua, plan)
                     if (attempt != null) {
                         // Keep the encrypted response available if key lookup or
                         // decryption fails before the converter can see a payload.
@@ -316,6 +277,81 @@ class SubscriptionRepository(
                 sourcePayload = chosenSourcePayload
             )
         }
+
+    /**
+     * Follows a small number of HTTP redirects while keeping subscription
+     * identity and custom credentials scoped to their original origin.
+     */
+    private suspend fun requestSubscription(
+        startUrl: String,
+        userAgent: String,
+        plan: SubscriptionRequestPlan
+    ): SubscriptionAttempt? {
+        var requestUrl = startUrl
+        var requestHeaders = buildMap {
+            put("User-Agent", userAgent)
+            plan.hwidHeader?.let { put(HwidProvider.HWID_HEADER, it) }
+            plan.extraHeaders.forEach { (name, value) ->
+                if (!name.equals("User-Agent", ignoreCase = true)) put(name, value)
+            }
+        }
+
+        for (redirectsFollowed in 0..SubscriptionRedirectPolicy.MAX_REDIRECTS) {
+            val result = httpClient.prepareGet(requestUrl) {
+                requestHeaders.forEach { (name, value) -> header(name, value) }
+            }.execute { response ->
+                if (response.status.value in SubscriptionRedirectPolicy.REDIRECT_STATUSES) {
+                    SubscriptionHttpResult.Redirect(response.headers[HttpHeaders.Location])
+                } else {
+                    SubscriptionHttpResult.Response(readSubscriptionResponse(response))
+                }
+            }
+
+            when (result) {
+                is SubscriptionHttpResult.Response -> return result.attempt
+                is SubscriptionHttpResult.Redirect -> {
+                    val location = result.location ?: return null
+                    if (redirectsFollowed == SubscriptionRedirectPolicy.MAX_REDIRECTS) {
+                        throw IOException("Subscription redirect limit exceeded")
+                    }
+                    val nextUrl = SubscriptionRedirectPolicy.resolve(requestUrl, location)
+                        ?: throw IOException("Subscription redirect URL is not allowed")
+                    requestHeaders = SubscriptionRedirectPolicy.headersForRedirect(
+                        requestUrl,
+                        nextUrl,
+                        requestHeaders
+                    )
+                    requestUrl = nextUrl
+                }
+            }
+        }
+        return null
+    }
+
+    /** Reads the bounded body and captures response metadata before Ktor closes it. */
+    private suspend fun readSubscriptionResponse(response: HttpResponse): SubscriptionAttempt? {
+        if (response.status.value !in 200..299) return null
+        val contentLength = response.headers["Content-Length"]?.toLongOrNull()
+        if (contentLength != null && contentLength > MAX_SUBSCRIPTION_BYTES) {
+            throw SubscriptionTooLargeException(AppErrorCode.SUBSCRIPTION_TOO_LARGE.name)
+        }
+        val body = readBodyWithLimit(
+            response.bodyAsChannel(),
+            MAX_SUBSCRIPTION_BYTES,
+            AppErrorCode.SUBSCRIPTION_TOO_LARGE.name
+        )
+        if (body.isBlank()) return null
+        return SubscriptionAttempt(
+            text = body,
+            encryptTag = response.headers[HappCrypto.ENCRYPT_TAG_HEADER],
+            userinfo = SubscriptionUserinfoParser.parse(response.headers["Subscription-Userinfo"]),
+            meta = SubscriptionMetaParser.parse(
+                response.headers.names().mapNotNull { name ->
+                    response.headers[name]?.let { name to it }
+                }.toMap()
+            )
+        )
+    }
 
     private suspend fun decryptAttempt(attempt: SubscriptionAttempt, url: String): String {
         val tag = attempt.encryptTag ?: return attempt.text

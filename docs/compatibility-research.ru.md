@@ -14,7 +14,7 @@
 | `sing-box://import-remote?url=` | SFA | ✅ |
 | `happ://add/<base64-payload>` | однотап добавление узла | ✅ |
 | `happ://routing/add|onadd/{base64-JSON}` | роутинг-профиль (GlobalProxy, DirectSites…) | ✅ (onadd = импорт + активировать) |
-| `happ://crypt4/`, `crypt5/` | зашифрованная подписка (AES-128-GCM, `crypto.happ.su`) | ✅ расшифровка по спеке (ключница в DataStore, IV 'kkkkkkkkkkkk', тег в encrypt-tag); keyring-UI готов (Настройки → Продвинутые) |
+| `happ://crypt4/`, `crypt5/` | зашифрованная ссылка, скрывающая URL подписки | передаётся как есть; ссылка не расшифровывается, а ключница ответов к ней не относится |
 | `incy://add/<url>`, `incy://import/{data}` | Incy | ✅ |
 | `incy://crypt1/<payload>` | base64url(iv‖ct‖tag) | passthrough (warning) |
 | `incy://connect|disconnect|toggle`, `mihomet://start|stop` | управление VPN по ссылке | ✅ (MainActivity.handleControlLink) |
@@ -49,8 +49,7 @@
   `Subscription-Always-Hwid-Enable`, `Tun-Mode`, `Per-App-Proxy-Mode/List`, `encrypt-tag`.
 - Incy добавляет: `support-url`, `announce-url`, `banner-*`, `sort-order` (`base64:<…>`),
   `fragmentation-*`, `noises-*`.
-- Шифрование содержимого подписки: AES-128-GCM, IV `"kkkkkkkkkkkk"`, тег `encrypt-tag`
-  (mihomet пока не поддерживает — passthrough с warning).
+- Отдельное шифрование тела HTTP-ответа: обрабатывается, только если ответ содержит `encrypt-tag`, URL — ID ключа, а провайдер отдельно выдал соответствующий ключ. Это редкая настройка для конкретного провайдера, не связанная с `happ://crypt4/` / `crypt5/`; обычным подпискам она не нужна.
 
 ## Borrowed patterns (FlClash / CMFA) — что уже в mihomet
 

@@ -49,12 +49,14 @@ class IptablesEngine : FirewallEngine {
         tproxyPort: Int,
         perAppMode: PerAppMode,
         appUids: Set<Int>,
-        ipv6Enabled: Boolean
+        ipv6Enabled: Boolean,
+        preferredInterface: String?
     ): Result<Unit> = runCatching {
-        teardown(ipv6Enabled)
-
-        // 1. Detect active default network table (WiFi / Mobile Data)
-        val defaultTable = DefaultTableProbe.detect()
+        // Resolve routing before changing firewall state. Never install rules that
+        // pin core traffic to a guessed interface when the device has no route.
+        val defaultTable = DefaultTableProbe.detect(preferredInterface)
+            ?: error("No usable physical-network routing table is available")
+        teardown(ipv6Enabled).getOrThrow()
 
         // 2..7. Apply the rule set with per-command verification (audit N03):
         // every mandatory command runs individually and aborts the setup on a
@@ -170,7 +172,9 @@ class IptablesEngine : FirewallEngine {
             appUids: Set<Int>,
             ipv6Enabled: Boolean,
             defaultTable: String = DefaultTableProbe.FALLBACK
-        ): List<FirewallSetupCommand> = buildList {
+        ) : List<FirewallSetupCommand> {
+            require(DefaultTableProbe.isSafeTable(defaultTable)) { "Invalid routing table" }
+            return buildList {
             // IP routing rules
             // Critical: Route Mihomo core traffic (fwmark 666) to physical network interface table.
             // First purge stale fwmark rules from previous sessions: a rule pointing at a dead
@@ -223,6 +227,7 @@ class IptablesEngine : FirewallEngine {
             // IPv6 Block when disabled (best-effort: kernel may lack ip6tables)
             if (!ipv6Enabled) {
                 add(o("ip6tables -I OUTPUT 1 -m mark ! --mark ${CoreConstants.CORE_ROUTING_MARK} -j DROP 2>/dev/null || true"))
+            }
             }
         }
 

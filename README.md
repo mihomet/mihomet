@@ -9,6 +9,8 @@
 
 **RU.** Русская версия этого README: [README.ru.md](README.ru.md).
 
+> **Project status.** The tagged `v1.3.8` release is the latest published baseline. The current development branch also contains backend hardening and the optional AI-review workflow described below; physical ARM VPN roaming and root/TProxy hardware still require device verification.
+
 ---
 
 ## ⚡ Key features
@@ -25,7 +27,7 @@
 - **Modern protocol support:**
   - VLESS (Reality, Vision, post-quantum encryption fields), VMess, Shadowsocks (incl. SS2022), Trojan, Hysteria 2, Hysteria (v1), TUIC v5, WireGuard, AnyTLS, ShadowTLS, HTTP/SOCKS5.
 - **Universal subscriptions:**
-  - Automatic conversion of every popular format: Base64 URI lists, Clash YAML, sing-box JSON, Xray JSON, share links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `tuic://`, `snell://`, `wg://`, `ssh://`), incl. SIP003 plugins (simple-obfs, v2ray-plugin).
+  - Automatic conversion of supported subscription formats: Base64 URI lists, Clash YAML, sing-box JSON, Xray JSON, share links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `tuic://`, `snell://`, `wg://`, `ssh://`), incl. SIP003 plugins (simple-obfs, v2ray-plugin).
   - Xray JSONC/Happ arrays: scoped tags, complete server/user expansion and compatible routing. Persistent per-profile reports explain skipped nodes, rules and options; unsupported server-verification requirements are rejected. Native Clash/Mihomo stays native.
   - Conversion reports can be saved or shared without source data. Current development
     builds also offer a separately confirmed source export when the input is available,
@@ -38,12 +40,18 @@
   - Free-form MTU (1280–65535) and TUN stack selection (gVisor / system / mixed).
   - Built-in AUTO auto-balancer: a `url-test` group is synthesized when the panel provides no balancing group, with a configurable node-exclusion pool.
   - In-app language selection independent of the system (Android 13+).
+  - Conversion coverage is explicit: WebSocket hosts, HTTPUpgrade headers, gRPC user agents, XHTTP options, authentication, Reality keys and supported routing conditions are preserved when the pinned core has a compatible field.
+  - Some Xray fields remain report-only by design: `mux`, `realitySettings.spiderX`, TLS session resumption, inbound/DNS runtime settings, alternative routing policies and `leastLoad`/`leastPing` choices that need approximation. The app keeps these as credential-free warnings instead of claiming an exact conversion.
+- **Connection backend hardening:**
+  - VPN and root mode accept only physical networks with Internet capability; VPN interfaces are never selected as their own upstream. Wi-Fi/mobile changes refresh routing and close stale core connections.
+  - Readiness requires a usable controller response (and TUN-enabled `/configs` in VPN mode), not merely a live process or PID. Watchdogs keep a bounded restart budget until the core is stable.
+  - The VPN wake lock is held for the active session and released during teardown; OEM/root recovery paths remain fail-closed.
 - **Big-client reliability:**
   - Core watchdog: a crashed mihomo restarts automatically with backoff (VPN and root daemon).
   - Background subscription auto-refresh by `profile-update-interval` (WorkManager).
   - Always-on VPN: system service restarts and `onRevoke` are handled correctly.
 - **One-tap import and ecosystem compatibility:**
-  - Deep links: `happ://add/…`, `happ://routing/…`, `happ://crypt…` (AES-128-GCM), `incy://add|import|crypt…`, `clash://install-config`, `clashmeta://`, `flclash://`, `v2rayng://install-sub`, `sing-box://import-remote`, plus "Share → Mihomet" from the browser.
+  - Deep links: `happ://add/…`, `happ://routing/…`, `happ://crypt…` (passed through; proprietary link decryption is not implemented), `incy://add|import|crypt…`, `clash://install-config`, `clashmeta://`, `flclash://`, `v2rayng://install-sub`, `sing-box://import-remote`, plus "Share → Mihomet" from the browser.
   - Honest `User-Agent: Mihomet/…` + `x-hwid` device-binding header on subscription fetches; `profile-title`, `New-Url`/`Fallback-Url` (auto-migration) and `Subscription-Userinfo` are parsed.
   - Subscription formats: Base64 URI lists, Clash YAML, sing-box JSON, Xray JSON, vless/vmess/trojan/ss/hysteria(2)/tuic/ssh/snell/wg links.
 - **Per-App Proxy (split tunneling):**
@@ -65,10 +73,10 @@
 
 | Servers | Conversion report | AMOLED settings |
 |---|---|---|
-| ![Servers](docs/promo/media/v1.3.8-servers-api35.png) | ![Conversion report](docs/promo/media/v1.3.8-conversion-report-api35.png) | ![AMOLED settings](docs/promo/media/v1.3.8-amoled-api35.png) |
+| ![Servers list with test nodes](docs/promo/media/v1.3.8-servers-api35.png) | ![Conversion report with imported-node and warning counts](docs/promo/media/v1.3.8-conversion-report-api35.png) | ![Pure-black AMOLED theme settings](docs/promo/media/v1.3.8-amoled-api35.png) |
 
-The gallery uses sanitized API 35 emulator captures; the displayed local endpoints and
-profile names are test data.
+These API 35 emulator captures were refreshed on November 28, 2026. The local endpoints and
+profile names shown are synthetic test data.
 
 ---
 
@@ -126,6 +134,10 @@ For a local signed build, set `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
 The GitHub release workflows keep the keystore in the `KEYSTORE_BASE64` repository secret, decode it into a temporary runner file, and pass that path as `KEYSTORE_FILE`; the other three signing values remain separate repository secrets. Without these variables, a local release build is left unsigned.
 
 ---
+
+## 🤖 Optional GitHub AI review
+
+The repository contains an advisory [AI review workflow](docs/ai-review.md). It reads a bounded pull request diff, filters some common secret patterns, and posts a comment; it never approves, merges or executes pull request code. It is disabled until `OPENAI_API_KEY` and the exact account-supported `OPENAI_MODEL` repository variable are configured. The filter is not complete redaction: other secrets or private content may remain. The diff and any `/ai` question are sent to the external API, so review the privacy implications before enabling it.
 
 ## 🏗 Architecture & stack
 

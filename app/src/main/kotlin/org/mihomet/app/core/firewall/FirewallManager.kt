@@ -31,7 +31,8 @@ class FirewallManager {
         dnsPort: Int,
         perAppMode: PerAppMode,
         appUids: Set<Int>,
-        ipv6Enabled: Boolean
+        ipv6Enabled: Boolean,
+        preferredInterface: String? = null
     ): Result<Unit> {
         val engine = detectEngine(engineType)
         // dnsPort is accepted for API compatibility (RootTProxyService passes
@@ -39,7 +40,7 @@ class FirewallManager {
         // destination-port-53 based and protocol-agnostic, and the core answers
         // through its own `dns.listen` socket, so the configured DNS port plays no
         // role in the firewall rules (F06 — the parameter used to be dead there too).
-        return engine.setup(tproxyPort, perAppMode, appUids, ipv6Enabled).also { result ->
+        return engine.setup(tproxyPort, perAppMode, appUids, ipv6Enabled, preferredInterface).also { result ->
             activeEngine = if (result.isSuccess) engine else null
         }
     }
@@ -56,17 +57,28 @@ class FirewallManager {
     }
 
     /** Rebinds fwmark-666 core traffic to the current physical network table. */
-    fun refreshCoreRouting(ipv6Enabled: Boolean): Result<Unit> {
+    fun refreshCoreRouting(ipv6Enabled: Boolean, preferredInterface: String? = null): Result<Unit> {
         if (activeEngine == null) {
             return Result.failure(IllegalStateException("firewall is not active"))
         }
         return runCatching {
-            val defaultTable = DefaultTableProbe.detect()
+            val defaultTable = DefaultTableProbe.detect(preferredInterface)
+                ?: error("No usable physical-network routing table is available")
             for (command in FirewallEngine.buildCoreRoutingRefreshCommands(ipv6Enabled, defaultTable)) {
                 val result = Shell.cmd(command).exec()
                 if (!result.isSuccess) {
                     throw RuntimeException("Failed to refresh core routing: $command")
                 }
+            }
+        }
+    }
+
+    /** Removes stale core routing when no physical upstream is available. */
+    fun clearCoreRouting(): Result<Unit> = runCatching {
+        for (command in FirewallEngine.buildCoreRoutingClearCommands()) {
+            val result = Shell.cmd(command).exec()
+            if (!result.isSuccess) {
+                throw RuntimeException("Failed to clear core routing: $command")
             }
         }
     }

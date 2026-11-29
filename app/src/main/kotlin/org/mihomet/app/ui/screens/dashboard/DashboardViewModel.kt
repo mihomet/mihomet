@@ -62,6 +62,9 @@ class DashboardViewModel(
 
         /** Poll interval for the connections-count / core-memory stats. */
         const val CORE_STATS_POLL_INTERVAL_MS = 15_000L
+
+        /** A detached root daemon is adopted only after its controller answers. */
+        const val ROOT_ADOPTION_PROBE_TIMEOUT_MS = 2_000L
     }
 
     init {
@@ -113,9 +116,16 @@ class DashboardViewModel(
         viewModelScope.launch {
             while (isActive) {
                 if (_uiState.value.isRootMode && !ServiceState.isRunning.value) {
-                    val rootRunning = RootShellManager.isDaemonRunning()
+                    val rootRunning = withContext(Dispatchers.IO) {
+                        RootShellManager.isDaemonRunning()
+                    }
                     if (rootRunning) {
-                        ServiceState.setRunning(RunningService.ROOT)
+                        val ready = withTimeoutOrNull(ROOT_ADOPTION_PROBE_TIMEOUT_MS) {
+                            apiClientProvider.awaitCurrent().getVersion().isSuccess
+                        } ?: false
+                        if (ready) {
+                            ServiceState.setRunning(RunningService.ROOT)
+                        }
                     }
                 }
                 delay(5000)

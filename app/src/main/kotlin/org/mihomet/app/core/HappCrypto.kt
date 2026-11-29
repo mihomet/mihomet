@@ -8,6 +8,8 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * Happ encrypted subscription content (spec: HappDev/happ_su,
  * `dev-docs/encrypting-subscription-content.md`).
+ * This handles response-body encryption; proprietary `happ://crypt4/` and
+ * `happ://crypt5/` link envelopes are separate and are not decrypted here.
  *
  * The panel encrypts the subscription with **AES-128-GCM**:
  * - the response body is `base64(ciphertext)`;

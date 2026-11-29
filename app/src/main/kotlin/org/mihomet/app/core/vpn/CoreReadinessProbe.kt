@@ -1,7 +1,9 @@
 package org.mihomet.app.core.vpn
 
+import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.mihomet.app.data.api.MihomoApiClientProvider
 
 /**
@@ -33,23 +35,24 @@ class CoreReadinessProbe(private val apiClientProvider: MihomoApiClientProvider)
      * restart path cannot race a readiness probe.
      */
     suspend fun await(proc: Process, isAborted: () -> Boolean): Boolean {
-        val deadline = System.currentTimeMillis() + TIMEOUT_MS
+        val deadline = SystemClock.elapsedRealtime() + TIMEOUT_MS
         while (!isAborted() && proc.isAlive) {
-            val answered = runCatching {
-                withTimeout(PROBE_TIMEOUT_MS) {
-                    val api = apiClientProvider.current()
-                    // /version alone proves the process — a live core with a dead TUN
-                    // (audit §5/F04) must not report connected: verify the tunnel too
-                    // VPN path: the core must have actually attached the TUN fd —
-                    // a live API with a dead TUN must not report connected (audit F04)
-                    val configs = api.getConfigs().getOrNull()
-                    configs != null && configs.tunEnabled
-                }
-            }.getOrDefault(false)
-            if (answered) return true
-            if (System.currentTimeMillis() >= deadline) break
+            if (isReady()) return true
+            if (SystemClock.elapsedRealtime() >= deadline) break
             delay(INTERVAL_MS)
         }
         return false
+    }
+
+    /** One bounded readiness probe for watchdog stability checks. */
+    suspend fun isReady(): Boolean = try {
+        withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+            val configs = apiClientProvider.awaitCurrent().getConfigs().getOrNull()
+            configs != null && configs.tunEnabled
+        } ?: false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
     }
 }

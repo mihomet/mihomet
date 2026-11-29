@@ -11,52 +11,50 @@ interface FirewallEngine {
         tproxyPort: Int,
         perAppMode: PerAppMode,
         appUids: Set<Int>,
-        ipv6Enabled: Boolean
+        ipv6Enabled: Boolean,
+        preferredInterface: String? = null
     ): Result<Unit>
 
     fun teardown(ipv6Enabled: Boolean): Result<Unit>
 
     companion object {
-        /**
-         * F10: the setup batches of both engines flip `net/ipv4/ip_forward` and
-         * `conf/{all,default}/rp_filter` — historically without ever saving their
-         * previous values, so a mihomet session permanently altered the device's
-         * routing sysctls.
-         *
-         * [buildSysctlBackupCommands] snapshots the three values into
-         * [CoreConstants.ROOT_SYSCTL_BACKUP_FILE] (one per line, in the order
-         * below) before the first write of a session. The backup is gated on the
-         * file's absence, so a crash mid-session can never overwrite the original
-         * values with the already-modified ones — the next start keeps the stale
-         * backup and the teardown below restores the true originals.
-         *
-         * [buildSysctlRestoreCommands] writes the values back and removes the
-         * backup file. When no backup exists (setup never ran / nothing was
-         * changed) it is a no-op — "if no backup, do not touch". Both builders
-         * are appended verbatim to the engines' setup / teardown batches, so the
-         * engines stay in sync by construction.
-         */
+        /** Preserve the original sysctls once, publishing only a complete snapshot. */
         fun buildSysctlBackupCommands(): List<String> = buildList {
             val bak = CoreConstants.ROOT_SYSCTL_BACKUP_FILE
+            val tmp = "\$bak.tmp.\$\$"
             add("mkdir -p ${CoreConstants.ROOT_RUN_DIR}")
+            val validSnapshot = "awk 'NF != 1 || \\$1 !~ /^[0-9]+$/ { exit 1 } END { if (NR != 3) exit 1 }'"
             add(
-                "if [ ! -f $bak ]; then " +
-                        "cat /proc/sys/net/ipv4/ip_forward > $bak 2>/dev/null; " +
-                        "cat /proc/sys/net/ipv4/conf/all/rp_filter >> $bak 2>/dev/null; " +
-                        "cat /proc/sys/net/ipv4/conf/default/rp_filter >> $bak 2>/dev/null; fi"
+                "if [ -f \"$bak\" ]; then $validSnapshot \"$bak\"; " +
+                    "else umask 077; " +
+                    "if { cat /proc/sys/net/ipv4/ip_forward && " +
+                    "cat /proc/sys/net/ipv4/conf/all/rp_filter && " +
+                    "cat /proc/sys/net/ipv4/conf/default/rp_filter; } > \"$tmp\" 2>/dev/null && " +
+                    "$validSnapshot \"$tmp\" && mv -f \"$tmp\" \"$bak\"; then :; " +
+                    "else rm -f \"$tmp\"; exit 1; fi; fi"
             )
         }
 
-        fun buildSysctlRestoreCommands(): List<String> = listOf(
-            "if [ -f ${CoreConstants.ROOT_SYSCTL_BACKUP_FILE} ]; then " +
-                    "IPFWD=\$(head -n 1 ${CoreConstants.ROOT_SYSCTL_BACKUP_FILE}); " +
-                    "RPALL=\$(head -n 2 ${CoreConstants.ROOT_SYSCTL_BACKUP_FILE} | tail -n 1); " +
-                    "RPDEF=\$(tail -n 1 ${CoreConstants.ROOT_SYSCTL_BACKUP_FILE}); " +
-                    "echo \"\$IPFWD\" > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true; " +
-                    "echo \"\$RPALL\" > /proc/sys/net/ipv4/conf/all/rp_filter 2>/dev/null || true; " +
-                    "echo \"\$RPDEF\" > /proc/sys/net/ipv4/conf/default/rp_filter 2>/dev/null || true; " +
-                    "rm -f ${CoreConstants.ROOT_SYSCTL_BACKUP_FILE}; fi"
-        )
+        /** Keep the snapshot until every restore was written and read back successfully. */
+        fun buildSysctlRestoreCommands(): List<String> {
+            val bak = CoreConstants.ROOT_SYSCTL_BACKUP_FILE
+            return listOf(
+                "if [ -f $bak ]; then " +
+                    "IPFWD=\$(sed -n '1p' \"$bak\"); " +
+                    "RPALL=\$(sed -n '2p' \"$bak\"); " +
+                    "RPDEF=\$(sed -n '3p' \"$bak\"); " +
+                    "case \"\$IPFWD:\$RPALL:\$RPDEF\" in " +
+                    "[0-9]:[0-9]:[0-9]) ;; *) echo 'mihomet: invalid sysctl snapshot; kept at $bak' >&2; exit 1;; esac; " +
+                    "if printf '%s\\n' \"\$IPFWD\" > /proc/sys/net/ipv4/ip_forward 2>/dev/null && " +
+                    "[ \"\$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)\" = \"\$IPFWD\" ] && " +
+                    "printf '%s\\n' \"\$RPALL\" > /proc/sys/net/ipv4/conf/all/rp_filter 2>/dev/null && " +
+                    "[ \"\$(cat /proc/sys/net/ipv4/conf/all/rp_filter 2>/dev/null)\" = \"\$RPALL\" ] && " +
+                    "printf '%s\\n' \"\$RPDEF\" > /proc/sys/net/ipv4/conf/default/rp_filter 2>/dev/null && " +
+                    "[ \"\$(cat /proc/sys/net/ipv4/conf/default/rp_filter 2>/dev/null)\" = \"\$RPDEF\" ]; then " +
+                    "rm -f \"$bak\"; " +
+                    "else echo 'mihomet: sysctl restore failed; snapshot kept at $bak' >&2; exit 1; fi; fi"
+            )
+        }
 
         /**
          * Rebinds core-owned traffic to the current physical network table after
@@ -66,54 +64,139 @@ interface FirewallEngine {
         fun buildCoreRoutingRefreshCommands(
             ipv6Enabled: Boolean,
             defaultTable: String
-        ): List<String> = buildList {
-            add(
-                "while ip rule del pref ${CoreConstants.POLICY_RULE_PREF_MAIN} " +
+        ): List<String> {
+            require(DefaultTableProbe.isSafeTable(defaultTable)) { "Invalid routing table" }
+            return buildList {
+                add(
+                    "while ip rule del pref ${CoreConstants.POLICY_RULE_PREF_MAIN} " +
                         "fwmark ${CoreConstants.CORE_ROUTING_MARK} 2>/dev/null; do true; done"
             )
-            add(
-                "ip rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup $defaultTable " +
-                        "pref ${CoreConstants.POLICY_RULE_PREF_MAIN}"
-            )
+                add(
+                    "ip rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup $defaultTable " +
+                            "pref ${CoreConstants.POLICY_RULE_PREF_MAIN}"
+                )
             // Always purge stale IPv6 core rules. When IPv6 is disabled, a rule
             // left by a previous session would still route marked core packets
             // into a dead interface table.
-            add(
-                "while ip -6 rule del pref ${CoreConstants.POLICY_RULE_PREF_MAIN} " +
-                        "fwmark ${CoreConstants.CORE_ROUTING_MARK} 2>/dev/null; do true; done"
-            )
-            if (ipv6Enabled) {
                 add(
-                    "ip -6 rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup $defaultTable " +
-                            "pref ${CoreConstants.POLICY_RULE_PREF_MAIN}"
+                    "while ip -6 rule del pref ${CoreConstants.POLICY_RULE_PREF_MAIN} " +
+                            "fwmark ${CoreConstants.CORE_ROUTING_MARK} 2>/dev/null; do true; done"
                 )
+            if (ipv6Enabled) {
+                    add(
+                        "ip -6 rule add fwmark ${CoreConstants.CORE_ROUTING_MARK} lookup $defaultTable " +
+                                "pref ${CoreConstants.POLICY_RULE_PREF_MAIN}"
+                    )
+            }
             }
         }
+
+        /**
+         * Removes only Mihomet's fwmark rule from both address families. This is
+         * used when every physical upstream disappears: keeping the previous
+         * lookup table would send marked core traffic into a stale vendor table
+         * and leave the controller/DNS sockets stuck until the next handover.
+         */
+        fun buildCoreRoutingClearCommands(): List<String> = listOf(
+            "while ip rule del pref ${CoreConstants.POLICY_RULE_PREF_MAIN} " +
+                    "fwmark ${CoreConstants.CORE_ROUTING_MARK} 2>/dev/null; do true; done",
+            "while ip -6 rule del pref ${CoreConstants.POLICY_RULE_PREF_MAIN} " +
+                    "fwmark ${CoreConstants.CORE_ROUTING_MARK} 2>/dev/null; do true; done"
+        )
     }
 }
 
 /**
- * Resolves the active default network interface (Wi-Fi / mobile data) that the
- * fwmark-666 core routing rules must point at. Probed through the root shell;
- * falls back to [FALLBACK] when detection fails.
- *
- * Extracted from the firewall engines so the command builders stay pure and
- * unit-testable: [detect] runs in setup() at runtime, never in tests.
+ * Resolves Android's active physical-network routing table, with the main-table
+ * default route as a fallback. Runtime setup fails closed when neither is usable;
+ * [FALLBACK] exists only for deterministic pure command-builder defaults.
  */
 internal object DefaultTableProbe {
-    const val FALLBACK = "wlan0"
+    /** The Linux main routing table is a safe deterministic builder default. */
+    const val FALLBACK = "main"
+    private val safeTable = Regex("^[A-Za-z0-9_.-]{1,64}$")
+    private val lookup = Regex("(?:^|\\s)lookup\\s+([^\\s]+)(?:\\s|$)")
+    private val rejectedTables = setOf("local", "default", "unreachable", "blackhole", "prohibit", "throw")
 
-    fun detect(): String {
-        // Android keeps a per-network policy rule at pref 31000 pointing at the active
-        // interface table; fall back to the main-table default route, then to wlan0.
-        val fromRule = Shell.cmd("ip rule show | grep -E '^31000:' | awk '{print \$NF}'")
-            .exec().out.firstOrNull()?.trim().orEmpty()
-        if (fromRule.isNotEmpty()) return fromRule
+    fun isSafeTable(value: String): Boolean =
+        safeTable.matches(value) && value !in rejectedTables
 
-        val fromRoute = Shell.cmd("ip route show table main | grep default | awk '{print \$5}'")
-            .exec().out.firstOrNull()?.trim().orEmpty()
-        if (fromRoute.isNotEmpty()) return fromRoute
+    /**
+     * Returns only a routing-table lookup that can actually carry a default
+     * route. Android emits several policy rules, including local and throw
+     * rules; selecting the first `lookup` token without checking its table can
+     * blackhole marked core traffic after a vendor handover.
+     *
+     * [hasDefaultRoute] is injected for tests and for the root probe, where the
+     * route table is queried with `ip route show table <name>`.
+     */
+    fun fromPolicyRules(
+        output: String,
+        hasDefaultRoute: (String) -> Boolean = { true }
+    ): String? = output.lineSequence()
+        .mapNotNull { line ->
+            val body = line.substringAfter(':', missingDelimiterValue = "").trim()
+            if (body.isEmpty()) return@mapNotNull null
+            lookup.find(body)?.groupValues?.get(1)?.takeIf(::isSafeTable)
+        }
+        .firstOrNull(hasDefaultRoute)
 
-        return FALLBACK
+    /** Returns the table name when the main table contains a usable default route. */
+    fun fromMainRoutes(output: String, preferredInterface: String? = null): String? = output.lineSequence()
+        .map { it.trim() }
+        .filter(String::isNotEmpty)
+        .any { hasUsableDefaultRoute(it, preferredInterface) }
+        .let { hasDefault -> "main".takeIf { hasDefault } }
+
+    fun containsUsableDefaultRoute(output: String, preferredInterface: String? = null): Boolean =
+        output.lineSequence().any { hasUsableDefaultRoute(it, preferredInterface) }
+
+    fun hasUsableDefaultRoute(line: String, preferredInterface: String? = null): Boolean {
+        val tokens = line.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
+        if (tokens.firstOrNull() != "default") return false
+        val devIndex = tokens.indexOf("dev")
+        val device = tokens.getOrNull(devIndex + 1)
+        return devIndex >= 0 && device != null && device != "lo" &&
+            (preferredInterface == null || device == preferredInterface)
     }
+
+    fun select(
+        policyRules: String,
+        mainRoutes: String,
+        tableRoutes: Map<String, String> = emptyMap(),
+        preferredInterface: String? = null
+    ): String? = fromPolicyRules(policyRules) { table ->
+        tableRoutes[table]?.let { containsUsableDefaultRoute(it, preferredInterface) }
+            ?: tableRoutes.isEmpty()
+    } ?: fromMainRoutes(mainRoutes, preferredInterface)
+
+    /**
+     * Finds a table carrying a default route. When Android reports the active
+     * interface, prefer a table whose default route points to that interface;
+     * this avoids selecting a stale Wi-Fi table while mobile data is active.
+     */
+    fun detect(preferredInterface: String? = null): String? {
+        // A table without a matching active interface may belong to a network
+        // that has already gone away. Callers must fail closed instead of
+        // picking the first stale policy table.
+        val safeInterface = preferredInterface?.takeIf(::isSafeInterface) ?: return null
+        val policyRules = runCatching {
+            Shell.cmd("ip rule show").exec().out.joinToString("\n")
+        }.getOrDefault("")
+        fromPolicyRules(policyRules) { table ->
+            val routes = runCatching {
+                Shell.cmd("ip route show table $table").exec().out.joinToString("\n")
+            }.getOrDefault("")
+            containsUsableDefaultRoute(routes, safeInterface)
+        }?.let { return it }
+
+        val mainRoutes = runCatching {
+            Shell.cmd("ip route show table main").exec().out.joinToString("\n")
+        }.getOrDefault("")
+        return fromMainRoutes(mainRoutes, safeInterface)
+    }
+
+    internal fun isSafeInterface(value: String): Boolean = safeTable.matches(value)
+
+
 }

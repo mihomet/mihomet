@@ -4,7 +4,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +40,7 @@ class MihomoApiClientProvider(
     /** Grace period before a swapped-out client's engine is released. */
     private companion object {
         const val CLIENT_CLOSE_GRACE_MS = 30_000L
+        const val FIRST_SETTINGS_TIMEOUT_MS = 5_000L
     }
 
     private val _clientFlow = MutableStateFlow(
@@ -54,19 +57,40 @@ class MihomoApiClientProvider(
 
     /** Handle for the settings collector + scheduled closes; cancelled by [dispose]. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val firstSettingsSnapshot = CompletableDeferred<Unit>()
 
     @Volatile
     private var disposed = false
 
     init {
         scope.launch {
-            settingsRepository.settingsFlow.collect { settings ->
-                onSettingsChanged(settings)
+            try {
+                settingsRepository.settingsFlow.collect { settings ->
+                    onSettingsChanged(settings)
+                    firstSettingsSnapshot.complete(Unit)
+                }
+            } catch (error: Throwable) {
+                // A broken DataStore must not deadlock service readiness forever;
+                // callers will use the safe placeholder client and report failure.
+                firstSettingsSnapshot.complete(Unit)
+                throw error
             }
         }
     }
 
     fun current(): MihomoApiClient = _clientFlow.value
+
+    /**
+     * Waits briefly for the first DataStore snapshot before a backend probe uses
+     * the controller. This prevents startup from probing the temporary 9090/
+     * empty-secret client while the real port and secret are still loading.
+     */
+    suspend fun awaitCurrent(): MihomoApiClient {
+        withTimeoutOrNull(FIRST_SETTINGS_TIMEOUT_MS) {
+            firstSettingsSnapshot.await()
+        }
+        return current()
+    }
 
     private fun onSettingsChanged(settings: AppSettings) {
         val newKey = ClientKey(settings.controllerPort, settings.controllerSecret)

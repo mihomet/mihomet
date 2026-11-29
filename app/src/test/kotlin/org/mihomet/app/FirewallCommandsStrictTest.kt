@@ -74,6 +74,9 @@ class FirewallCommandsStrictTest {
                 2,    // rp_filter=2, "2>/dev/null" redirects
                 6,    // "ip -6" / "ip6tables" address family
                 4,    // "ipv4" inside /proc sysctl paths
+                3,    // sysctl backup must contain exactly three original values
+                9,    // SIGKILL fallback after the daemon's graceful SIGTERM
+                77,   // private umask for the temporary sysctl snapshot
                 127, 8, 10, 12, 16, 172, 192, 168, 224, 255, 32, // bypass CIDR octets
                 7, 80, 128 // IPv6 bypass CIDR components (::1/128, fc00::/7, fe80::/10, ff00::/8)
             )
@@ -1042,8 +1045,8 @@ class FirewallCommandsStrictTest {
         val pidBlock = cmds.first { "kill -15" in it }
         assertTrue(pidBlock.contains("if [ -f ${CoreConstants.ROOT_PID_FILE} ]"))
         assertTrue(pidBlock.contains("PID=\$(cat ${CoreConstants.ROOT_PID_FILE})"))
-        assertTrue(pidBlock.contains("kill -15 \$PID 2>/dev/null"))
-        assertTrue(pidBlock.contains("kill -9 \$PID 2>/dev/null"))
+        assertTrue(pidBlock.contains("kill -15 \"\$PID\" 2>/dev/null"))
+        assertTrue(pidBlock.contains("kill -9 \"\$PID\" 2>/dev/null"))
         assertTrue(pidBlock.contains("rm -f ${CoreConstants.ROOT_PID_FILE}"))
 
         // restore Private DNS saved by startDaemon

@@ -248,7 +248,9 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                 val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
                 wakeLock = powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Mihomet:VpnWakeLock")?.apply {
                     setReferenceCounted(false)
-                    acquire(24 * 60 * 60 * 1000L)
+                    // Keep the partial wake lock for the lifetime of the VPN.
+                    // A timed lock silently expires after 24 hours on long-lived tunnels.
+                    acquire()
                 }
             }
 
@@ -423,6 +425,9 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     override suspend fun restartCore() {
         startVpnInternal()
     }
+
+    override suspend fun isCoreReady(process: Process): Boolean =
+        process.isAlive && readinessProbe.isReady()
 
     // endregion
 
