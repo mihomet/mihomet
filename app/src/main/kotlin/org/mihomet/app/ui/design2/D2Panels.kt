@@ -30,14 +30,10 @@ fun D2SectionLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun D2ScreenTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-            content = trailing
-        )
-        Text(text, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(vertical = 4.dp))
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+        trailing()
     }
 }
 

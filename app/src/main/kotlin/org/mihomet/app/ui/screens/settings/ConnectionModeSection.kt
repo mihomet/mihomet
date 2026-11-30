@@ -31,8 +31,6 @@ internal fun ConnectionModeSection(
     val context = LocalContext.current
     val view = LocalView.current
 
-    SettingsSectionTitle(stringResource(R.string.settings_connection_mode))
-    Spacer(modifier = Modifier.height(6.dp))
     D2Panel {
         Column(
             verticalArrangement = Arrangement.spacedBy(SettingsRowSpacing)

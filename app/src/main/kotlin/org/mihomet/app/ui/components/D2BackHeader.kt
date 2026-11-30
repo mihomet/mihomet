@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.mihomet.app.ui.design2.D2IconAction
 
-/** Separate, naturally measured rows keep actions and scaled titles from clipping. */
+/** Keep the title first; move actions below it only when the available width requires it. */
 @Composable
 fun D2BackHeader(
     title: String,
@@ -20,21 +20,26 @@ fun D2BackHeader(
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            D2IconAction(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                backContentDescription,
-                onBack,
-                tint = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.weight(1f))
-            trailing()
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val titleWidth = (maxWidth - 72.dp).coerceAtLeast(0.dp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                D2IconAction(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    backContentDescription,
+                    onBack,
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(title, style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.widthIn(max = titleWidth).padding(vertical = 4.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, content = trailing)
         }
-        Text(
-            title,
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
-        )
     }
 }

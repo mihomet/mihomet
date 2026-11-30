@@ -1,5 +1,17 @@
 # Changelog
 
+## UI corrections on restored build (2026-11-30)
+
+- Raise screen and settings-category headings while retaining the Settings menu's
+  title position; align the server count with its heading.
+- Remove server-group tabs and the Dashboard routing controls. Keep all servers
+  selectable through the subscription's existing groups, including returning
+  from a manually selected node to the subscription's automatic choice.
+- Use one log-level menu in the journal and an explicit TUN-stack choice dialog.
+  Open Advanced settings directly and remove its duplicate log-level selector.
+- Keep version name 1.3.8 and use version code 19 for an in-place signed Actions
+  update. Converter, subscription processing and bundled core are unchanged.
+
 ## Restored Actions build (2026-11-30)
 
 - Restore all application code to the signed Actions build from commit `b247614`

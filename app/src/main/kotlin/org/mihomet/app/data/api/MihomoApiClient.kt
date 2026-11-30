@@ -115,6 +115,13 @@ class MihomoApiClient(
         Unit
     }
 
+    /** Release a manual override on an existing automatic group. */
+    suspend fun resetProxySelection(groupName: String): Result<Unit> = apiCall {
+        val encodedGroup = groupName.encodeURLPathPart()
+        httpClient.delete("$baseUrl/proxies/$encodedGroup") { applyAuth() }.requireSuccessful()
+        Unit
+    }
+
     suspend fun testGroupDelay(
         groupName: String,
         testUrl: String = "https://www.gstatic.com/generate_204",

@@ -8,6 +8,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.koin.core.context.GlobalContext
+import org.mihomet.app.data.preferences.SettingsRepository
+import org.mihomet.app.data.preferences.TunOptions
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -61,6 +67,37 @@ class FollowupUiInstrumentedTest {
         compose.onNodeWithText(status).assertIsDisplayed()
     }
 
+    @Test fun routingModeIsOnlyInsideRoutingSettings() {
+        compose.onNodeWithText(context.getString(R.string.dashboard_routing_mode)).assertDoesNotExist()
+        tab(R.string.nav_settings).performClick()
+        compose.onNode(hasText(context.getString(R.string.settings_routing_section)) and hasClickAction()).performClick()
+        compose.onNodeWithText(context.getString(R.string.settings_proxy_mode)).assertIsDisplayed()
+    }
+
+    @Test fun advancedOpensDirectlyAndTunStackRequiresAnExplicitChoice() {
+        val settings = GlobalContext.get().get<SettingsRepository>()
+        val previous = runBlocking { settings.settingsFlow.first().tunStack }
+        try {
+            tab(R.string.nav_settings).performClick()
+            compose.onNode(hasText(context.getString(R.string.settings_advanced)) and hasClickAction()).performClick()
+            compose.onNodeWithText(context.getString(R.string.settings_ports)).assertIsDisplayed()
+            compose.onNodeWithText(context.getString(R.string.settings_override_log_level)).assertDoesNotExist()
+            compose.onNodeWithText(context.getString(R.string.settings_tun_stack)).performScrollTo().performClick()
+            TunOptions.STACKS.forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+            compose.onNodeWithText(previous).assertIsSelected()
+            assertEquals(previous, runBlocking { settings.settingsFlow.first().tunStack })
+            compose.onNodeWithText(context.getString(R.string.action_cancel)).performClick()
+            assertEquals(previous, runBlocking { settings.settingsFlow.first().tunStack })
+            compose.onNodeWithText(context.getString(R.string.settings_tun_stack)).performClick()
+            val next = TunOptions.STACKS.first { it != previous }
+            compose.onNodeWithText(next).performClick()
+            compose.waitUntil(5000) { runBlocking { settings.settingsFlow.first().tunStack == next } }
+            compose.onNodeWithText(context.getString(R.string.settings_tun_stack_desc, next)).assertIsDisplayed()
+        } finally {
+            runBlocking { settings.updateTunStack(previous) }
+        }
+    }
+
     @Test fun journalCountsBeyondCapacityAndKeepsReadingPosition() {
         repeat(1500) { index ->
             AppLogBuffer.add(LogEntry(if (index % 2 == 0) "warning" else "error", "entry-$index"))
@@ -80,6 +117,7 @@ class FollowupUiInstrumentedTest {
         AppLogBuffer.add(LogEntry("error", "entry-1501"))
         compose.onNodeWithText(reading).assertIsDisplayed()
 
+        compose.onNodeWithText(context.getString(R.string.logs_level_filter, context.getString(R.string.logs_level_all))).performClick()
         compose.onNodeWithText(context.getString(R.string.logs_level_error)).performClick()
         compose.onNodeWithText(context.getString(R.string.logs_retained_count, 501, 752L)).assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.cd_clear)).performClick()

@@ -62,9 +62,16 @@ fun SettingsScreen(
     var showSubscriptionHwidDialog by remember { mutableStateOf(false) }
     var showMtuDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
-    var isAdvancedExpanded by rememberSaveable { mutableStateOf(true) }
     var section by rememberSaveable { mutableStateOf(-1) }
     BackHandler(section >= 0) { section = -1 }
+    val categories = listOf(
+        Triple(R.string.settings_connection_mode, Icons.Default.VpnKey, R.string.settings_category_connection),
+        Triple(R.string.settings_routing_section, Icons.Default.Route, R.string.settings_category_routing),
+        Triple(R.string.settings_subs_section, Icons.Default.CloudDownload, R.string.settings_category_subscriptions),
+        Triple(R.string.settings_appearance, Icons.Default.Palette, R.string.settings_category_appearance),
+        Triple(R.string.settings_notifications, Icons.Default.Notifications, R.string.settings_category_notifications),
+        Triple(R.string.settings_advanced, Icons.Default.Tune, R.string.settings_category_advanced)
+    )
 
     // Manufacturer diagnostics — only on devices from vendors whose power
     // managers are known to kill background VPN services (MIUI, ColorOS, …).
@@ -109,23 +116,19 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)
             ) {
                 item {
-                    if (targetSection < 0) D2ScreenTitle(stringResource(R.string.nav_settings))
-                    else D2BackHeader(stringResource(R.string.nav_settings), stringResource(R.string.cd_back), { section = -1 })
+                    if (targetSection < 0) {
+                        D2ScreenTitle(stringResource(R.string.nav_settings), Modifier.padding(top = 8.dp))
+                    } else {
+                        D2BackHeader(stringResource(categories[targetSection].first),
+                            stringResource(R.string.cd_back), { section = -1 })
+                    }
                 }
                 if (targetSection < 0) {
                     item {
                         D2Panel(contentPadding = PaddingValues(0.dp)) {
-                            val categories = listOf(
-                                Triple(R.string.settings_connection_mode, Icons.Default.VpnKey, R.string.settings_category_connection),
-                                Triple(R.string.settings_routing_section, Icons.Default.Route, R.string.settings_category_routing),
-                                Triple(R.string.settings_subs_section, Icons.Default.CloudDownload, R.string.settings_category_subscriptions),
-                                Triple(R.string.settings_appearance, Icons.Default.Palette, R.string.settings_category_appearance),
-                                Triple(R.string.settings_notifications, Icons.Default.Notifications, R.string.settings_category_notifications),
-                                Triple(R.string.settings_advanced, Icons.Default.Tune, R.string.settings_category_advanced)
-                            )
                             categories.forEachIndexed { index, category ->
                                 D2Row(icon = category.second, title = stringResource(category.first), subtitle = stringResource(category.third),
-                                    onClick = { section = index; isAdvancedExpanded = true }) {
+                                    onClick = { section = index }) {
                                     Icon(Icons.Default.ChevronRight, contentDescription = null)
                                 }
                             }
@@ -151,7 +154,7 @@ fun SettingsScreen(
                         3 -> AppearanceSection(settings, viewModel) { showLanguageDialog = true }
                         4 -> NotificationsSection(settings, viewModel)
                         5 -> AdvancedSection(
-                            state, viewModel, isAdvancedExpanded, { isAdvancedExpanded = it },
+                            state, viewModel,
                             { showPortsDialog = true }, { showLatencyDialog = true },
                             { showDnsDialog = true }, { showMtuDialog = true }, onNavigateToLogs
                         )

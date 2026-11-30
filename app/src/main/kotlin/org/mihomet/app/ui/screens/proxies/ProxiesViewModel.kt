@@ -128,16 +128,6 @@ class ProxiesViewModel(
         _uiState.update { it.copy(sortOrder = order) }
     }
 
-    fun selectGroup(groupName: String) {
-        _uiState.update { state ->
-            val group = state.groups.find { it.name == groupName }
-            state.copy(
-                selectedGroupName = groupName,
-                selectedNodeName = group?.selectedNode?.ifBlank { state.selectedNodeName } ?: state.selectedNodeName
-            )
-        }
-    }
-
     fun loadServers() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
@@ -290,8 +280,9 @@ class ProxiesViewModel(
                 }
 
                 val currentGroup = updatedGroups.find { it.name == state.selectedGroupName }
-                val currentNow = currentGroup?.selectedNode?.ifBlank { state.selectedNodeName }
-                    ?: state.selectedNodeName
+                val currentNow = if (state.allServers.any { it.isAutoSelect && it.name == state.selectedNodeName }) {
+                    state.selectedNodeName
+                } else currentGroup?.selectedNode?.ifBlank { state.selectedNodeName } ?: state.selectedNodeName
 
                 val updatedServers = state.allServers.map { item ->
                     val apiData = allProxies[item.name]
@@ -316,37 +307,41 @@ class ProxiesViewModel(
                 }
             }
 
+            val mode = settingsRepository.settingsFlow.first().proxyMode
+            val path = serverSelectionPath(_uiState.value.groups, targetGroup, node.name)
+                ?: if (mode == ProxyMode.GLOBAL) emptyList() else return@launch
+            val selections = path.toMap()
             _uiState.update { state ->
-                val updatedGroups = state.groups.map { g ->
-                    if (g.name == targetGroup) {
-                        g.copy(selectedNode = node.name)
-                    } else g
-                }
                 state.copy(
-                    selectedGroupName = targetGroup,
+                    selectedGroupName = path.lastOrNull()?.first ?: node.name,
                     selectedNodeName = node.name,
-                    groups = updatedGroups
+                    groups = state.groups.map { group ->
+                        selections[group.name]?.let { group.copy(selectedNode = it) } ?: group
+                    }
                 )
             }
             settingsRepository.updateSelectedNodeName(node.name)
 
-            // Send the selection only to the group the user tapped in
-            if (targetGroup.isNotBlank()) {
-                apiClientProvider.current().selectProxyNode(targetGroup, node.name).onFailure { e ->
-                    android.util.Log.e("ProxiesVM", "Failed to select node ${node.name} in group $targetGroup", e)
+            val api = apiClientProvider.current()
+            if (node.isAutoSelect) {
+                // Selecting a parent does not release a manual url-test/fallback override.
+                for (group in automaticGroupsToReset(_uiState.value.groups, node.name)) {
+                    api.resetProxySelection(group).onFailure { e ->
+                        android.util.Log.e("ProxiesVM", "Failed to restore automatic group selection", e)
+                    }
+                }
+            }
+            // Hidden group controls must still select the complete path to a nested node.
+            for ((group, target) in path.asReversed()) {
+                api.selectProxyNode(group, target).onFailure { e ->
+                    android.util.Log.e("ProxiesVM", "Failed to select node in its group", e)
                 }
             }
 
-            // In global mode rules are bypassed and traffic follows the GLOBAL
-            // selector: keep it on the node the user just picked (unless the tap
-            // was inside GLOBAL itself — it is already the target above).
-            if (settingsRepository.settingsFlow.first().proxyMode == ProxyMode.GLOBAL &&
-                !targetGroup.equals("GLOBAL", ignoreCase = true)
-            ) {
-                apiClientProvider.current().selectProxyNode("GLOBAL", node.name)
-                    .onFailure { e ->
-                        android.util.Log.e("ProxiesVM", "Failed to sync GLOBAL selection to ${node.name}", e)
-                    }
+            if (mode == ProxyMode.GLOBAL && path.none { it.first == "GLOBAL" }) {
+                api.selectProxyNode("GLOBAL", node.name).onFailure { e ->
+                    android.util.Log.e("ProxiesVM", "Failed to sync GLOBAL selection", e)
+                }
             }
 
             // Immediately close all connections so active traffic switches to new proxy without delay
@@ -581,4 +576,38 @@ class ProxiesViewModel(
             _uiState.value.rawConfigYaml
         }
     }
+}
+
+/** Resolve existing group references without changing the subscription's group graph. */
+internal fun serverSelectionPath(
+    groups: List<ProxyGroupUiModel>, preferredGroup: String, nodeName: String
+): List<Pair<String, String>>? {
+    val byName = groups.associateBy { it.name }
+    fun visit(name: String, visited: Set<String>): List<Pair<String, String>>? {
+        val group = byName[name] ?: return null
+        if (name == nodeName) return emptyList()
+        if (name in visited || group.type !in setOf("select", "selector", "url-test", "fallback")) return null
+        if (nodeName in group.nodeNames) return listOf(name to nodeName)
+        return group.nodeNames.firstNotNullOfOrNull { child ->
+            visit(child, visited + name)?.let { listOf(name to child) + it }
+        }
+    }
+    val referenced = groups.flatMap { it.nodeNames }.toSet()
+    val candidates = listOf(preferredGroup) + groups.filter { it.name !in referenced }.map { it.name } + byName.keys
+    return candidates.distinct().firstNotNullOfOrNull { visit(it, emptySet()) }
+}
+
+/** Clear only automatic overrides below the selected existing pool, children first. */
+internal fun automaticGroupsToReset(groups: List<ProxyGroupUiModel>, selectedPool: String): List<String> {
+    val byName = groups.associateBy { it.name }
+    val visited = mutableSetOf<String>()
+    val result = mutableListOf<String>()
+    fun visit(name: String) {
+        val group = byName[name] ?: return
+        if (!visited.add(name)) return
+        group.nodeNames.forEach(::visit)
+        if (group.type in setOf("url-test", "fallback")) result.add(name)
+    }
+    visit(selectedPool)
+    return result
 }
