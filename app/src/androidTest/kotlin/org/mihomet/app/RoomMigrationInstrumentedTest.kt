@@ -148,4 +148,37 @@ class RoomMigrationInstrumentedTest {
             db.close()
         }
     }
+    @Test fun subscriptionHeaderMigrationRollsBackAndPreservesProfileOverrides() = kotlinx.coroutines.runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val dao = db.profileDao()
+            val first = dao.insertProfile(org.mihomet.app.data.db.ProfileEntity(
+                name = "first", type = org.mihomet.app.data.db.ProfileType.REMOTE, filePath = "", customHeaders = "{}"))
+            val second = dao.insertProfile(org.mihomet.app.data.db.ProfileEntity(
+                name = "second", type = org.mihomet.app.data.db.ProfileType.REMOTE, filePath = "", customHeaders = "unreadable"))
+            var failed = false
+            try {
+                dao.migrateSubscriptionHeaders { stored ->
+                    check(stored != "unreadable")
+                    "changed"
+                }
+            } catch (_: IllegalStateException) { failed = true }
+            assertTrue("A failed migration must surface the failure", failed)
+            assertEquals("{}", dao.getProfileById(first)!!.customHeaders)
+            val profile = dao.getProfileById(second)!!
+            dao.updateProfile(profile.copy(customHeaders = "{\"X-HWID\":\"profile-device\"}"))
+            dao.migrateSubscriptionHeaders { stored ->
+                val headers = org.mihomet.app.data.subs.SubscriptionHeaders.parse(stored)
+                val migrated = org.mihomet.app.data.subs.SubscriptionRequestPlan.migrateLegacyHeaders(headers, "Agent/1", true, "old-device")
+                org.mihomet.app.data.subs.SubscriptionHeaders.toJson(migrated)
+            }
+            val firstHeaders = org.mihomet.app.data.subs.SubscriptionHeaders.parse(dao.getProfileById(first)!!.customHeaders)
+            val secondHeaders = org.mihomet.app.data.subs.SubscriptionHeaders.parse(dao.getProfileById(second)!!.customHeaders)
+            assertEquals("old-device", firstHeaders["x-hwid"])
+            assertEquals("profile-device", secondHeaders["X-HWID"])
+            assertEquals("Agent/1", firstHeaders["User-Agent"])
+        } finally { db.close() }
+    }
+
 }

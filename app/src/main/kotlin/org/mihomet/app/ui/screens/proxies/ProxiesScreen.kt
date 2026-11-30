@@ -9,8 +9,6 @@ import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -69,35 +67,19 @@ fun ProxiesScreen(
     var showToolsSheet by remember { mutableStateOf(false) }
     var showConfigDialog by remember { mutableStateOf(false) }
 
-    val selectorGroups = state.groups.filter { it.type == "select" || it.type == "selector" }
-    val currentGroup = selectorGroups.find { it.name == state.selectedGroupName }
-        ?: state.groups.find { it.name == state.selectedGroupName }
-        ?: selectorGroups.firstOrNull()
-        ?: state.groups.firstOrNull()
-    val groupNodeNames = currentGroup?.nodeNames ?: emptyList()
-
-    // Filter nodes belonging to active group (or all servers if no group filter)
-    val groupServers = if (groupNodeNames.isNotEmpty()) {
-        state.allServers.filter { groupNodeNames.contains(it.name) }
-    } else {
-        state.allServers
-    }
-
-    val searchFiltered = groupServers.filter {
+    val searchFiltered = state.allServers.filter {
         state.searchQuery.isBlank() ||
                 it.name.contains(state.searchQuery, ignoreCase = true) ||
                 it.server.contains(state.searchQuery, ignoreCase = true)
     }
 
     val sortedServers = when (state.sortOrder) {
-        ServerSortOrder.DEFAULT -> searchFiltered.sortedByDescending { it.isAutoSelect }
+        ServerSortOrder.DEFAULT -> searchFiltered
         ServerSortOrder.BY_NAME -> searchFiltered.sortedWith(
-            compareByDescending<ServerNodeItem> { it.isAutoSelect }
-                .thenBy { it.name.lowercase() }
+            compareBy { it.name.lowercase() }
         )
         ServerSortOrder.BY_PING -> searchFiltered.sortedWith(
-            compareByDescending<ServerNodeItem> { it.isAutoSelect }
-                .thenBy {
+            compareBy<ServerNodeItem> {
                     when {
                         it.delayMs > 0 -> 0 // fast first
                         it.delayMs == 0L -> 1 // untested
@@ -166,47 +148,6 @@ fun ProxiesScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                     }
 
-                }
-            }
-
-            // ── Group selection pills (if subscription has multiple groups) ──
-            if (selectorGroups.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(top = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    selectorGroups.forEach { group ->
-                        val isGroupSelected = (currentGroup?.name ?: state.selectedGroupName) == group.name
-                        Surface(
-                            shape = D2.Pill,
-                            color = if (isGroupSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            modifier = Modifier
-                                .clip(D2.Pill)
-                                .clickable {
-                                    AppHaptics.perform(context, HapticType.CLICK, view)
-                                    viewModel.selectGroup(group.name)
-                                }
-                        ) {
-                            Text(
-                                text = group.name,
-                                fontSize = 12.sp,
-                                fontWeight = if (isGroupSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = if (isGroupSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                            )
-                        }
-                    }
                 }
             }
 
@@ -296,15 +237,17 @@ fun ProxiesScreen(
                 ) {
                     itemsIndexed(sortedServers, key = { _, node -> node.name }) { index, node ->
                         val isSelected = node.name == state.selectedNodeName
+                        val selectionPath = state.groups.selectionPath(node.name, state.selectedGroupName, state.proxyMode)
 
                         ExpressiveServerNodeCard(
                             node = node,
                             isSelected = isSelected,
+                            isSelectable = selectionPath != null,
                             isTesting = state.testingNodeNames.contains(node.name),
                             index = index, total = sortedServers.size,
                             onSelect = {
                                 AppHaptics.perform(context, HapticType.CLICK, view)
-                                viewModel.selectServer(currentGroup?.name ?: "", node)
+                                selectionPath?.firstOrNull()?.let { viewModel.selectServer(it.first, node) }
                             },
                             onPingClick = {
                                 AppHaptics.perform(context, HapticType.TICK, view)
@@ -364,11 +307,11 @@ fun ProxiesScreen(
  */
 @Composable
 fun ExpressiveServerNodeCard(
-    node: ServerNodeItem, isSelected: Boolean, isTesting: Boolean = false,
+    node: ServerNodeItem, isSelected: Boolean, isSelectable: Boolean = true, isTesting: Boolean = false,
     onSelect: () -> Unit, onPingClick: () -> Unit, index: Int = 0, total: Int = 1
 ) {
     Surface(
-        selected = isSelected, onClick = onSelect,
+        selected = isSelected, onClick = onSelect, enabled = isSelectable,
         shape = ExpressiveShapes.groupedShape(index, total),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -388,8 +331,7 @@ fun ExpressiveServerNodeCard(
             leadingContent = {
                 Surface(shape = ExpressiveShapes.Medium, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        if (node.isAutoSelect) Icon(Icons.Default.Bolt, null, tint = MaterialTheme.colorScheme.primary)
-                        else Text(getNodeFlagEmoji(node.name), fontSize = 24.sp)
+                        Text(getNodeFlagEmoji(node.name), fontSize = 24.sp)
                     }
                 }
             },

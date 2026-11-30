@@ -70,7 +70,6 @@ internal object XrayJsonConverter {
         private val groups = linkedMapOf<String, MutableMap<String, Any>>()
         private val usedNames = mutableSetOf("DIRECT", "REJECT", "GLOBAL", "COMPATIBLE", "dns-out")
         private val equivalent = hashMapOf<Map<String, Any>, String>()
-        private val aliasGroups = mutableSetOf<String>()
         private val chains = mutableListOf<Triple<Scope, String, String>>()
         private val issues = invalidConfigs.map { ConversionIssue(ConversionIssueCode.INVALID_NODE, "configs[$it]") }.toMutableList()
         private var sourceNodes = invalidConfigs.size
@@ -111,15 +110,18 @@ internal object XrayJsonConverter {
             if (nodes.isEmpty()) return result("")
 
             val mainName = name("PROXY")
-            val childProxies = groups.filterKeys { it !in aliasGroups }.values
+            val childProxies = groups.values
                 .flatMap { (it["proxies"] as? List<*>).orEmpty() }
                 .mapTo(mutableSetOf()) { it.toString() }
             val firstScope = scopes.firstOrNull()
             val firstTarget = firstScope?.defaultTarget
-            val defaultTarget = firstTarget?.takeIf { scopes.size == 1 && exists(it) }
+            val defaultTarget = firstTarget?.takeIf(::exists)
+            val nestedGroups = groups.values
+                .flatMap { (it["proxies"] as? List<*>).orEmpty() }
+                .mapTo(mutableSetOf()) { it.toString() }
             val mainMembers = (
                 listOfNotNull(defaultTarget) +
-                    groups.values.map { it["name"].toString() } +
+                    groups.values.map { it["name"].toString() }.filterNot { it in nestedGroups } +
                     nodes.keys.filterNot { it in childProxies }
                 ).distinct()
             groups[mainName] = linkedMapOf("name" to mainName, "type" to "select", "proxies" to mainMembers)
@@ -133,15 +135,15 @@ internal object XrayJsonConverter {
                 source.forEachIndexed { index, element ->
                     val path = "configs[${scope.index}].routing.rules[$index]"
                     val rule = element as? JsonObject
-                    val target = rule?.text("balancerTag")?.takeIf { it.isNotBlank() }
-                        ?.let { scope.targets["balancer:$it"] }
-                        ?: rule?.text("outboundTag")?.takeIf { it.isNotBlank() }?.let { scope.targets[it] }
+                    val target = if (!rule?.text("outboundTag").isNullOrBlank()) {
+                        scope.targets[rule.text("outboundTag")]
+                    } else {
+                        rule?.text("balancerTag")?.takeIf { it.isNotBlank() }
+                            ?.let { scope.targets["balancer:$it"] }
+                    }
                     if (rule == null || target == null || !exists(target)) {
                         issue(ConversionIssueCode.UNRESOLVED_REFERENCE, path)
                     } else {
-                        for (field in listOf("ruleTag", "domainMatcher")) {
-                            if (field in rule) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.$field")
-                        }
                         val translated = XrayRouting.convert(rule, target)
                         if (translated == null) issue(ConversionIssueCode.UNSUPPORTED_RULE, path)
                         else { rules.add(translated); importedRules++ }
@@ -224,15 +226,7 @@ internal object XrayJsonConverter {
                     val existing = equivalent[key]
                     if (existing != null) {
                         duplicates++
-                        val existingName = nodes[existing]?.get("name")?.toString()
-                        if (label.isNotBlank() && label != existingName) {
-                            val alias = name(label)
-                            groups[alias] = linkedMapOf("name" to alias, "type" to "select", "proxies" to listOf(existing))
-                            aliasGroups.add(alias)
-                            names.add(alias)
-                        } else {
-                            names.add(existing)
-                        }
+                        names.add(existing)
                     }
                     else {
                         val nodeName = name(label.ifBlank { "Node ${scope.index + 1}.${index + 1}" })
@@ -315,17 +309,21 @@ internal object XrayJsonConverter {
                 val members = scope.members.filterKeys { tag -> selectors.any { tag.startsWith(it) } }.values.flatten().distinct()
                 val fallbackTag = balancer.text("fallbackTag")
                 val fallback = scope.targets[fallbackTag]
-                if (fallbackTag.isNotBlank()) {
-                    if (fallback != null && exists(fallback)) {
-                        issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.fallbackTag")
-                    } else if (members.isNotEmpty()) {
-                        issue(ConversionIssueCode.UNRESOLVED_REFERENCE, "$path.fallbackTag")
+                val validFallback = fallback?.takeIf { exists(it) }
+                if (members.isEmpty()) {
+                    if (validFallback != null) {
+                        balancer.text("tag").takeIf { it.isNotBlank() }
+                            ?.let { scope.targets["balancer:$it"] = validFallback }
+                    } else {
+                        issue(ConversionIssueCode.UNRESOLVED_REFERENCE, path)
                     }
+                    return@forEachIndexed
                 }
-                val selected = members.ifEmpty { if (fallback != null && exists(fallback)) listOf(fallback) else emptyList() }
-                if (selected.isEmpty()) { issue(ConversionIssueCode.UNRESOLVED_REFERENCE, path); return@forEachIndexed }
+                if (fallbackTag.isNotBlank() && validFallback == null) {
+                    issue(ConversionIssueCode.UNRESOLVED_REFERENCE, "$path.fallbackTag")
+                }
                 val strategy = balancer.obj("strategy").text("type").ifBlank { "random" }
-                if (strategy !in setOf("leastPing", "leastLoad", "random")) {
+                if (strategy !in setOf("leastPing", "leastLoad", "random", "roundRobin")) {
                     issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.strategy"); return@forEachIndexed
                 }
                 val tag = balancer.text("tag").ifBlank { "balancer-${index + 1}" }
@@ -333,16 +331,33 @@ internal object XrayJsonConverter {
                 val observatory = scope.item.obj("burstObservatory").ifEmpty { scope.item.obj("observatory") }
                 val ping = observatory.obj("pingConfig")
                 val group = linkedMapOf<String, Any>(
-                    "name" to groupName, "type" to if (strategy == "random") "load-balance" else "url-test",
-                    "proxies" to selected,
+                    "name" to groupName,
+                    "type" to if (strategy in setOf("random", "roundRobin")) "load-balance" else "url-test",
+                    "proxies" to members,
                     "url" to ping.text("destination").ifBlank { observatory.text("probeURL").ifBlank { CoreConstants.AUTO_PROBE_URL } },
                     "interval" to ConverterSupport.parseSeconds(ping.text("interval").ifBlank { observatory.text("probeInterval") }, 300).coerceAtLeast(1)
                 )
-                if (strategy == "random") group["strategy"] = "round-robin" else group["tolerance"] = 50
-                if (strategy != "leastPing") issue(ConversionIssueCode.BALANCER_APPROXIMATION, "$path.strategy")
+                if (strategy in setOf("random", "roundRobin")) group["strategy"] = "round-robin"
+                else group["tolerance"] = 0
+                if (strategy in setOf("leastLoad", "random")) {
+                    issue(ConversionIssueCode.BALANCER_APPROXIMATION, "$path.strategy")
+                }
                 if (balancer.obj("strategy").obj("settings").isNotEmpty()) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.strategy.settings")
                 groups[groupName] = group
-                scope.targets["balancer:$tag"] = groupName
+                val fallbackTarget = validFallback?.takeIf { it !in members }
+                val targetName = if (fallbackTarget != null) name("$groupName with fallback") else groupName
+                // Native health-check and all-dead behavior differ, including a fallback already in the pool.
+                if (validFallback != null) issue(ConversionIssueCode.BALANCER_APPROXIMATION, "$path.fallbackTag")
+                if (fallbackTarget != null) {
+                    groups[targetName] = linkedMapOf(
+                        "name" to targetName,
+                        "type" to "fallback",
+                        "proxies" to listOf(groupName, fallbackTarget),
+                        "url" to group["url"].toString(),
+                        "interval" to group.getValue("interval")
+                    )
+                }
+                scope.targets["balancer:$tag"] = targetName
             }
         }
 

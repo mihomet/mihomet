@@ -80,9 +80,9 @@ cross-core equivalence is not assumed; broader sing-box expansion is deferred.
 - [x] Instrumented UI import tests: VIEW intent from Dashboard → navigation →
   separate confirmation per link → HTTP → exactly one encrypted profile per
   confirmation; cancellation makes no HTTP request (API 35).
-- [x] Real repository UA fallback tests, including a less lossy same-tier
-  response with matching metadata, and native core configuration checks for the
-  sanitized XTLS corpus (API 35).
+- [x] Real repository UA fallback tests: retry unusable responses, keep the first
+  usable format with matching metadata and warnings, and check sanitized XTLS
+  fixtures with the native core (API 35).
 - [x] Controlled local Xray wire round trips: 16 cases against Xray 26.10.31 and
   25.3.6 on API 35, including authenticated flat outbounds and HTTPUpgrade.
 - [x] Visual checks on API 35: light/dark/AMOLED, populated profile/server lists,
@@ -131,7 +131,7 @@ cross-core equivalence is not assumed; broader sing-box expansion is deferred.
 ### Wave 2 — open (features delivered alongside)
 - [x] Per-subscription custom HTTP headers (strict parser, injection guards, encrypted at rest,
   editor in profile card) with precedence **profile > global > default**.
-- [x] Global subscription identity: User-Agent override + x-hwid toggle + custom hwid (Settings → Subscriptions).
+- [x] Per-profile subscription identity: User-Agent and x-hwid in profile headers; legacy global overrides migrate into existing profiles without changing device bindings.
 - [x] Free MTU (1280–65535 numeric input + presets) and TUN stack choice instead of hardcodes.
 - [x] App language picker (per-app locales, API 33+) + `localeConfig`.
 

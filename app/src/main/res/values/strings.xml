@@ -148,7 +148,7 @@
     <string name="profile_auto_update_12h">Every 12 hours</string>
     <string name="profile_auto_update_24h">Every 24 hours</string>
     <string name="profile_headers_title">Subscription headers</string>
-    <string name="profile_headers_hint">One header per line: Name: Value. Sent only when downloading this subscription, not while proxying traffic. After saving an existing profile, tap Update now. Redirects to another domain forward only User-Agent.</string>
+    <string name="profile_headers_hint">One header per line: Name: Value. User-Agent overrides the format for this profile; an empty x-hwid: disables the device ID. Sent only when downloading this subscription, not while proxying traffic. After saving an existing profile, tap Update now. Redirects to another domain forward only User-Agent.</string>
     <string name="profile_headers_saved">Headers saved</string>
     <string name="profiles_headers_error_size">Input is too large</string>
     <string name="profiles_headers_error_too_many">Too many headers (max %1$d)</string>
@@ -264,18 +264,6 @@
     <string name="settings_tun_mtu_hint">Default %1$d • allowed range 1280–65535</string>
     <string name="settings_tun_mtu_error_number">Enter a number</string>
     <string name="settings_tun_mtu_error_range">MTU must be between 1280 and 65535</string>
-    <string name="settings_subs_section">Subscriptions</string>
-    <string name="settings_subs_ua">Subscription User-Agent</string>
-    <string name="settings_subs_ua_desc">Custom User-Agent sent with every subscription download</string>
-    <string name="settings_subs_ua_dialog_title">Subscription User-Agent</string>
-    <string name="settings_subs_ua_hint">Leave empty to use the default (%1$s)</string>
-    <string name="settings_subs_ua_summary">Current: %1$s</string>
-    <string name="settings_subs_hwid">Send device ID (x-hwid)</string>
-    <string name="settings_subs_hwid_desc">Happ/Incy panels bind subscriptions to the device</string>
-    <string name="settings_subs_hwid_custom">Custom x-hwid</string>
-    <string name="settings_subs_hwid_custom_desc">Override the device-derived identifier</string>
-    <string name="settings_subs_hwid_dialog_title">Custom x-hwid</string>
-    <string name="settings_subs_hwid_hint">Leave empty to use the device ID</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_desc">Application interface language</string>
     <string name="settings_language_dialog_title">Language</string>
@@ -522,7 +510,6 @@
     <string name="profile_auto_update_note">Android may defer background updates to save battery.</string>
     <string name="settings_category_connection">VPN, root mode and automatic startup</string>
     <string name="settings_category_routing">Connection mode, apps and site rules</string>
-    <string name="settings_category_subscriptions">User-Agent, device identity and panel compatibility</string>
     <string name="settings_category_appearance">Wallpaper colors, dark theme and language</string>
     <string name="settings_category_notifications">Connection status and live traffic</string>
     <string name="settings_category_advanced">DNS, tunnel, diagnostics and core updates</string>

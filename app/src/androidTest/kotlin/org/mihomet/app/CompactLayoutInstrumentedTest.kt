@@ -37,6 +37,33 @@ class CompactLayoutInstrumentedTest {
     @Test fun journalAtLargeFontScale() = assertJournalFits(1.5f)
     @Test fun journalAtMaximumFontScale() = assertJournalFits(2f)
 
+    @Test fun serverHeaderAtDefaultFontScale() = assertServerHeaderAligned(1f)
+    @Test fun serverHeaderAtLargeFontScale() = assertServerHeaderAligned(1.5f)
+    @Test fun serverHeaderAtMaximumFontScale() = assertServerHeaderAligned(2f)
+
+    private fun assertServerHeaderAligned(fontScale: Float) {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                MihometTheme(dynamicColor = false) {
+                    Box(Modifier.width(320.dp).padding(16.dp)) {
+                        D2ScreenTitle("Серверы") { androidx.compose.material3.Text("123") }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val title = compose.onNodeWithText("Серверы").fetchSemanticsNode().boundsInRoot
+        val count = compose.onNodeWithText("123").fetchSemanticsNode().boundsInRoot
+        assertEquals("Title and count must share one row", title.center.y, count.center.y, 1f)
+        assertTrue("Title must not collide with count", title.right <= count.left)
+        textLayouts("Серверы").forEach { assertFalse("Title must not clip", it.hasVisualOverflow) }
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        File(target.getExternalFilesDir(null), "server-header-$fontScale.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
     @Test fun connectingUsesSelectedAccent() {
         var expected = Color.Unspecified
         compose.setContent {

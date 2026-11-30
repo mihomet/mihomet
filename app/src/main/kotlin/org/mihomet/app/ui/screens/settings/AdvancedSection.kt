@@ -712,6 +712,7 @@ private fun HappCryptoKeysSection(
     onAdd: (String, String) -> Unit,
     onRemove: (String) -> Unit
 ) {
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var keyId by remember { mutableStateOf("") }
     var keyValue by remember { mutableStateOf("") }
 
@@ -729,7 +730,10 @@ private fun HappCryptoKeysSection(
     val canAdd = keyId.isNotBlank() && isKeyLengthValid
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().clip(ExpressiveShapes.Small).clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Surface(
                 shape = ExpressiveShapes.Small,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -759,7 +763,13 @@ private fun HappCryptoKeysSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Icon(
+                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = stringResource(R.string.settings_happ_keys)
+            )
         }
+
+        if (!expanded) return@Column
 
         keys.entries.sortedBy { it.key }.forEach { entry ->
             Surface(

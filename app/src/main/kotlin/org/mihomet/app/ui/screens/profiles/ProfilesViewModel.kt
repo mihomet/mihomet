@@ -524,6 +524,13 @@ class ProfilesViewModel(
      * [ProfilesUiState.errorMessage] (reuses `profiles_subscription_undecryptable`).
      */
     suspend fun getHeadersText(profileId: Long): String = withContext(Dispatchers.IO) {
+        try {
+            settingsRepository.migrateSubscriptionIdentity()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The editor must remain accessible when a legacy profile prevents migration.
+        }
         val entity = profileDao.getProfileById(profileId) ?: return@withContext ""
         if (entity.type != ProfileType.REMOTE) return@withContext ""
         val stored = try {

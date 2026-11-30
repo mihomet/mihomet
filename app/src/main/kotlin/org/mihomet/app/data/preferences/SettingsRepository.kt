@@ -5,10 +5,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -19,6 +22,8 @@ import org.mihomet.app.core.config.UserRules
 import org.mihomet.app.data.crypto.SecretsCipher
 import org.mihomet.app.data.db.AppDatabase
 import org.mihomet.app.data.db.ProfileDao
+import org.mihomet.app.data.subs.SubscriptionHeaders
+import org.mihomet.app.data.subs.SubscriptionRequestPlan
 import java.io.IOException
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "mihomet_settings")
@@ -73,6 +78,7 @@ class SettingsRepository(
         val VPN_HTTP_PROXY = booleanPreferencesKey("vpn_http_proxy")
         val BATT_PROMPT_SHOWN = booleanPreferencesKey("batt_prompt_shown")
         val HAPP_CRYPTO_KEYS = stringPreferencesKey("happ_crypto_keys")
+        // Read only during the migration to per-profile headers.
         val SUBSCRIPTION_USER_AGENT = stringPreferencesKey("subscription_user_agent")
         val SEND_HWID = booleanPreferencesKey("send_hwid")
         val CUSTOM_HWID = stringPreferencesKey("custom_hwid")
@@ -84,6 +90,16 @@ class SettingsRepository(
                 emit(emptyPreferences())
             } else {
                 throw exception
+            }
+        }
+        .onStart {
+            try {
+                migrateSubscriptionIdentity()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Keep settings accessible for repairs; downloads retry the migration before sending anything.
+                android.util.Log.w(TAG, "Subscription header migration deferred; stored values preserved", e)
             }
         }
         .map { preferences ->
@@ -143,9 +159,6 @@ class SettingsRepository(
                 vpnAllowBypass = preferences[PreferencesKeys.VPN_ALLOW_BYPASS] ?: false,
                 vpnHttpProxy = preferences[PreferencesKeys.VPN_HTTP_PROXY] ?: false,
                 battPromptShown = preferences[PreferencesKeys.BATT_PROMPT_SHOWN] ?: false,
-                subscriptionUserAgent = preferences[PreferencesKeys.SUBSCRIPTION_USER_AGENT].orEmpty(),
-                sendHwid = preferences[PreferencesKeys.SEND_HWID] ?: true,
-                customHwid = preferences[PreferencesKeys.CUSTOM_HWID].orEmpty()
             )
         }
 
@@ -520,24 +533,36 @@ class SettingsRepository(
         context.dataStore.edit { it[PreferencesKeys.BATT_PROMPT_SHOWN] = shown }
     }
 
-    // region Subscription identity (Settings → Subscriptions)
+    private val subscriptionIdentityMigrationMutex = Mutex()
 
-    /** Persists the global subscription User-Agent (blank = built-in default chain). */
-    suspend fun updateSubscriptionUserAgent(ua: String) {
-        context.dataStore.edit { it[PreferencesKeys.SUBSCRIPTION_USER_AGENT] = sanitizeUserAgent(ua) }
+    /** Preserve old device bindings without imposing global identity on new subscriptions. */
+    suspend fun migrateSubscriptionIdentity(): Unit = withContext(Dispatchers.IO) {
+        subscriptionIdentityMigrationMutex.withLock {
+            val preferences = context.dataStore.data.first()
+            if (preferences[PreferencesKeys.SUBSCRIPTION_USER_AGENT] == null &&
+                preferences[PreferencesKeys.SEND_HWID] == null && preferences[PreferencesKeys.CUSTOM_HWID] == null
+            ) return@withLock
+            val ua = sanitizeUserAgent(preferences[PreferencesKeys.SUBSCRIPTION_USER_AGENT].orEmpty())
+            val sendHwid = preferences[PreferencesKeys.SEND_HWID] ?: true
+            val hwid = sanitizeHwid(preferences[PreferencesKeys.CUSTOM_HWID].orEmpty())
+            if (ua.isNotBlank() || !sendHwid || hwid.isNotBlank()) {
+                // Resolve the Keystore gate before acquiring the Room write transaction.
+                SecretsCipher.encrypt("{}")
+                profileDao.migrateSubscriptionHeaders { stored ->
+                    val original = SubscriptionHeaders.parse(SecretsCipher.decrypt(stored))
+                    val migrated = SubscriptionRequestPlan.migrateLegacyHeaders(original, ua, sendHwid, hwid)
+                    if (migrated == original) stored
+                    else SecretsCipher.encrypt(SubscriptionHeaders.toJson(SubscriptionHeaders.validate(migrated)))
+                }
+            }
+            // A crash before clearing is safe: the merge only fills absent profile headers.
+            context.dataStore.edit {
+                it.remove(PreferencesKeys.SUBSCRIPTION_USER_AGENT)
+                it.remove(PreferencesKeys.SEND_HWID)
+                it.remove(PreferencesKeys.CUSTOM_HWID)
+            }
+        }
     }
-
-    /** Toggles sending the `x-hwid` device header with subscription downloads. */
-    suspend fun updateSendHwid(enabled: Boolean) {
-        context.dataStore.edit { it[PreferencesKeys.SEND_HWID] = enabled }
-    }
-
-    /** Persists the custom `x-hwid` override (blank = device-derived id). */
-    suspend fun updateCustomHwid(hwid: String) {
-        context.dataStore.edit { it[PreferencesKeys.CUSTOM_HWID] = sanitizeHwid(hwid) }
-    }
-
-    // endregion
 
     // region Happ crypto keyring (encrypted subscriptions, see core/HappCrypto.kt)
 

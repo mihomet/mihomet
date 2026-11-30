@@ -13,7 +13,6 @@ import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import io.ktor.client.statement.HttpResponse
 import kotlinx.coroutines.sync.Mutex
@@ -172,21 +171,20 @@ class SubscriptionRepository(
      * or the payload came back empty; the full UA fallback chain is exhausted first.
      *
      * Header merge (every download path funnels through here — add/import,
-     * manual refresh and the background worker): the profile's custom headers
-     * win over the global identity settings (Settings → Subscriptions), which
-     * win over the built-in defaults — see [SubscriptionRequestPlan.build].
+     * manual refresh and the background worker): each profile's custom headers
+     * control its own request; absent overrides use the built-in defaults — see
+     * [SubscriptionRequestPlan.build].
      * Stored values are sanitized before they touch the wire
      * ([SubscriptionHeaders.sanitizeForRequest]), so a legacy row can never
      * smuggle an injected header line.
      */
     suspend fun downloadAndConvert(url: String, headersJson: String = "{}"): SubscriptionDownload =
         withContext(Dispatchers.IO) {
+            settingsRepository.migrateSubscriptionIdentity()
             val profileHeaders = SubscriptionHeaders.sanitizeForRequest(
                 runCatching { SubscriptionHeaders.parseLenient(headersJson) }.getOrElse { emptyMap() }
             )
-            // Global subscription identity (UA / x-hwid toggle / custom hwid).
-            val identity = SubscriptionIdentitySettings.of(settingsRepository.settingsFlow.first())
-            val plan = SubscriptionRequestPlan.build(profileHeaders, identity, hwid)
+            val plan = SubscriptionRequestPlan.build(profileHeaders, hwid)
             val userAgentsToTry = plan.userAgentsToTry
 
             var chosenOutcome: ConversionOutcome? = null
@@ -195,12 +193,6 @@ class SubscriptionRepository(
             var lastException: AppException? = null
             var chosenSourcePayload: String? = null
             var lastConvertedOutcome: ConversionOutcome? = null
-            // Content-aware acceptance: the first response that converts WITH
-            // proxy-groups beats a group-less one (panels that serve a bare URI
-            // list to unknown User-Agents). A group-less success is kept as a
-            // fallback while the chain still has entries to try.
-            var sawQuality = SubscriptionContentChoice.ChannelQuality.PLAIN
-
             for (ua in userAgentsToTry) {
                 var attemptPayload: String? = null
                 try {
@@ -221,22 +213,12 @@ class SubscriptionRepository(
                                 conversionWarnings = outcome.warnings
                             )
                         }
-                        val decision = SubscriptionContentChoice.evaluate(
-                            currentHasResponse = chosenOutcome != null,
-                            currentSawQuality = sawQuality,
-                            attemptEncrypted = false,
-                            attemptText = outcome.yaml,
-                            attemptReport = outcome.report,
-                            currentReport = chosenOutcome?.report
-                        )
-                        if (decision.accept) {
-                            chosenOutcome = outcome
-                            userinfo = attempt.userinfo
-                            meta = attempt.meta
-                            chosenSourcePayload = payload
-                            sawQuality = decision.sawQuality
-                        }
-                        if (decision.stop) break
+                        // A successful provider response is authoritative; complexity is not quality.
+                        chosenOutcome = outcome
+                        userinfo = attempt.userinfo
+                        meta = attempt.meta
+                        chosenSourcePayload = payload
+                        break
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -462,7 +444,9 @@ class SubscriptionRepository(
         warnings = (outcome.warnings + ConfigGenerator.profileKeyWarnings(outcome.yaml)).distinct()
     )
 
-    private suspend fun performRefresh(profile: ProfileEntity): ProfileRefreshResult {
+    private suspend fun performRefresh(original: ProfileEntity): ProfileRefreshResult {
+        settingsRepository.migrateSubscriptionIdentity()
+        val profile = profileDao.getProfileById(original.id) ?: throw AppException(AppErrorCode.REFRESH_PROFILE_REMOVED)
         // url / custom_headers are encrypted at rest — decrypt before use; the
         // migrated URL is re-encrypted on write below.
         val url = try {

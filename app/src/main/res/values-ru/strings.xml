@@ -148,7 +148,7 @@
     <string name="profile_auto_update_12h">Каждые 12 часов</string>
     <string name="profile_auto_update_24h">Каждые 24 часа</string>
     <string name="profile_headers_title">Заголовки подписки</string>
-    <string name="profile_headers_hint">По одному заголовку в строке: Имя: Значение. Они отправляются только при загрузке подписки, а не при проксировании трафика. После сохранения существующего профиля нажмите «Обновить». При редиректе на другой домен передаётся только User-Agent.</string>
+    <string name="profile_headers_hint">По одному заголовку в строке: Имя: Значение. User-Agent задаёт формат для этого профиля; пустой x-hwid: отключает ID устройства. Они отправляются только при загрузке подписки, а не при проксировании трафика. После сохранения существующего профиля нажмите «Обновить». При редиректе на другой домен передаётся только User-Agent.</string>
     <string name="profile_headers_saved">Заголовки сохранены</string>
     <string name="profiles_headers_error_size">Ввод слишком большой</string>
     <string name="profiles_headers_error_too_many">Слишком много заголовков (макс. %1$d)</string>
@@ -266,18 +266,6 @@
     <string name="settings_tun_mtu_hint">По умолчанию %1$d • допустимый диапазон 1280–65535</string>
     <string name="settings_tun_mtu_error_number">Введите число</string>
     <string name="settings_tun_mtu_error_range">MTU должен быть от 1280 до 65535</string>
-    <string name="settings_subs_section">Подписки</string>
-    <string name="settings_subs_ua">User-Agent подписки</string>
-    <string name="settings_subs_ua_desc">Свой User-Agent для загрузки подписок</string>
-    <string name="settings_subs_ua_dialog_title">User-Agent подписки</string>
-    <string name="settings_subs_ua_hint">Пусто — использовать стандартный (%1$s)</string>
-    <string name="settings_subs_ua_summary">Текущий: %1$s</string>
-    <string name="settings_subs_hwid">Отправлять ID устройства (x-hwid)</string>
-    <string name="settings_subs_hwid_desc">Панели Happ/Incy привязывают подписки к устройству</string>
-    <string name="settings_subs_hwid_custom">Свой x-hwid</string>
-    <string name="settings_subs_hwid_custom_desc">Заменить автоматический идентификатор устройства</string>
-    <string name="settings_subs_hwid_dialog_title">Свой x-hwid</string>
-    <string name="settings_subs_hwid_hint">Пусто — использовать ID устройства</string>
     <string name="settings_language">Язык</string>
     <string name="settings_language_desc">Язык интерфейса приложения</string>
     <string name="settings_language_dialog_title">Язык</string>
@@ -525,7 +513,6 @@
     <string name="profile_auto_update_note">Android может отложить фоновое обновление для экономии заряда.</string>
     <string name="settings_category_connection">VPN, root-режим и автозапуск</string>
     <string name="settings_category_routing">Режим подключения, приложения и правила сайтов</string>
-    <string name="settings_category_subscriptions">User-Agent, идентификатор устройства и совместимость</string>
     <string name="settings_category_appearance">Цвета обоев, тёмная тема и язык</string>
     <string name="settings_category_notifications">Статус подключения и текущая скорость</string>
     <string name="settings_category_advanced">DNS, туннель, диагностика и обновление ядра</string>

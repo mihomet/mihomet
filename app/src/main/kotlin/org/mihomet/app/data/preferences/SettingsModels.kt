@@ -143,16 +143,4 @@ data class AppSettings(
     // ONCE per install. Set the moment the one-time dialog is displayed, so an
     // interrupted prompt never nags again.
     val battPromptShown: Boolean = false,
-    // Global subscription identity (Settings → Subscriptions; merge precedence
-    // profile custom headers > these > built-in defaults — see
-    // SubscriptionRequestPlan):
-    // Custom User-Agent for subscription downloads; blank = the built-in
-    // honest default chain (SubscriptionRepository.UA_FALLBACK_CHAIN).
-    val subscriptionUserAgent: String = "",
-    // Whether the `x-hwid` device header is sent with subscription downloads
-    // (Happ/Incy panel device binding). Default on — legacy behavior.
-    val sendHwid: Boolean = true,
-    // User override of the `x-hwid` value; blank = the device-derived id
-    // (HwidProvider). Only consulted while [sendHwid] is on.
-    val customHwid: String = ""
 )

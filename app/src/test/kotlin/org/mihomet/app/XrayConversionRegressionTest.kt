@@ -45,7 +45,71 @@ class XrayConversionRegressionTest {
         assertEquals(3, ps.map { it["name"] }.distinct().size)
     }
 
-    @Test fun `identical outbounds keep each independent profile remark as a selectable alias`() {
+    @Test fun `same endpoint with different transport settings remains distinct`() {
+        val first = node("first", extra = """, "streamSettings":{"network":"ws","wsSettings":{"path":"/one","host":"one.example"},"security":"tls","tlsSettings":{"serverName":"one.example"}}""")
+        val second = node("second", extra = """, "streamSettings":{"network":"ws","wsSettings":{"path":"/two","host":"two.example"},"security":"tls","tlsSettings":{"serverName":"two.example"}}""")
+        val result = outcome(config("$first,$second"))
+
+        assertEquals(2, result.report!!.importedNodes)
+        assertEquals(0, result.report.duplicateNodes)
+        val proxies = proxies(map(config("$first,$second")))
+        assertEquals(setOf("/one", "/two"), proxies.map { (it["ws-opts"] as Map<*, *>)["path"] }.toSet())
+    }
+
+    @Test fun `TCP Fast Open preserves boolean and signed queue settings`() {
+        for ((value, expected) in listOf("true" to true, "false" to false, "256" to true, "-1" to false, "0" to null, "null" to null)) {
+            val source = config(node(extra = """, "streamSettings":{"sockopt":{"tcpFastOpen":$value}}"""))
+            val result = outcome(source)
+            assertEquals(value, expected, proxies(Yaml().load(result.yaml)).single()["tfo"])
+            assertTrue(value, result.report!!.issues.none { it.path.endsWith("tcpFastOpen") })
+        }
+    }
+
+    @Test fun `TCP Fast Open differences are retained during deduplication`() {
+        val enabled = node("enabled", extra = """, "streamSettings":{"sockopt":{"tcpFastOpen":true}}""")
+        val disabled = node("disabled", extra = """, "streamSettings":{"sockopt":{"tcpFastOpen":false}}""")
+        val result = outcome(config("$enabled,$disabled"))
+        assertEquals(2, result.report!!.importedNodes)
+        assertEquals(0, result.report.duplicateNodes)
+    }
+
+    @Test fun `malformed TCP Fast Open rejects only the affected node`() {
+        for (value in listOf("\"true\"", "[]", "{}", "1.5")) {
+            val malformed = node("bad", extra = """, "streamSettings":{"sockopt":{"tcpFastOpen":$value}}""")
+            val result = outcome(config("$malformed,${node("good")}"))
+            assertEquals(value, 1, result.report!!.importedNodes)
+            assertEquals(value, 1, result.report.skippedNodes)
+            assertTrue(value, result.report.issues.any { it.code == ConversionIssueCode.UNSUPPORTED_TRANSPORT })
+        }
+    }
+
+    @Test fun `per-node keepalive session resumption and Reality spider remain reported`() {
+        val tls = node("tls", extra = """, "streamSettings":{"security":"tls","tlsSettings":{"enableSessionResumption":true},
+            "sockopt":{"tcpFastOpen":true,"tcpKeepAliveIdle":30,"tcpKeepAliveInterval":15}}""")
+        val reality = node("reality", extra = """, "streamSettings":{"security":"reality","realitySettings":{
+            "publicKey":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","shortId":"","spiderX":"/"}}""")
+        val result = outcome(config("$tls,$reality"))
+        assertEquals(2, result.report!!.importedNodes)
+        val paths = result.report.issues.map { it.path }
+        for (field in listOf("tcpKeepAliveIdle", "tcpKeepAliveInterval", "enableSessionResumption", "spiderX")) {
+            assertTrue(field, paths.any { it.endsWith(field) })
+        }
+        assertFalse(paths.any { it.endsWith("tcpFastOpen") })
+        val output: Map<String, Any> = Yaml().load(result.yaml)
+        assertFalse(output.containsKey("keep-alive-idle"))
+        assertFalse(output.containsKey("keep-alive-interval"))
+    }
+
+    @Test fun `first Xray default outbound remains the main selector default across configs`() {
+        val first = config("""{"tag":"block","protocol":"blackhole"},${node("first")}""")
+        val second = config("${node("second", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")}")
+        val groups = map("[$first,$second]")["proxy-groups"] as List<Map<String, Any>>
+        val root = groups.first { it["name"] == "PROXY" }
+
+        assertEquals("REJECT", (root["proxies"] as List<*>).first())
+    }
+
+    @Test fun `identical outbounds merge without creating duplicate selectable groups`() {
         val first = config(node()).dropLast(1) + ",\"remarks\":\"First profile\"}"
         val second = config(node()).dropLast(1) + ",\"remarks\":\"Second profile\"}"
         val source = "[$first,$second]"
@@ -59,13 +123,11 @@ class XrayConversionRegressionTest {
         assertEquals(1, report.importedNodes)
         assertEquals(1, report.duplicateNodes)
         assertEquals(1, proxies.size)
-        assertEquals(setOf("First profile", "Second profile"),
-            (groups.first { it["name"] == "PROXY" }["proxies"] as List<*>).toSet())
-        assertEquals(listOf("First profile"),
-            groups.first { it["name"] == "Second profile" }["proxies"])
+        assertEquals(listOf("First profile"), groups.first { it["name"] == "PROXY" }["proxies"])
+        assertEquals(listOf("PROXY"), groups.map { it["name"] })
     }
 
-    @Test fun `balancer selectors preserve duplicate source tags as selectable aliases`() {
+    @Test fun `balancer selectors resolve duplicate tags without alias groups`() {
         val profile = """{"remarks":"Profile A","outbounds":[${node("proxy")}] }"""
         val balanced = config(
             node("TIER1-1"),
@@ -79,9 +141,40 @@ class XrayConversionRegressionTest {
 
         assertEquals(1, result.report!!.importedNodes)
         assertEquals(1, result.report.duplicateNodes)
-        assertEquals(listOf("Profile A"), groups.first { it["name"] == "TIER1-1" }["proxies"])
-        assertEquals(listOf("TIER1-1"), groups.first { it["name"] == "pool" }["proxies"])
-        assertTrue((root["proxies"] as List<*>).containsAll(listOf("Profile A", "TIER1-1", "pool")))
+        assertEquals(listOf("Profile A"), groups.first { it["name"] == "pool" }["proxies"])
+        assertEquals(listOf("Profile A", "pool"), root["proxies"])
+        assertFalse(groups.any { it["name"] == "TIER1-1" })
+    }
+
+    @Test fun `Xray outboundTag takes precedence over balancerTag`() {
+        val source = config(
+            "${node("proxy", "a")},${node("other", "b")}",
+            """, "routing":{"balancers":[{"tag":"pool","selector":["other"],"strategy":{"type":"leastPing"}}],
+                "rules":[{"outboundTag":"proxy","balancerTag":"pool"}]}"""
+        )
+        val rules = map(source)["rules"] as List<String>
+
+        assertTrue(rules.first().endsWith(",proxy"))
+    }
+
+    @Test fun `roundRobin and fallbackTag map to nested Mihomo groups`() {
+        val source = config(
+            "${node("tier-a", "a")},${node("tier-b", "b")},${node("escape", "c")}",
+            """, "routing":{"balancers":[{"tag":"pool","selector":["tier-"],"fallbackTag":"escape","strategy":{"type":"roundRobin"}}]}"""
+        )
+        val result = outcome(source)
+        val groups = map(source)["proxy-groups"] as List<Map<String, Any>>
+        val candidates = groups.first { it["name"] == "pool" }
+        val fallback = groups.first { it["type"] == "fallback" }
+
+        assertEquals("load-balance", candidates["type"])
+        assertEquals("round-robin", candidates["strategy"])
+        assertEquals(listOf("tier-a", "tier-b"), candidates["proxies"])
+        assertEquals(listOf("pool", "escape"), fallback["proxies"])
+        assertTrue(result.report!!.issues.any { it.code == ConversionIssueCode.BALANCER_APPROXIMATION && it.path.endsWith("fallbackTag") })
+        assertTrue(result.report.issues.any { it.code == ConversionIssueCode.BALANCER_APPROXIMATION })
+        val root = groups.first { it["name"] == "PROXY" }
+        assertFalse((root["proxies"] as List<*>).contains("pool"))
     }
 
     @Test fun `duplicate tags in different Happ items resolve in their own namespace`() {
@@ -129,6 +222,17 @@ class XrayConversionRegressionTest {
         })
         assertFalse(result.yaml.contains("alt-a.example"))
         assertFalse(result.yaml.contains("alt-b.example"))
+    }
+
+    @Test fun `Xray domain aliases sourceIP and inverted IP lists preserve Mihomo semantics`() {
+        val source = config(node(), """, "routing":{"rules":[
+            {"domains":["full:example.com"],"sourceIP":["192.0.2.0/24"],"outboundTag":"proxy"},
+            {"ip":["!geoip:cn","!geoip:ru","geoip:telegram","!198.51.100.0/24"],"outboundTag":"proxy"}]}""")
+        val rules = map(source)["rules"] as List<String>
+
+        assertTrue(rules.contains("AND,((DOMAIN,example.com),(SRC-IP-CIDR,192.0.2.0/24)),proxy"))
+        assertTrue(rules.any { it.startsWith("OR,((GEOIP,telegram),") &&
+            it.contains("NOT,((OR,((GEOIP,cn),(GEOIP,ru))))") && it.contains("NOT,((IP-CIDR,198.51.100.0/24))") })
     }
 
     @Test fun `IPv6 and regex rules remain exact`() {
@@ -189,20 +293,20 @@ class XrayConversionRegressionTest {
         assertEquals(listOf("node-a", "node-b"), groups.first { it["name"] == "fast" }["proxies"])
     }
 
-    @Test fun `balancer fallbackTag is reported instead of silently dropped`() {
+    @Test fun `balancer fallbackTag is preserved and missing fallback remains reported`() {
         val source = config(
             "${node("node-a", "a")},${node("node-b", "b")},${node("escape", "escape")}",
             """, "routing":{"balancers":[{"tag":"fast","selector":["node-"],"fallbackTag":"escape","strategy":{"type":"leastPing"}}]}"""
         )
         val result = outcome(source)
         val output = Yaml().load<Map<String, Any>>(result.yaml)
-        val group = (output["proxy-groups"] as List<Map<String, Any>>).first { it["name"] == "fast" }
+        val groups = output["proxy-groups"] as List<Map<String, Any>>
+        val group = groups.first { it["name"] == "fast" }
+        val fallback = groups.first { it["type"] == "fallback" }
 
         assertEquals(listOf("node-a", "node-b"), group["proxies"])
-        assertTrue(result.report!!.issues.any {
-            it.code == ConversionIssueCode.UNSUPPORTED_FIELD &&
-                it.path == "configs[0].routing.balancers[0].fallbackTag"
-        })
+        assertEquals(listOf("fast", "escape"), fallback["proxies"])
+        assertTrue(result.report!!.issues.any { it.code == ConversionIssueCode.BALANCER_APPROXIMATION && it.path.endsWith("fallbackTag") })
 
         val missing = outcome(config(
             "${node("node-a", "a")},${node("node-b", "b")}",
@@ -430,15 +534,90 @@ class XrayConversionRegressionTest {
         }
     }
 
-    @Test fun `Xray WireGuard peers preserve endpoints addresses and the core preshared key spelling`() {
-        val source = config("""{"tag":"wg","protocol":"wireguard","settings":{"secretKey":"private-key",
-            "address":["10.0.0.2/32","fd00::2/128"],"mtu":1400,
-            "peers":[{"endpoint":"[2001:db8::1]:51820","publicKey":"public-key","preSharedKey":"psk","allowedIPs":["0.0.0.0/0"]}]}}""")
-        val proxy = proxies(map(source)).single()
+    @Test fun `Xray WireGuard peer defaults and supported options are preserved`() {
+        val source = config("""{"tag":"wg","protocol":"wireguard","settings":{"secretKey":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "address":["10.0.0.2/32","fd00::2/128"],"mtu":1400,"remoteDNS":["1.1.1.1"],"noKernelTun":true,
+            "peers":[{"endpoint":"[2001:db8::1]:51820","publicKey":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","preSharedKey":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","keepAlive":25}]}}""")
+        val result = outcome(source)
+        val proxy = proxies(Yaml().load(result.yaml)).single()
         assertEquals("2001:db8::1", proxy["server"])
         assertEquals("10.0.0.2", proxy["ip"])
         assertEquals("fd00::2", proxy["ipv6"])
-        assertEquals("psk", proxy["pre-shared-key"])
+        assertEquals("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", proxy["pre-shared-key"])
+        assertEquals(listOf("0.0.0.0/0", "::/0"), (proxy["peers"] as List<Map<String, Any>>).single()["allowed-ips"])
+        assertEquals(25, proxy["persistent-keepalive"])
+        assertEquals(listOf("1.1.1.1"), proxy["dns"])
+        assertEquals(true, proxy["remote-dns-resolve"])
+        assertTrue(result.report!!.issues.any { it.path.endsWith("settings.noKernelTun") })
+    }
+
+    @Test fun `routing aliases replace older fields just like Xray`() {
+        val rule = Json.parseToJsonElement("""{"domain":["full:old.example"],"domains":["full:new.example"],
+            "source":["10.0.0.0/8"],"sourceIP":["192.168.0.0/16"],"domainMatcher":"hybrid"}""").jsonObject
+        val converted = XrayRouting.convert(rule, "PROXY")!!
+        assertTrue(converted.contains("DOMAIN,new.example"))
+        assertTrue(converted.contains("SRC-IP-CIDR,192.168.0.0/16"))
+        assertFalse(converted.contains("old.example"))
+        assertFalse(converted.contains("10.0.0.0/8"))
+    }
+
+    @Test fun `unresolved outboundTag cannot redirect the rule into a balancer`() {
+        val result = outcome(config(node(), """, "routing":{"balancers":[{"tag":"pool","selector":["proxy"]}],
+            "rules":[{"domain":["full:test.example"],"outboundTag":"missing","balancerTag":"pool"}]}"""))
+        assertEquals(0, result.report!!.importedRules)
+        assertTrue(result.report.issues.any { it.code == ConversionIssueCode.UNRESOLVED_REFERENCE })
+        assertFalse(result.yaml.contains("test.example"))
+    }
+
+    @Test fun `inverted custom CIDRs and GeoIP remain separate matcher groups`() {
+        val rule = Json.parseToJsonElement("""{"ip":["!10.0.0.0/8","!192.168.0.0/16","geoip:!private"]}""").jsonObject
+        val converted = XrayRouting.convert(rule, "PROXY")!!
+        assertTrue(converted.startsWith("OR,("))
+        assertTrue(converted.contains("NOT,((OR,((IP-CIDR,10.0.0.0/8),(IP-CIDR,192.168.0.0/16))))"))
+        assertTrue(converted.contains("NOT,((GEOIP,private))"))
+        assertTrue(converted.contains("IP-CIDR,0.0.0.0/0"))
+    }
+
+    @Test fun `single wireguard peer retains restricted allowed IPs`() {
+        val source = """{"outbounds":[{"tag":"wg","protocol":"wireguard","settings":{"secretKey":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "address":["10.0.0.2/32"],"peers":[{"publicKey":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","endpoint":"wg.example:51820",
+            "allowedIPs":["10.5.0.0/16"],"keepAlive":25}]}}]}"""
+        val proxy = proxies(map(source)).single()
+        assertEquals(listOf("10.5.0.0/16"), ((proxy["peers"] as List<Map<String, Any>>).single())["allowed-ips"])
+        assertEquals(25, proxy["persistent-keepalive"])
+        assertFalse(proxy.containsKey("allowed-ips"))
+    }
+
+    @Test fun `different peer keepalives are reported instead of silently dropped`() {
+        val source = """{"outbounds":[{"tag":"wg","protocol":"wireguard","settings":{"secretKey":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","peers":[
+            {"publicKey":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","endpoint":"one.example:51820","keepAlive":10},
+            {"publicKey":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","endpoint":"two.example:51820","keepAlive":20}]}}]}"""
+        assertTrue(outcome(source).report!!.issues.any { it.path.endsWith("settings.peers.keepAlive") })
+    }
+
+    @Test fun `WireGuard Xray hex and base64url keys normalize to Mihomo base64`() {
+        val bytes = ByteArray(32) { 0xff.toByte() }
+        val standard = java.util.Base64.getEncoder().encodeToString(bytes)
+        val url = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        val source = """{"outbounds":[{"tag":"wg","protocol":"wireguard","settings":{"secretKey":"${"ff".repeat(32)}",
+            "peers":[{"publicKey":"$url","endpoint":"wg.example:51820","preSharedKey":"${"ff".repeat(32)}"}]}}]}"""
+        val proxy = proxies(map(source)).single()
+        assertEquals(standard, proxy["private-key"])
+        assertEquals(standard, (proxy["peers"] as List<Map<String, Any>>).single()["public-key"])
+        assertEquals(standard, proxy["pre-shared-key"])
+        val invalid = source.replace(url, "not-a-key")
+        assertEquals(1, outcome(invalid).report!!.skippedNodes)
+    }
+
+    @Test fun `panel Hysteria2 credentials bandwidth and obfuscation do not disappear`() {
+        val source = config("""{"tag":"hy2","protocol":"hysteria2","settings":{"address":"hy2.example","port":443,
+            "auth":"fixture-auth","up_mbps":20,"down":"80 Mbps","obfs":"salamander","obfsPassword":"fixture-obfs"}}""")
+        val proxy = proxies(map(source)).single()
+        assertEquals("fixture-auth", proxy["password"])
+        assertEquals("20 Mbps", proxy["up"])
+        assertEquals("80 Mbps", proxy["down"])
+        assertEquals("salamander", proxy["obfs"])
+        assertEquals("fixture-obfs", proxy["obfs-password"])
     }
 
 }

@@ -11,7 +11,8 @@ internal object XrayTransportOptions {
     private val transports = mapOf(
         "vless" to setOf("tcp", "raw", "ws", "websocket", "grpc", "h2", "http", "xhttp", "splithttp", "httpupgrade"),
         "vmess" to setOf("tcp", "raw", "ws", "websocket", "grpc", "h2", "http", "kcp", "mkcp", "httpupgrade"),
-        "trojan" to setOf("tcp", "raw", "ws", "websocket", "grpc", "httpupgrade")
+        "trojan" to setOf("tcp", "raw", "ws", "websocket", "grpc", "httpupgrade"),
+        "hysteria" to setOf("hysteria", "udp")
     )
 
     fun supported(protocol: String, stream: JsonObject): Boolean {
@@ -40,7 +41,20 @@ internal object XrayTransportOptions {
     fun apply(map: MutableMap<String, Any>, protocol: String, settings: JsonObject, stream: JsonObject, omitted: (String) -> Unit) {
         val knownStream = setOf("network", "method", "security", "tlsSettings", "xtlsSettings", "realitySettings", "tcpSettings", "rawSettings", "wsSettings", "grpcSettings", "xhttpSettings", "splithttpSettings", "httpSettings", "httpupgradeSettings", "kcpSettings", "mkcpSettings", "sockopt", "allowInsecure", "hysteriaSettings")
         stream.keys.filterNot { it in knownStream }.forEach { omitted("streamSettings.${XraySourceFields.safeName(it)}") }
-        stream.obj("sockopt").keys.filterNot { it == "dialerProxy" }.forEach { omitted("streamSettings.sockopt.${XraySourceFields.safeName(it)}") }
+        val sockopt = stream.obj("sockopt")
+        sockopt["tcpFastOpen"]?.takeUnless { it is JsonNull }?.let { value ->
+            val primitive = value as? JsonPrimitive
+            val enabled = primitive?.takeUnless { it.isString }?.booleanOrNull
+            val queue = primitive?.takeUnless { it.isString }?.intOrNull
+            when {
+                enabled != null -> map["tfo"] = enabled
+                queue != null && queue != 0 -> map["tfo"] = queue > 0
+                queue == 0 -> Unit // Xray leaves the socket default unchanged for zero.
+                else -> throw IllegalArgumentException("Invalid TCP Fast Open setting")
+            }
+        }
+        sockopt.keys.filterNot { it in setOf("dialerProxy", "tcpFastOpen") }
+            .forEach { omitted("streamSettings.sockopt.${XraySourceFields.safeName(it)}") }
         val security = stream.text("security")
         val tls = if (security in setOf("tls", "xtls")) stream.obj("tlsSettings").ifEmpty { stream.obj("xtlsSettings") }
             else JsonObject(emptyMap())

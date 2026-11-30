@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.3.9-rc1 (2026-11-30)
+
 ### Added
 - Export available conversion input, including unimported fields, with the current
   import/manual-refresh warning or error report through a separately confirmed
@@ -18,6 +20,27 @@
   the SDK metadata and the limits of withdrawing already handed-off events.
 
 ### Fixed
+- Preserve Xray TCP Fast Open booleans and signed queue values as Mihomo `tfo`,
+  including connection deduplication; keep nonportable per-node keepalive,
+  TLS session resumption and Reality spider settings visible as losses.
+- Align screen titles and counters in one row; remove the Servers group pills
+  and list all real nodes without counting groups as servers. Nested selections
+  update the selectable parent groups as well as the leaf. Global mode selects
+  any real node through GLOBAL without rewriting source load-balancing groups.
+- Accept the first usable subscription response. Retry User-Agent only on failed
+  downloads or unusable payloads; remove panel-specific format-complexity ranking.
+- Remove duplicate global subscription identity editors. Migrate existing UA/HWID
+  values into existing profiles without replacing profile headers or rebinding
+  the device; new subscriptions use their own headers. Collapse the optional
+  Happ response-key editor in Advanced.
+- Deduplicate equivalent Xray connections without creating label-only groups,
+  while preserving different credentials, transport options and the first
+  configuration's default outbound.
+- Match Xray routing alias/target precedence and separate inverted custom/GeoIP
+  matcher sets. Preserve WireGuard peer allowed IPs and normalize hex/Base64url
+  keys. Retain Hysteria2 credentials, bandwidth and obfuscation options.
+- Report fallback/strategy approximations and unrepresentable per-peer options
+  rather than silently claiming exact conversion.
 - Exclude an unused Android test monitor from the Aptabase runtime dependency
   so it cannot shadow the monitor used by Espresso instrumentation tests.
 - Install the Keystore data-loss gate before starting the analytics settings

@@ -133,16 +133,16 @@ class UniversalConfigConverterTest {
         assertEquals("http://www.gstatic.com/generate_204", balancerGroup["url"])
         assertEquals(600, balancerGroup["interval"])
         val balancerProxies = balancerGroup["proxies"] as List<String>
-        assertTrue(balancerProxies.containsAll(listOf("TIER1", "TIER2")))
+        assertTrue(balancerProxies.containsAll(listOf("TIER1", "🇩🇪 Node Germany")))
         assertFalse(balancerProxies.contains("🇱🇻 Node Latvia"))
-        assertFalse(balancerProxies.contains("🇩🇪 Node Germany"))
+        assertFalse(balancerProxies.contains("TIER2"))
 
-        // Both original profile names and the duplicate source-tag aliases remain selectable.
+        // The converter exposes groups and distinct proxies without duplicate alias groups.
         val selectorGroup = groups.first { it["name"] == "PROXY" }
         val selProxies = selectorGroup["proxies"] as List<String>
-        assertTrue(selProxies.containsAll(listOf(
-            "🚀 Dynamic Best Server", "TIER2", "🇱🇻 Node Latvia", "🇩🇪 Node Germany"
-        )))
+        assertTrue(selProxies.containsAll(listOf("🚀 Dynamic Best Server", "🇱🇻 Node Latvia")))
+        assertFalse(selProxies.contains("🇩🇪 Node Germany"))
+        assertFalse(groups.any { it["name"] == "🇩🇪 Node Germany" })
 
         // Rules check
         val rules = parsed["rules"] as List<String>
