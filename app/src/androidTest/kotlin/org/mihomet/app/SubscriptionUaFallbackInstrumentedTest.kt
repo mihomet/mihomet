@@ -29,7 +29,14 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Real HTTP/DataStore/Room checks: retry unusable responses, retain the first usable format. */
+/**
+ * On-device verification of the content-aware UA fallback: the panel serves a
+ * different channel per User-Agent (plain base64 → grouped select YAML → rich
+ * Xray JSON), and the repository must land on the RICH channel instead of
+ * stopping at the first grouped one. Exercises the real Ktor client + DataStore
+ * + Room stack on an Android runtime (unit tests cannot: org.json/yaml-heavy
+ * paths and the DataStore/Keystore wiring differ on the JVM).
+ */
 @RunWith(AndroidJUnit4::class)
 class SubscriptionUaFallbackInstrumentedTest {
 
@@ -83,18 +90,20 @@ class SubscriptionUaFallbackInstrumentedTest {
         db.close()
     }
 
-    private fun enqueueTwoFailuresThenXray() {
-        server.enqueue(MockResponse().setResponseCode(400))
-        server.enqueue(MockResponse().setBody("unsupported synthetic subscription"))
+    private fun enqueueThreeChannels() {
+        // Chain order: mihomet → mihomo → Happ (rich stops the walk).
+        server.enqueue(MockResponse().setBody(plainBase64))
+        server.enqueue(MockResponse().setBody(groupedYaml))
         server.enqueue(MockResponse().setBody(richXray))
     }
 
     @Test
-    fun fallbackRetriesHttpAndContentFailures() = runBlocking {
-        enqueueTwoFailuresThenXray()
+    fun fallbackChainLandsOnRichChannel() = runBlocking {
+        enqueueThreeChannels()
         val url = server.url("/sub/test").toString()
         val download = repo.downloadAndConvert(url)
-        // Both failed attempts are retried before accepting the compatible Xray response.
+        // The final stored response must be the RICH Xray channel: two vless
+        // proxies + the balancer/routing converted — not the grouped YAML.
         val yaml = download.outcome.yaml
         assertTrue(
             "expected the rich Xray channel (n1+n2), requests=${server.requestCount}, " +
@@ -179,8 +188,8 @@ class SubscriptionUaFallbackInstrumentedTest {
     }
 
     @Test
-    fun incompatibleResponsesAdvanceTheCompatibilityChain() = runBlocking {
-        enqueueTwoFailuresThenXray()
+    fun chainWalksAllThreeUserAgents() = runBlocking {
+        enqueueThreeChannels()
         val url = server.url("/sub/walk").toString()
         repo.downloadAndConvert(url)
         val req1 = server.takeRequest()
@@ -193,44 +202,26 @@ class SubscriptionUaFallbackInstrumentedTest {
     }
 
     @Test
-    fun nativeResponseIsNotReplacedByAnotherFormatAndMetadataStaysTogether() = runBlocking {
-        server.enqueue(MockResponse().setBody(groupedYaml).addHeader("profile-title", "Native")
+    fun laterLosslessRichChannelReplacesLossyYamlAndItsMetadata() = runBlocking {
+        val partial = richXray.replace("\"routing\":{", "\"dns\":{\"servers\":[\"localhost\"]},\"routing\":{")
+        server.enqueue(MockResponse().setBody(partial).addHeader("profile-title", "Lossy"))
+        server.enqueue(MockResponse().setBody(richXray).addHeader("profile-title", "Complete")
             .addHeader("profile-update-interval", "1").addHeader("Subscription-Userinfo", "upload=12; download=34; total=500"))
-        server.enqueue(MockResponse().setBody(richXray).addHeader("profile-title", "Other format"))
-        val download = repo.downloadAndConvert(server.url("/sub/native").toString())
-        assertEquals(1, server.requestCount)
-        assertEquals(groupedYaml, download.sourcePayload)
-        assertEquals("Native", download.meta.profileTitle)
-        val saved = repo.addProfile("Native", ProfileType.LOCAL, download)
+        val download = repo.downloadAndConvert(server.url("/sub/improving").toString())
+        assertEquals(2, server.requestCount)
+        assertTrue(download.outcome.report!!.issues.isEmpty())
+        assertEquals("Complete", download.meta.profileTitle)
+        val saved = repo.addProfile("Complete", org.mihomet.app.data.db.ProfileType.LOCAL, download)
         val row = db.profileDao().getProfileById(saved.profile.id)!!
         try {
             assertTrue(row.isSelected)
             assertEquals(1, row.updateIntervalHours)
             assertEquals(34L, row.downloadUsed)
             assertEquals(download.outcome.report, org.mihomet.app.core.config.ConversionReport.fromJson(row.conversionReport))
-            assertEquals(download.outcome.yaml, File(row.filePath).readText())
-        } finally { File(row.filePath).delete() }
-    }
-
-    @Test
-    fun firstCompatiblePlainListDoesNotProbeOtherFormats() = runBlocking {
-        server.enqueue(MockResponse().setBody(plainBase64))
-        server.enqueue(MockResponse().setBody(richXray))
-        val download = repo.downloadAndConvert(server.url("/sub/plain").toString())
-        assertEquals(1, server.requestCount)
-        assertEquals(plainBase64, download.sourcePayload)
-        assertEquals(1, Regex("type: vless").findAll(download.outcome.yaml).count())
-    }
-
-    @Test
-    fun conversionWarningsDoNotSilentlySwitchTheProviderFormat() = runBlocking {
-        val partial = richXray.replace("\"routing\":{", "\"dns\":{\"servers\":[\"localhost\"]},\"routing\":{")
-        server.enqueue(MockResponse().setBody(partial))
-        server.enqueue(MockResponse().setBody(groupedYaml))
-        val download = repo.downloadAndConvert(server.url("/sub/partial").toString())
-        assertEquals(1, server.requestCount)
-        assertEquals(partial, download.sourcePayload)
-        assertTrue(download.outcome.report!!.issues.isNotEmpty())
+            assertEquals(download.outcome.yaml, java.io.File(row.filePath).readText())
+        } finally {
+            java.io.File(row.filePath).delete()
+        }
     }
 
     @Test

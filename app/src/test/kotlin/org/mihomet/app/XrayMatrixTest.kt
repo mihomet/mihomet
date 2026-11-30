@@ -1,7 +1,6 @@
 package org.mihomet.app
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mihomet.app.core.config.UniversalConfigConverter
@@ -228,7 +227,7 @@ class XrayMatrixTest {
     // ---- Hysteria ----
 
     @Test
-    fun `legacy panel hysteria v1 maps its auth string and obfs`() {
+    fun `hysteria v1 with auth up down and obfs`() {
         val parsed = convert(singleOutbound(
             """{"tag":"proxy","protocol":"hysteria",
                "settings":{"address":"h.example.com","port":36712,
@@ -238,27 +237,11 @@ class XrayMatrixTest {
                  "tlsSettings":{"serverName":"h.example.com","alpn":["h3"]}}}"""))
         val p = first(parsed)
         assertEquals("hysteria", p["type"])
-        assertEquals("AuthStr", p["auth-str"])
+        assertEquals("AuthStr", p["password"])
         assertEquals("50 Mbps", p["up"])
         assertEquals("200 Mbps", p["down"])
-        assertEquals("ObfsSalt", p["obfs"])
         assertEquals(true, p["udp"])
         assertEquals("h.example.com", p["sni"])
-    }
-
-    @Test
-    fun `official Xray hysteria outbound maps to Mihomo hysteria2`() {
-        val parsed = convert(singleOutbound(
-            """{"tag":"proxy","protocol":"hysteria",
-               "settings":{"version":2,"address":"h.example.com","port":443},
-               "streamSettings":{"network":"hysteria","security":"tls",
-                 "tlsSettings":{"serverName":"h.example.com","alpn":["h3"]},
-                 "hysteriaSettings":{"version":2,"auth":"HysteriaAuth"}}}"""))
-        val p = first(parsed)
-        assertEquals("hysteria2", p["type"])
-        assertEquals("HysteriaAuth", p["password"])
-        assertEquals("h.example.com", p["sni"])
-        assertFalse(p.containsKey("auth-str"))
     }
 
     @Test

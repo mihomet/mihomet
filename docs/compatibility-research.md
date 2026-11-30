@@ -2,83 +2,6 @@
 
 *Russian version: [compatibility-research.ru.md](compatibility-research.ru.md)*
 
-
-## Report-only follow-up (2026-11-30)
-
-A second 1.3.8 diagnostic report contains 96 source nodes, 49 imported nodes,
-46 duplicates and one rejected node. It contains schema paths, not the source
-configuration, so it cannot establish whether each duplicate or rejection was
-correct. The 509-rule count in that version also includes alternative policies;
-it must not be interpreted as 499 rules lost from the selected policy.
-
-- Xray `sockopt.tcpFastOpen` maps to the pinned core's per-proxy `tfo`.
-  Booleans and signed queue sizes retain their enabled/disabled meaning; zero
-  leaves the socket default alone. Synthetic tests cover mapping, invalid values,
-  connection identity and bundled-core acceptance.
-- `tcpKeepAliveIdle`/`tcpKeepAliveInterval` are per outbound in Xray but only
-  global in the pinned Mihomo. Copying one node's values to every connection is
-  not equivalent; these fields remain reported.
-- The pinned VLESS/VMess/Trojan TLS options do not expose Xray's
-  `enableSessionResumption`, and its Reality client has no Xray `spiderX`
-  crawler setting. These remain explicit losses, not reasons to hide the node.
-- `unmapped` deliberately replaces unknown source keys to avoid credential leaks.
-  It cannot be diagnosed further without the separately confirmed source export.
-
-References: pinned Mihomo `adapter/outbound/base.go`, `config/config.go`,
-`component/tls/reality.go`; Xray 26.10.31 `infra/conf/transport_sockopt.go`,
-`transport/internet/tls/config.go`, `transport/internet/reality/reality.go`.
-
-## Converter corrections (2026-11-30)
-
-The conversion target remains **Mihomo v1.19.33**, not the current wiki's full feature set.
-The reference Xray parser is v26.10.31. Public client fixtures cover multiple protocol
-and panel shapes; a subscriber's payload is a regression input, not a format specification.
-
-- Deduplicate equivalent connection options, not endpoint addresses or display labels.
-  Different authentication, transport paths and TLS identities remain separate nodes.
-  The Servers screen shows actual nodes across groups; groups are not extra servers.
-- Match Xray alias precedence: `domains` replaces `domain`, `sourceIP` replaces `source`.
-  A specified but unresolved `outboundTag` must not fall through to `balancerTag`.
-  `domainMatcher: linear/hybrid` is a lookup choice, not a missing match condition.
-- Inverted custom IP sets and inverted GeoIP sets are independent matcher groups in
-  the reference Xray source. Negative custom CIDRs retain their address-family guard.
-- WireGuard always emits a `peers` list, even with one peer: the pinned Mihomo shortcut
-  otherwise replaces restricted allowed IPs with default routes. Xray hexadecimal and
-  URL-safe Base64 keys normalize to standard Base64. Different per-peer keepalives
-  cannot be represented by Mihomo's single global value and are reported.
-- Nested fallback groups preserve a fallback candidate, but differ from Xray's
-  observatory semantics; the conversion report explicitly marks the approximation.
-  `random` and `leastLoad` are also approximations, not exact mappings.
-- UA fallback retries failed HTTP requests or unusable payloads only. The first
-  valid conversion is kept with its own source, headers and warnings; more groups
-  or routing rules do not make another panel response universally preferable.
-- Request identity is profile-local. Existing global UA/HWID overrides migrate to
-  existing remote profiles transactionally before the legacy settings are cleared;
-  explicit profile overrides win. A failed migration preserves the old values.
-  An empty `x-hwid:` suppresses device identity for that profile.
-- Happ response-body decryption remains an optional compatibility path. Its key
-  editor is collapsed in Advanced; it does not select a subscription's format.
-
-References checked against source, with implementation details taking precedence
-where the rolling documentation differs:
-
-- [Xray routing documentation](https://xtls.github.io/config/routing.html)
-- [Xray v26.10.31 routing parser](https://github.com/XTLS/Xray-core/blob/v26.10.31/infra/conf/router.go)
-- [Xray v26.10.31 IP matcher](https://github.com/XTLS/Xray-core/blob/v26.10.31/common/geodata/ip_matcher.go)
-- [Xray v26.10.31 WireGuard configuration](https://github.com/XTLS/Xray-core/blob/v26.10.31/infra/conf/wireguard.go)
-- [Mihomo WireGuard documentation](https://wiki.metacubex.one/config/proxies/wg/)
-- [Mihomo v1.19.33 WireGuard implementation](https://github.com/MetaCubeX/mihomo/blob/v1.19.33/adapter/outbound/wireguard.go)
-- [XTLS public client examples](https://github.com/XTLS/Xray-examples) (pinned origins in `xray-public/sources.json`)
-- [Sub-Store parser](https://github.com/sub-store-org/Sub-Store/blob/master/backend/src/core/proxy-utils/parsers/index.js)
-- [subconverter](https://github.com/tindy2013/subconverter) and
-  [xray2mihomo jq converter](https://github.com/Medium1992/mihomo-proxy-ros/blob/main/www/cgi-bin/xray2mihomo.jq)
-  are comparative examples, not authorities for cross-core equivalence. In particular,
-  taking only the first server/user or flattening independent routing policies loses semantics.
-
-Native `-t` tests prove that a configuration is accepted. Only isolated loopback
-traffic tests establish the exercised protocol/transport's actual wire behavior;
-no claim of universal Xray/Mihomo equivalence follows from either test suite.
-
 ## Xray/Happ conversion update (2026-11-27)
 
 - Focus: Xray JSON/JSONC, outbound/config arrays and Happ arrays. Native
@@ -179,8 +102,9 @@ Conclusions: (1) hwid is mandatory — without it any UA gets the placeholder st
 (2) the UA determines the **response format**: unknown clients get a URI list,
 Clash clients get YAML; (3) the panel templates currently contain no
 url-test/load-balance groups at all (the "auto-balancer" disappeared on the panel
-side, not in the client). For a panel that requires a different response format, set `User-Agent` in that
-profile’s headers. This dated observation about one panel is not a global default.
+side, not in the client). Recommendation for users of such panels: Settings →
+Subscriptions → User-Agent = `ClashMetaForAndroid/2.11.5.Meta` (or a per-subscription
+`User-Agent` header) to receive YAML with a group.
 
 ## Headers sent/read by Happ and Incy
 

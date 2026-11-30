@@ -223,13 +223,18 @@ class SubscriptionRepositoryStreamTest {
         // exactly like SubscriptionRepository.downloadAndConvert does (strict
         // parse → sanitize → plan) and apply it with the same Ktor calls —
         // then assert what the server actually received.
+        val identity = org.mihomet.app.data.subs.SubscriptionIdentitySettings(
+            globalUserAgent = "",
+            sendHwid = true,
+            customHwid = "global-custom-hwid"
+        )
         val profileHeaders = org.mihomet.app.data.subs.SubscriptionHeaders.sanitizeForRequest(
             org.mihomet.app.data.subs.SubscriptionHeaders.parse(
-                "Authorization: Bearer token123\nx-panel: custom-value\nUser-Agent: ProfileAgent/2.0\nx-hwid: profile-custom-hwid"
+                "Authorization: Bearer token123\nx-panel: custom-value\nUser-Agent: ProfileAgent/2.0"
             )
         )
         val plan = org.mihomet.app.data.subs.SubscriptionRequestPlan.build(
-            profileHeaders, deviceHwid = "device-hwid-abcdef"
+            profileHeaders, identity, deviceHwid = "device-hwid-abcdef"
         )
 
         server.enqueue(MockResponse().setResponseCode(200).setBody("proxies: []"))
@@ -243,14 +248,20 @@ class SubscriptionRepositoryStreamTest {
         assertEquals("ProfileAgent/2.0", recorded.getHeader("User-Agent"))
         assertEquals("Bearer token123", recorded.getHeader("Authorization"))
         assertEquals("custom-value", recorded.getHeader("x-panel"))
-        // The request uses this profile's device binding.
-        assertEquals("profile-custom-hwid", recorded.getHeader("x-hwid"))
+        // x-hwid resolved by the merge (no profile override → global custom value)
+        assertEquals("global-custom-hwid", recorded.getHeader("x-hwid"))
     }
 
     @Test
-    fun `merged plan omits x-hwid when this profile disables it`() = runBlocking {
+    fun `merged plan omits x-hwid when the global toggle is off`() = runBlocking {
+        val identity = org.mihomet.app.data.subs.SubscriptionIdentitySettings(
+            globalUserAgent = "GlobalAgent/1.0",
+            sendHwid = false,
+            customHwid = "ignored"
+        )
         val plan = org.mihomet.app.data.subs.SubscriptionRequestPlan.build(
-            org.mihomet.app.data.subs.SubscriptionHeaders.sanitizeForRequest(mapOf("User-Agent" to "Profile/1.0", "x-hwid" to "")),
+            org.mihomet.app.data.subs.SubscriptionHeaders.sanitizeForRequest(emptyMap()),
+            identity,
             deviceHwid = "device-hwid-abcdef"
         )
 
@@ -262,8 +273,8 @@ class SubscriptionRepositoryStreamTest {
         }.execute { }
         val recorded = server.takeRequest()
 
-        assertEquals("Profile/1.0", recorded.getHeader("User-Agent"))
-        assertNull("x-hwid must be absent for an explicit blank override", recorded.getHeader("x-hwid"))
+        assertEquals("GlobalAgent/1.0", recorded.getHeader("User-Agent"))
+        assertNull("x-hwid must be absent when sendHwid is off", recorded.getHeader("x-hwid"))
     }
 
     // ------------------------------------------------------ exact cap boundary (in-memory channels)

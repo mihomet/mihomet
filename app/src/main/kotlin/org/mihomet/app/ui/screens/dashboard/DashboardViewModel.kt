@@ -22,9 +22,6 @@ import org.mihomet.app.data.api.TrafficSample
 import org.mihomet.app.data.db.ProfileDao
 import org.mihomet.app.data.preferences.ProxyMode
 import org.mihomet.app.data.preferences.SettingsRepository
-import org.mihomet.app.ui.screens.proxies.ProxyGroupUiModel
-import org.mihomet.app.ui.screens.proxies.applySelection
-import org.mihomet.app.ui.screens.proxies.selectionPath
 import org.yaml.snakeyaml.Yaml
 import java.io.File
 
@@ -331,26 +328,20 @@ class DashboardViewModel(
                     val persistedSettings = settingsRepository.settingsFlow.first()
                     val currentSelected = persistedSettings.selectedNodeName
 
-                    val groups = response.proxies.mapNotNull { (name, proxy) ->
-                        if (name == "GLOBAL" && persistedSettings.proxyMode != ProxyMode.GLOBAL) return@mapNotNull null
-                        val members = proxy.all ?: return@mapNotNull null
-                        val type = when (proxy.type.lowercase()) {
-                            "urltest" -> "url-test"
-                            "loadbalance" -> "load-balance"
-                            else -> proxy.type.lowercase()
+                    // Apply preselected node only if user selected one that belongs to this group
+                    val targetNode = if (currentSelected.isNotBlank() && primaryGroup.all?.contains(currentSelected) == true) {
+                        if (primaryGroup.now != currentSelected) {
+                            apiClientProvider.current().selectProxyNode(groupName, currentSelected)
                         }
-                        ProxyGroupUiModel(name, type, proxy.now.orEmpty(), members, proxy.fixed.orEmpty())
+                        currentSelected
+                    } else {
+                        primaryGroup.now ?: primaryGroup.all?.firstOrNull() ?: ""
                     }
-                    val path = currentSelected.takeIf { it in response.proxies }?.let {
-                        groups.selectionPath(it, groupName, persistedSettings.proxyMode)
-                    }
-                    // Restore an imported automatic group without its cached manual pins.
-                    val restored = path != null && apiClientProvider.current()
-                        .applySelection(groups, currentSelected, path).isSuccess
-                    val targetNode = if (restored) currentSelected else {
-                        primaryGroup.now ?: primaryGroup.all?.firstOrNull().orEmpty()
-                    }
-                    if (persistedSettings.proxyMode == ProxyMode.GLOBAL && !restored) {
+
+                    // Started in global mode: rules are bypassed, so the GLOBAL selector
+                    // must be pointed at the same node or traffic black-holes on its
+                    // default (first-proxy) choice.
+                    if (persistedSettings.proxyMode == ProxyMode.GLOBAL) {
                         syncGlobalSelection(apiClientProvider.current())
                     }
 

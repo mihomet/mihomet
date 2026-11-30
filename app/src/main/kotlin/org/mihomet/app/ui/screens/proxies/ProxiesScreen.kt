@@ -9,6 +9,8 @@ import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -67,25 +69,35 @@ fun ProxiesScreen(
     var showToolsSheet by remember { mutableStateOf(false) }
     var showConfigDialog by remember { mutableStateOf(false) }
 
-    val searchFiltered = state.allServers.filter {
+    val selectorGroups = state.groups.filter { it.type == "select" || it.type == "selector" }
+    val currentGroup = selectorGroups.find { it.name == state.selectedGroupName }
+        ?: state.groups.find { it.name == state.selectedGroupName }
+        ?: selectorGroups.firstOrNull()
+        ?: state.groups.firstOrNull()
+    val groupNodeNames = currentGroup?.nodeNames ?: emptyList()
+
+    // Filter nodes belonging to active group (or all servers if no group filter)
+    val groupServers = if (groupNodeNames.isNotEmpty()) {
+        state.allServers.filter { groupNodeNames.contains(it.name) }
+    } else {
+        state.allServers
+    }
+
+    val searchFiltered = groupServers.filter {
         state.searchQuery.isBlank() ||
                 it.name.contains(state.searchQuery, ignoreCase = true) ||
                 it.server.contains(state.searchQuery, ignoreCase = true)
     }
 
-    val automaticLabel = stringResource(R.string.proxies_automatic)
-    val automaticGroups = state.groups.automaticChoices().filter {
-        state.searchQuery.isBlank() || it.name.contains(state.searchQuery, ignoreCase = true) ||
-            automaticLabel.contains(state.searchQuery, ignoreCase = true)
-    }
-
     val sortedServers = when (state.sortOrder) {
-        ServerSortOrder.DEFAULT -> searchFiltered
+        ServerSortOrder.DEFAULT -> searchFiltered.sortedByDescending { it.isAutoSelect }
         ServerSortOrder.BY_NAME -> searchFiltered.sortedWith(
-            compareBy { it.name.lowercase() }
+            compareByDescending<ServerNodeItem> { it.isAutoSelect }
+                .thenBy { it.name.lowercase() }
         )
         ServerSortOrder.BY_PING -> searchFiltered.sortedWith(
-            compareBy<ServerNodeItem> {
+            compareByDescending<ServerNodeItem> { it.isAutoSelect }
+                .thenBy {
                     when {
                         it.delayMs > 0 -> 0 // fast first
                         it.delayMs == 0L -> 1 // untested
@@ -157,6 +169,47 @@ fun ProxiesScreen(
                 }
             }
 
+            // ── Group selection pills (if subscription has multiple groups) ──
+            if (selectorGroups.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    selectorGroups.forEach { group ->
+                        val isGroupSelected = (currentGroup?.name ?: state.selectedGroupName) == group.name
+                        Surface(
+                            shape = D2.Pill,
+                            color = if (isGroupSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier
+                                .clip(D2.Pill)
+                                .clickable {
+                                    AppHaptics.perform(context, HapticType.CLICK, view)
+                                    viewModel.selectGroup(group.name)
+                                }
+                        ) {
+                            Text(
+                                text = group.name,
+                                fontSize = 12.sp,
+                                fontWeight = if (isGroupSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                color = if (isGroupSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // ── Search ───────────────────────────────────────────────────────
             SearchPill(
                 value = state.searchQuery,
@@ -182,7 +235,7 @@ fun ProxiesScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
-            } else if (sortedServers.isEmpty() && automaticGroups.isEmpty()) {
+            } else if (sortedServers.isEmpty()) {
                 // Edition 2 empty state: one filled panel with icon + title + hint.
                 D2Panel(
                     modifier = Modifier
@@ -241,32 +294,17 @@ fun ProxiesScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     contentPadding = PaddingValues(bottom = 104.dp)
                 ) {
-                    itemsIndexed(automaticGroups, key = { _, group -> "group:${group.name}" }) { index, group ->
-                        AutomaticProxyGroupCard(
-                            group = group,
-                            isSelected = group.name == state.selectedNodeName,
-                            isSelectable = state.groups.selectionPath(group.name, state.selectedGroupName, state.proxyMode) != null,
-                            index = index, total = automaticGroups.size,
-                            onSelect = {
-                                AppHaptics.perform(context, HapticType.CLICK, view)
-                                viewModel.selectServer(state.selectedGroupName, group.name)
-                            }
-                        )
-                    }
-                    if (automaticGroups.isNotEmpty()) item { Spacer(Modifier.height(8.dp)) }
-                    itemsIndexed(sortedServers, key = { _, node -> "node:${node.name}" }) { index, node ->
+                    itemsIndexed(sortedServers, key = { _, node -> node.name }) { index, node ->
                         val isSelected = node.name == state.selectedNodeName
-                        val selectionPath = state.groups.selectionPath(node.name, state.selectedGroupName, state.proxyMode)
 
                         ExpressiveServerNodeCard(
                             node = node,
                             isSelected = isSelected,
-                            isSelectable = selectionPath != null,
                             isTesting = state.testingNodeNames.contains(node.name),
                             index = index, total = sortedServers.size,
                             onSelect = {
                                 AppHaptics.perform(context, HapticType.CLICK, view)
-                                selectionPath?.firstOrNull()?.let { viewModel.selectServer(it.first, node.name) }
+                                viewModel.selectServer(currentGroup?.name ?: "", node)
                             },
                             onPingClick = {
                                 AppHaptics.perform(context, HapticType.TICK, view)
@@ -320,43 +358,17 @@ fun ProxiesScreen(
     }
 }
 
-@Composable
-internal fun AutomaticProxyGroupCard(
-    group: ProxyGroupUiModel, isSelected: Boolean, isSelectable: Boolean,
-    onSelect: () -> Unit, index: Int = 0, total: Int = 1
-) {
-    Surface(
-        selected = isSelected, onClick = onSelect, enabled = isSelectable,
-        shape = ExpressiveShapes.groupedShape(index, total),
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        ListItem(
-            headlineContent = { Text(group.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(stringResource(R.string.proxies_automatic)) },
-            leadingContent = {
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                }
-            },
-            trailingContent = { RadioButton(selected = isSelected, onClick = null) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-        )
-    }
-}
-
 /**
  * Server node panel: outlined neutral inactive surface, primaryContainer
  * selection, squircle flag, protocol tags and latency capsule.
  */
 @Composable
 fun ExpressiveServerNodeCard(
-    node: ServerNodeItem, isSelected: Boolean, isSelectable: Boolean = true, isTesting: Boolean = false,
+    node: ServerNodeItem, isSelected: Boolean, isTesting: Boolean = false,
     onSelect: () -> Unit, onPingClick: () -> Unit, index: Int = 0, total: Int = 1
 ) {
     Surface(
-        selected = isSelected, onClick = onSelect, enabled = isSelectable,
+        selected = isSelected, onClick = onSelect,
         shape = ExpressiveShapes.groupedShape(index, total),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -376,7 +388,8 @@ fun ExpressiveServerNodeCard(
             leadingContent = {
                 Surface(shape = ExpressiveShapes.Medium, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Text(getNodeFlagEmoji(node.name), fontSize = 24.sp)
+                        if (node.isAutoSelect) Icon(Icons.Default.Bolt, null, tint = MaterialTheme.colorScheme.primary)
+                        else Text(getNodeFlagEmoji(node.name), fontSize = 24.sp)
                     }
                 }
             },

@@ -46,48 +46,41 @@ internal object XrayOutboundParser {
                 map
             }
             "hysteria" -> {
-                // Xray's outbound protocol is Hysteria 2. Keep the old panel
-                // shape with network=udp as an explicit Hysteria v1 variant.
+                // mihomo supports hysteria v1 natively — do NOT mislabel it as hysteria2.
+                val address = settings["address"]?.jsonPrimitive?.contentOrNull
+                    ?: (settings["servers"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("address")?.jsonPrimitive?.contentOrNull
+                    ?: return null
+                val port = settings["port"]?.jsonPrimitive?.intOrNull
+                    ?: (settings["servers"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("port")?.jsonPrimitive?.intOrNull
+                    ?: 443
+                val auth = settings["auth"]?.jsonPrimitive?.contentOrNull
+                    ?: settings["auth_str"]?.jsonPrimitive?.contentOrNull
+                    ?: settings["password"]?.jsonPrimitive?.contentOrNull
+                    ?: (settings["servers"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("password")?.jsonPrimitive?.contentOrNull
+                    ?: ""
+                val up = settings["up"]?.jsonPrimitive?.contentOrNull
+                    ?: settings["up_mbps"]?.jsonPrimitive?.intOrNull?.let { "$it Mbps" }
+                    ?: "50 Mbps"
+                val down = settings["down"]?.jsonPrimitive?.contentOrNull
+                    ?: settings["down_mbps"]?.jsonPrimitive?.intOrNull?.let { "$it Mbps" }
+                    ?: "100 Mbps"
                 val tlsSettings = streamSettings["tlsSettings"] as? JsonObject ?: JsonObject(emptyMap())
-                val address = settings["address"]?.jsonPrimitive?.contentOrNull ?: return null
-                val port = settings["port"]?.jsonPrimitive?.intOrNull ?: return null
-                val legacyV1 = net == "udp" && settings["version"] == null
+
                 val map = mutableMapOf<String, Any>(
                     "name" to name,
-                    "type" to if (legacyV1) "hysteria" else "hysteria2",
+                    "type" to "hysteria",
                     "server" to address,
                     "port" to port,
-                    "udp" to true
+                    "udp" to true,
+                    "up" to up,
+                    "down" to down
                 )
-                if (legacyV1) {
-                    val authStr = settings["auth_str"]?.jsonPrimitive?.contentOrNull
-                    val auth = settings["auth"]?.jsonPrimitive?.contentOrNull
-                        ?: settings["password"]?.jsonPrimitive?.contentOrNull
-                    if (!authStr.isNullOrBlank()) map["auth-str"] = authStr
-                    else if (!auth.isNullOrBlank()) map["auth"] = auth
-                    settings["up"]?.jsonPrimitive?.contentOrNull
-                        ?.let { map["up"] = it }
-                        ?: settings["up_mbps"]?.jsonPrimitive?.intOrNull?.let { map["up"] = "$it Mbps" }
-                    settings["down"]?.jsonPrimitive?.contentOrNull
-                        ?.let { map["down"] = it }
-                        ?: settings["down_mbps"]?.jsonPrimitive?.intOrNull?.let { map["down"] = "$it Mbps" }
-                    settings["obfs"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                        ?.let { map["obfs"] = it }
-                } else {
-                    if (settings["version"]?.jsonPrimitive?.intOrNull != 2 ||
-                        streamSettings["hysteriaSettings"]?.jsonObject?.get("version")?.jsonPrimitive?.intOrNull != 2
-                    ) return null
-                    streamSettings["hysteriaSettings"]?.jsonObject
-                        ?.get("auth")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                        ?.let { map["password"] = it }
-                }
+                if (auth.isNotBlank()) map["password"] = auth
                 val sni = tlsSettings["serverName"]?.jsonPrimitive?.contentOrNull ?: address
                 if (sni.isNotBlank() && !sni.matches(Regex("^[0-9.]+$"))) map["sni"] = sni
-                val alpn = tlsSettings["alpn"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }
-                map["alpn"] = alpn?.takeIf { it.isNotEmpty() } ?: listOf("h3")
-                if (tlsSettings["allowInsecure"]?.jsonPrimitive?.booleanOrNull == true) {
-                    map["skip-cert-verify"] = true
-                }
+                map["alpn"] = listOf("h3")
+                val allowInsecure = tlsSettings["allowInsecure"]?.jsonPrimitive?.booleanOrNull == true
+                if (allowInsecure) map["skip-cert-verify"] = true
                 map
             }
             "hysteria2" -> {
@@ -100,7 +93,6 @@ internal object XrayOutboundParser {
                 val hysteriaSettings = streamSettings["hysteriaSettings"] as? JsonObject ?: JsonObject(emptyMap())
                 val auth = hysteriaSettings["auth"]?.jsonPrimitive?.contentOrNull
                     ?: settings["password"]?.jsonPrimitive?.contentOrNull
-                    ?: settings["auth"]?.jsonPrimitive?.contentOrNull
                     ?: (settings["servers"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("password")?.jsonPrimitive?.contentOrNull
                     ?: ""
                 val tlsSettings = streamSettings["tlsSettings"] as? JsonObject ?: JsonObject(emptyMap())
@@ -115,15 +107,7 @@ internal object XrayOutboundParser {
                 )
                 val sni = tlsSettings["serverName"]?.jsonPrimitive?.contentOrNull ?: address
                 if (sni.isNotBlank() && !sni.matches(Regex("^[0-9.]+$"))) map["sni"] = sni
-                map["alpn"] = (tlsSettings["alpn"] as? JsonArray)?.map { it.jsonPrimitive.content }
-                    ?.takeIf { it.isNotEmpty() } ?: listOf("h3")
-                for (direction in listOf("up", "down")) {
-                    val bandwidth = settings[direction]?.jsonPrimitive?.contentOrNull
-                        ?: settings["${direction}_mbps"]?.jsonPrimitive?.intOrNull?.let { "$it Mbps" }
-                    if (!bandwidth.isNullOrBlank()) map[direction] = bandwidth
-                }
-                settings["obfs"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { map["obfs"] = it }
-                settings["obfsPassword"]?.jsonPrimitive?.contentOrNull?.let { map["obfs-password"] = it }
+                map["alpn"] = listOf("h3")
 
                 val allowInsecure = tlsSettings["allowInsecure"]?.jsonPrimitive?.booleanOrNull == true
                 if (allowInsecure) map["skip-cert-verify"] = true
@@ -270,66 +254,31 @@ internal object XrayOutboundParser {
     private fun parseWireGuard(name: String, settings: JsonObject): Map<String, Any>? {
         val peers = (settings["peers"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         fun peer(source: JsonObject): Map<String, Any>? {
-            val endpoint = source["endpoint"]?.jsonPrimitive?.contentOrNull ?: return null
-            val server = endpoint.substringBeforeLast(':').removeSurrounding("[", "]")
-            val port = endpoint.substringAfterLast(':').toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
-            if (server.isBlank()) return null
+            val endpoint = source["endpoint"]?.jsonPrimitive?.contentOrNull
+            val server = endpoint?.substringBeforeLast(':')?.removeSurrounding("[", "]")
+                ?: settings["address"]?.let { (it as? JsonPrimitive)?.contentOrNull } ?: return null
+            val port = endpoint?.substringAfterLast(':')?.toIntOrNull()
+                ?: settings["port"]?.jsonPrimitive?.intOrNull ?: 51820
             val result = mutableMapOf<String, Any>("server" to server, "port" to port,
-                "public-key" to (wireGuardKey(source["publicKey"]?.jsonPrimitive?.contentOrNull) ?: return null))
-            val preshared = source["preSharedKey"] ?: source["presharedKey"]
-            if (preshared != null && preshared !is JsonNull && preshared.jsonPrimitive.content.isNotBlank()) {
-                result["pre-shared-key"] = wireGuardKey(preshared.jsonPrimitive.content) ?: return null
-            }
-            when (val allowed = source["allowedIPs"]) {
-                null, JsonNull -> result["allowed-ips"] = listOf("0.0.0.0/0", "::/0")
-                is JsonArray -> {
-                    if (allowed.isEmpty()) return null
-                    result["allowed-ips"] = allowed.map { ip -> ip.jsonPrimitive.content }
-                }
-                else -> return null
-            }
+                "public-key" to (source["publicKey"]?.jsonPrimitive?.contentOrNull ?: ""))
+            source["preSharedKey"]?.jsonPrimitive?.contentOrNull?.let { result["pre-shared-key"] = it }
+            source["presharedKey"]?.jsonPrimitive?.contentOrNull?.let { result["pre-shared-key"] = it }
+            (source["allowedIPs"] as? JsonArray)?.let { result["allowed-ips"] = it.map { ip -> ip.jsonPrimitive.content } }
             return result
         }
         val mapped = peers.mapNotNull(::peer)
-        if (mapped.size != peers.size) return null
         val first = mapped.firstOrNull() ?: return null
         val map = mutableMapOf<String, Any>("name" to name, "type" to "wireguard", "private-key" to
-            (wireGuardKey(settings["secretKey"]?.jsonPrimitive?.contentOrNull) ?: return null))
+            (settings["secretKey"]?.jsonPrimitive?.contentOrNull ?: return null))
         map.putAll(first)
-        // The single-peer shortcut in Mihomo ignores top-level allowed-ips.
-        map["peers"] = mapped
-        map.remove("allowed-ips")
-        val keepalives = peers.map { it["keepAlive"]?.jsonPrimitive?.intOrNull ?: 0 }.distinct()
-        keepalives.singleOrNull()?.takeIf { it > 0 }?.let { map["persistent-keepalive"] = it }
-        (settings["remoteDNS"] as? JsonArray)?.let { dns ->
-            if (dns.isNotEmpty()) {
-                map["dns"] = dns.map { it.jsonPrimitive.content }
-                map["remote-dns-resolve"] = true
-            }
-        }
+        if (mapped.size > 1) map["peers"] = mapped
         val addresses = (settings["address"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        if (settings["address"] == null || settings["address"] is JsonNull) {
-            map["ip"] = "10.0.0.1"
-            map["ipv6"] = "fd59:7153:2388:b5fd::1"
-        } else {
-            addresses.firstOrNull { ':' !in it }?.let { map["ip"] = it.substringBefore('/') }
-            addresses.firstOrNull { ':' in it }?.let { map["ipv6"] = it.substringBefore('/') }
-        }
+        addresses.firstOrNull { ':' !in it }?.let { map["ip"] = it.substringBefore('/') }
+        addresses.firstOrNull { ':' in it }?.let { map["ipv6"] = it.substringBefore('/') }
         settings["mtu"]?.jsonPrimitive?.intOrNull?.let { map["mtu"] = it }
         settings["workers"]?.jsonPrimitive?.intOrNull?.let { map["workers"] = it }
         (settings["reserved"] as? JsonArray)?.let { map["reserved"] = it.map { byte -> byte.jsonPrimitive.int } }
         return map
-    }
-
-    private fun wireGuardKey(raw: String?): String? {
-        if (raw.isNullOrBlank()) return null
-        val bytes = if (raw.matches(Regex("[0-9a-fA-F]{64}"))) {
-            raw.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        } else {
-            runCatching { java.util.Base64.getDecoder().decode(raw) }
-                .recoverCatching { java.util.Base64.getUrlDecoder().decode(raw) }.getOrNull() ?: return null
-        }
-        return bytes.takeIf { it.size == 32 }?.let { java.util.Base64.getEncoder().encodeToString(it) }
     }
 
     private fun applyStreamSecurityAndTransport(

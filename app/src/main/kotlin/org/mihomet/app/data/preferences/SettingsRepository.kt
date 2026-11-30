@@ -5,13 +5,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -22,8 +19,6 @@ import org.mihomet.app.core.config.UserRules
 import org.mihomet.app.data.crypto.SecretsCipher
 import org.mihomet.app.data.db.AppDatabase
 import org.mihomet.app.data.db.ProfileDao
-import org.mihomet.app.data.subs.SubscriptionHeaders
-import org.mihomet.app.data.subs.SubscriptionRequestPlan
 import java.io.IOException
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "mihomet_settings")
@@ -65,6 +60,9 @@ class SettingsRepository(
         val PERSISTENT_LOGGING = booleanPreferencesKey("persistent_logging")
         val ANALYTICS_ENABLED = booleanPreferencesKey("analytics_enabled")
         val OVERRIDE_SNIFFER_ENABLED = booleanPreferencesKey("override_sniffer_enabled")
+        val AUTO_BALANCER_ENABLED = booleanPreferencesKey("auto_balancer_enabled")
+        val AUTO_BALANCER_EXCLUDES = stringPreferencesKey("auto_balancer_excludes")
+        val AUTO_BALANCER_PREFER_DEFAULT = booleanPreferencesKey("auto_balancer_prefer_default")
         val THEME_ACCENT = stringPreferencesKey("theme_accent")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val LAST_MODE = stringPreferencesKey("last_mode")
@@ -75,7 +73,6 @@ class SettingsRepository(
         val VPN_HTTP_PROXY = booleanPreferencesKey("vpn_http_proxy")
         val BATT_PROMPT_SHOWN = booleanPreferencesKey("batt_prompt_shown")
         val HAPP_CRYPTO_KEYS = stringPreferencesKey("happ_crypto_keys")
-        // Read only during the migration to per-profile headers.
         val SUBSCRIPTION_USER_AGENT = stringPreferencesKey("subscription_user_agent")
         val SEND_HWID = booleanPreferencesKey("send_hwid")
         val CUSTOM_HWID = stringPreferencesKey("custom_hwid")
@@ -87,16 +84,6 @@ class SettingsRepository(
                 emit(emptyPreferences())
             } else {
                 throw exception
-            }
-        }
-        .onStart {
-            try {
-                migrateSubscriptionIdentity()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Keep settings accessible for repairs; downloads retry the migration before sending anything.
-                android.util.Log.w(TAG, "Subscription header migration deferred; stored values preserved", e)
             }
         }
         .map { preferences ->
@@ -139,8 +126,13 @@ class SettingsRepository(
                 persistentLogging = preferences[PreferencesKeys.PERSISTENT_LOGGING] ?: false,
                 analyticsEnabled = preferences[PreferencesKeys.ANALYTICS_ENABLED] ?: false,
                 overrideSnifferEnabled = preferences[PreferencesKeys.OVERRIDE_SNIFFER_ENABLED] ?: true,
+                autoBalancerEnabled = preferences[PreferencesKeys.AUTO_BALANCER_ENABLED] ?: true,
                 accentColor = (preferences[PreferencesKeys.THEME_ACCENT] ?: "")
                     .take(16).replace(Regex("[^a-z_]"), ""),
+                autoBalancerExcludes = normalizeAutoBalancerExcludes(
+                    preferences[PreferencesKeys.AUTO_BALANCER_EXCLUDES].orEmpty()
+                ),
+                autoBalancerPreferDefault = preferences[PreferencesKeys.AUTO_BALANCER_PREFER_DEFAULT] ?: false,
                 autoStartOnBoot = preferences[PreferencesKeys.AUTO_START_ON_BOOT] ?: false,
                 lastMode = preferences[PreferencesKeys.LAST_MODE]
                     ?.takeIf { it == LastRunMode.VPN || it == LastRunMode.ROOT }
@@ -151,6 +143,9 @@ class SettingsRepository(
                 vpnAllowBypass = preferences[PreferencesKeys.VPN_ALLOW_BYPASS] ?: false,
                 vpnHttpProxy = preferences[PreferencesKeys.VPN_HTTP_PROXY] ?: false,
                 battPromptShown = preferences[PreferencesKeys.BATT_PROMPT_SHOWN] ?: false,
+                subscriptionUserAgent = preferences[PreferencesKeys.SUBSCRIPTION_USER_AGENT].orEmpty(),
+                sendHwid = preferences[PreferencesKeys.SEND_HWID] ?: true,
+                customHwid = preferences[PreferencesKeys.CUSTOM_HWID].orEmpty()
             )
         }
 
@@ -440,6 +435,21 @@ class SettingsRepository(
     }
 
 
+    suspend fun updateAutoBalancerEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.AUTO_BALANCER_ENABLED] = enabled }
+    }
+
+    suspend fun updateAutoBalancerExcludes(patterns: String) {
+        context.dataStore.edit {
+            it[PreferencesKeys.AUTO_BALANCER_EXCLUDES] =
+                normalizeAutoBalancerExcludes(patterns)
+        }
+    }
+
+    suspend fun updateAutoBalancerPreferDefault(enabled: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.AUTO_BALANCER_PREFER_DEFAULT] = enabled }
+    }
+
     suspend fun updateOverrideTcpConcurrent(enabled: Boolean) {
         context.dataStore.edit { it[PreferencesKeys.OVERRIDE_TCP_CONCURRENT] = enabled }
     }
@@ -510,36 +520,24 @@ class SettingsRepository(
         context.dataStore.edit { it[PreferencesKeys.BATT_PROMPT_SHOWN] = shown }
     }
 
-    private val subscriptionIdentityMigrationMutex = Mutex()
+    // region Subscription identity (Settings → Subscriptions)
 
-    /** Preserve old device bindings without imposing global identity on new subscriptions. */
-    suspend fun migrateSubscriptionIdentity(): Unit = withContext(Dispatchers.IO) {
-        subscriptionIdentityMigrationMutex.withLock {
-            val preferences = context.dataStore.data.first()
-            if (preferences[PreferencesKeys.SUBSCRIPTION_USER_AGENT] == null &&
-                preferences[PreferencesKeys.SEND_HWID] == null && preferences[PreferencesKeys.CUSTOM_HWID] == null
-            ) return@withLock
-            val ua = sanitizeUserAgent(preferences[PreferencesKeys.SUBSCRIPTION_USER_AGENT].orEmpty())
-            val sendHwid = preferences[PreferencesKeys.SEND_HWID] ?: true
-            val hwid = sanitizeHwid(preferences[PreferencesKeys.CUSTOM_HWID].orEmpty())
-            if (ua.isNotBlank() || !sendHwid || hwid.isNotBlank()) {
-                // Resolve the Keystore gate before acquiring the Room write transaction.
-                SecretsCipher.encrypt("{}")
-                profileDao.migrateSubscriptionHeaders { stored ->
-                    val original = SubscriptionHeaders.parse(SecretsCipher.decrypt(stored))
-                    val migrated = SubscriptionRequestPlan.migrateLegacyHeaders(original, ua, sendHwid, hwid)
-                    if (migrated == original) stored
-                    else SecretsCipher.encrypt(SubscriptionHeaders.toJson(SubscriptionHeaders.validate(migrated)))
-                }
-            }
-            // A crash before clearing is safe: the merge only fills absent profile headers.
-            context.dataStore.edit {
-                it.remove(PreferencesKeys.SUBSCRIPTION_USER_AGENT)
-                it.remove(PreferencesKeys.SEND_HWID)
-                it.remove(PreferencesKeys.CUSTOM_HWID)
-            }
-        }
+    /** Persists the global subscription User-Agent (blank = built-in default chain). */
+    suspend fun updateSubscriptionUserAgent(ua: String) {
+        context.dataStore.edit { it[PreferencesKeys.SUBSCRIPTION_USER_AGENT] = sanitizeUserAgent(ua) }
     }
+
+    /** Toggles sending the `x-hwid` device header with subscription downloads. */
+    suspend fun updateSendHwid(enabled: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.SEND_HWID] = enabled }
+    }
+
+    /** Persists the custom `x-hwid` override (blank = device-derived id). */
+    suspend fun updateCustomHwid(hwid: String) {
+        context.dataStore.edit { it[PreferencesKeys.CUSTOM_HWID] = sanitizeHwid(hwid) }
+    }
+
+    // endregion
 
     // region Happ crypto keyring (encrypted subscriptions, see core/HappCrypto.kt)
 
@@ -633,6 +631,12 @@ class SettingsRepository(
     }
 
     companion object {
+        internal fun normalizeAutoBalancerExcludes(raw: String): String = raw
+            .replace("\r\n", "\n").replace('\r', '\n')
+            .map { if (it != '\n' && it.isISOControl()) ' ' else it }.joinToString("")
+            .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
+            .joinToString("\n").take(2000)
+
         private const val TAG = "SettingsRepository"
 
         /** Upper bound for the data-loss gate's Room probe (see [hasEncryptedSecrets]). */

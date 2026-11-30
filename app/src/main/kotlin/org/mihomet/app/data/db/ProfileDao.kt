@@ -42,15 +42,6 @@ interface ProfileDao {
         return updated
     }
 
-    /** All-or-nothing migration; read the current rows while holding the Room transaction. */
-    @Transaction
-    suspend fun migrateSubscriptionHeaders(transform: (String) -> String) {
-        getAllProfilesOnce().filter { it.type == ProfileType.REMOTE }.forEach { profile ->
-            val headers = transform(profile.customHeaders)
-            if (headers != profile.customHeaders) updateProfile(profile.copy(customHeaders = headers))
-        }
-    }
-
     @Delete
     suspend fun deleteProfile(profile: ProfileEntity)
 

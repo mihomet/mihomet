@@ -58,6 +58,8 @@ fun SettingsScreen(
     var showPortsDialog by remember { mutableStateOf(false) }
     var showLatencyDialog by remember { mutableStateOf(false) }
     var showDnsDialog by remember { mutableStateOf(false) }
+    var showSubscriptionUaDialog by remember { mutableStateOf(false) }
+    var showSubscriptionHwidDialog by remember { mutableStateOf(false) }
     var showMtuDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var isAdvancedExpanded by rememberSaveable { mutableStateOf(true) }
@@ -116,6 +118,7 @@ fun SettingsScreen(
                             val categories = listOf(
                                 Triple(R.string.settings_connection_mode, Icons.Default.VpnKey, R.string.settings_category_connection),
                                 Triple(R.string.settings_routing_section, Icons.Default.Route, R.string.settings_category_routing),
+                                Triple(R.string.settings_subs_section, Icons.Default.CloudDownload, R.string.settings_category_subscriptions),
                                 Triple(R.string.settings_appearance, Icons.Default.Palette, R.string.settings_category_appearance),
                                 Triple(R.string.settings_notifications, Icons.Default.Notifications, R.string.settings_category_notifications),
                                 Triple(R.string.settings_advanced, Icons.Default.Tune, R.string.settings_category_advanced)
@@ -144,9 +147,10 @@ fun SettingsScreen(
                     when (targetSection) {
                         0 -> ConnectionModeSection(settings, viewModel)
                         1 -> RoutingSection(settings, viewModel, onNavigateToRouting, onNavigateToSiteRules)
-                        2 -> AppearanceSection(settings, viewModel) { showLanguageDialog = true }
-                        3 -> NotificationsSection(settings, viewModel)
-                        4 -> AdvancedSection(
+                        2 -> SubscriptionsSection(settings, viewModel, { showSubscriptionUaDialog = true }, { showSubscriptionHwidDialog = true })
+                        3 -> AppearanceSection(settings, viewModel) { showLanguageDialog = true }
+                        4 -> NotificationsSection(settings, viewModel)
+                        5 -> AdvancedSection(
                             state, viewModel, isAdvancedExpanded, { isAdvancedExpanded = it },
                             { showPortsDialog = true }, { showLatencyDialog = true },
                             { showDnsDialog = true }, { showMtuDialog = true }, onNavigateToLogs
@@ -187,6 +191,28 @@ fun SettingsScreen(
                 onSave = { selectedDns ->
                     viewModel.updateCustomDns(selectedDns)
                     showDnsDialog = false
+                }
+            )
+        }
+
+        if (showSubscriptionUaDialog) {
+            SubscriptionUserAgentDialog(
+                currentUa = settings.subscriptionUserAgent,
+                onDismiss = { showSubscriptionUaDialog = false },
+                onSave = { ua ->
+                    viewModel.updateSubscriptionUserAgent(ua)
+                    showSubscriptionUaDialog = false
+                }
+            )
+        }
+
+        if (showSubscriptionHwidDialog) {
+            SubscriptionHwidDialog(
+                currentHwid = settings.customHwid,
+                onDismiss = { showSubscriptionHwidDialog = false },
+                onSave = { hwid ->
+                    viewModel.updateCustomHwid(hwid)
+                    showSubscriptionHwidDialog = false
                 }
             )
         }

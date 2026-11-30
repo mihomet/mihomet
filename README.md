@@ -34,11 +34,11 @@
     including unimported fields. This extra diagnostic copy stays in memory until the
     report is dismissed or replaced; reopening a saved profile report cannot recover it.
   - Per-subscription custom headers (e.g. a panel access token) — encrypted at rest together with the URL.
-  - Subscription identity belongs to each profile: custom `User-Agent`, `x-hwid` override, or an empty `x-hwid:` to omit the device ID. Previous global overrides are migrated into existing profiles on upgrade.
-  - UA fallback retries failed downloads and incompatible payloads. The first usable provider response is retained, without ranking formats by rule/group count; conversion losses remain visible.
+  - Global identity settings: custom `User-Agent`, `x-hwid` on/off + override, per-profile overrides with the precedence *profile > global > default*.
+  - Content-aware UA fallback: validate every response, prefer balancing/routing content over a flat list, and continue after a partial conversion to seek a less lossy rich response.
   - Node latency testing (HTTP, TCP, honest ICMP via the system `ping`) even when the core is stopped.
   - Free-form MTU (1280–65535) and TUN stack selection (gVisor / system / mixed).
-  - Automatic choices come from imported subscription groups and Xray balancers; node-only subscriptions stay node-only.
+  - Built-in AUTO auto-balancer: a `url-test` group is synthesized when the panel provides no balancing group, with a configurable node-exclusion pool.
   - In-app language selection independent of the system (Android 13+).
   - Conversion coverage is explicit: WebSocket hosts, HTTPUpgrade headers, gRPC user agents, XHTTP options, authentication, Reality keys and supported routing conditions are preserved when the pinned core has a compatible field.
   - Some Xray fields remain report-only by design: `mux`, `realitySettings.spiderX`, TLS session resumption, inbound/DNS runtime settings, alternative routing policies and `leastLoad`/`leastPing` choices that need approximation. The app keeps these as credential-free warnings instead of claiming an exact conversion.
@@ -157,7 +157,7 @@ The GitHub release workflows keep the keystore in the `KEYSTORE_BASE64` reposito
   tunnel and root/TProxy hardware remain unverified in the latest reports.
 - **Do not use it on your primary phone** for banking or work data. Use a separate profile/device, a throwaway subscription, and avoid the root mode.
 - Verify APKs: the per-release SHA-256 table and the certificate fingerprint `b85405a2fae2ef6df0ce370f8a89d6d68e1216380f919def5b32e060ae3110f4`.
-- An `x-hwid` device header (a stable device identifier) is sent by default — to omit it for a panel, add an empty `x-hwid:` in that profile’s headers.
+- An `x-hwid` device header (a stable device identifier) is sent by default — if you distrust your panel, disable it in Settings → Subscriptions.
 
 ## ⚖️ License
 

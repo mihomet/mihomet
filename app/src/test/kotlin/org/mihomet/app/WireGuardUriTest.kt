@@ -71,7 +71,7 @@ class WireGuardUriTest {
         val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(awgUri)
         val runtime = ConfigGenerator.generateRuntimeConfig(
             profileYamlContent = outcome.yaml,
-            settings = AppSettings(controllerSecret = "s"),
+            settings = AppSettings(controllerSecret = "s", autoBalancerEnabled = false),
             tunFd = null
         )
         val parsed = Yaml().load<Map<String, Any>>(runtime)

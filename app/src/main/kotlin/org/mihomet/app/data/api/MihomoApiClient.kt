@@ -115,12 +115,6 @@ class MihomoApiClient(
         Unit
     }
 
-    suspend fun resetProxySelection(groupName: String): Result<Unit> = apiCall {
-        val encodedGroup = groupName.encodeURLPathPart()
-        httpClient.delete("$baseUrl/proxies/$encodedGroup") { applyAuth() }.requireSuccessful()
-        Unit
-    }
-
     suspend fun testGroupDelay(
         groupName: String,
         testUrl: String = "https://www.gstatic.com/generate_204",

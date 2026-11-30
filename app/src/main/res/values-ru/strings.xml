@@ -148,7 +148,7 @@
     <string name="profile_auto_update_12h">Каждые 12 часов</string>
     <string name="profile_auto_update_24h">Каждые 24 часа</string>
     <string name="profile_headers_title">Заголовки подписки</string>
-    <string name="profile_headers_hint">По одному заголовку в строке: Имя: Значение. User-Agent задаёт формат для этого профиля; пустой x-hwid: отключает ID устройства. Они отправляются только при загрузке подписки, а не при проксировании трафика. После сохранения существующего профиля нажмите «Обновить». При редиректе на другой домен передаётся только User-Agent.</string>
+    <string name="profile_headers_hint">По одному заголовку в строке: Имя: Значение. Они отправляются только при загрузке подписки, а не при проксировании трафика. После сохранения существующего профиля нажмите «Обновить». При редиректе на другой домен передаётся только User-Agent.</string>
     <string name="profile_headers_saved">Заголовки сохранены</string>
     <string name="profiles_headers_error_size">Ввод слишком большой</string>
     <string name="profiles_headers_error_too_many">Слишком много заголовков (макс. %1$d)</string>
@@ -266,6 +266,18 @@
     <string name="settings_tun_mtu_hint">По умолчанию %1$d • допустимый диапазон 1280–65535</string>
     <string name="settings_tun_mtu_error_number">Введите число</string>
     <string name="settings_tun_mtu_error_range">MTU должен быть от 1280 до 65535</string>
+    <string name="settings_subs_section">Подписки</string>
+    <string name="settings_subs_ua">User-Agent подписки</string>
+    <string name="settings_subs_ua_desc">Свой User-Agent для загрузки подписок</string>
+    <string name="settings_subs_ua_dialog_title">User-Agent подписки</string>
+    <string name="settings_subs_ua_hint">Пусто — использовать стандартный (%1$s)</string>
+    <string name="settings_subs_ua_summary">Текущий: %1$s</string>
+    <string name="settings_subs_hwid">Отправлять ID устройства (x-hwid)</string>
+    <string name="settings_subs_hwid_desc">Панели Happ/Incy привязывают подписки к устройству</string>
+    <string name="settings_subs_hwid_custom">Свой x-hwid</string>
+    <string name="settings_subs_hwid_custom_desc">Заменить автоматический идентификатор устройства</string>
+    <string name="settings_subs_hwid_dialog_title">Свой x-hwid</string>
+    <string name="settings_subs_hwid_hint">Пусто — использовать ID устройства</string>
     <string name="settings_language">Язык</string>
     <string name="settings_language_desc">Язык интерфейса приложения</string>
     <string name="settings_language_dialog_title">Язык</string>
@@ -485,6 +497,14 @@
     <string name="app_update_grant_permission">Разрешить в настройках</string>
     <string name="app_update_open_release">Открыть страницу релиза</string>
     <string name="app_update_error">Не удалось обновить: %1$s</string>
+    <!-- Built-in auto-balancer (AUTO url-test group for group-less profiles) -->
+    <string name="settings_auto_balancer">Авто-балансировщик</string>
+    <string name="settings_auto_balancer_desc">Добавляет группу AUTO (url-test), если панель не прислала свою группу-балансер</string>
+    <string name="settings_auto_balancer_excludes">Исключаемые узлы</string>
+    <string name="settings_auto_balancer_excludes_empty">Ничего не исключено</string>
+    <string name="settings_auto_balancer_excludes_hint">Подстрока имени узла, по одной в строке — например Мост, Игровой; совпавшие узлы не попадут в пул балансировки</string>
+    <string name="settings_auto_balancer_prefer">Включать Авто по умолчанию</string>
+    <string name="settings_auto_balancer_prefer_desc">AUTO станет выбором по умолчанию в первой select-группе панели</string>
     <string name="proxies_empty_hint">Импортируйте подписку в Профилях или проверьте выбранный профиль — узлы появятся здесь.</string>
     <string name="conv_xray_invalid_node">Не удалось импортировать узел: %1$s</string>
     <string name="conv_xray_transport">Это сочетание протокола и транспорта не поддерживается ядром: %1$s</string>
@@ -505,6 +525,7 @@
     <string name="profile_auto_update_note">Android может отложить фоновое обновление для экономии заряда.</string>
     <string name="settings_category_connection">VPN, root-режим и автозапуск</string>
     <string name="settings_category_routing">Режим подключения, приложения и правила сайтов</string>
+    <string name="settings_category_subscriptions">User-Agent, идентификатор устройства и совместимость</string>
     <string name="settings_category_appearance">Цвета обоев, тёмная тема и язык</string>
     <string name="settings_category_notifications">Статус подключения и текущая скорость</string>
     <string name="settings_category_advanced">DNS, туннель, диагностика и обновление ядра</string>
@@ -523,5 +544,4 @@
     <string name="diagnostic_source_warning">Исходник может содержать ссылки подписок, учётные данные, токены доступа, адреса узлов и другие чувствительные настройки. Передавайте его только доверенному человеку.</string>
     <string name="diagnostic_source_confirm">Экспортировать исходник</string>
     <string name="diagnostic_source_cancel">Отмена</string>
-    <string name="proxies_automatic">Автовыбор</string>
 </resources>

@@ -217,6 +217,24 @@ class SettingsViewModel(
         }
     }
 
+    fun updateAutoBalancerEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.updateAutoBalancerEnabled(enabled)
+        }
+    }
+
+    fun updateAutoBalancerExcludes(patterns: String) {
+        viewModelScope.launch {
+            settingsRepository.updateAutoBalancerExcludes(patterns)
+        }
+    }
+
+    fun updateAutoBalancerPreferDefault(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.updateAutoBalancerPreferDefault(enabled)
+        }
+    }
+
     fun updateOverrideLogLevel(level: String) {
         viewModelScope.launch {
             settingsRepository.updateOverrideLogLevel(level)
@@ -279,6 +297,26 @@ class SettingsViewModel(
     }
 
     /** Persists the global subscription User-Agent (blank = built-in default). */
+    fun updateSubscriptionUserAgent(ua: String) {
+        viewModelScope.launch {
+            settingsRepository.updateSubscriptionUserAgent(ua)
+        }
+    }
+
+    /** Toggles sending the `x-hwid` device header with subscription downloads. */
+    fun updateSendHwid(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.updateSendHwid(enabled)
+        }
+    }
+
+    /** Persists the custom `x-hwid` override (blank = device-derived id). */
+    fun updateCustomHwid(hwid: String) {
+        viewModelScope.launch {
+            settingsRepository.updateCustomHwid(hwid)
+        }
+    }
+
     /** Monotonic id source for [KeyringEvent]s (every event must be distinct). */
     private val keyringEventIds = AtomicLong(0L)
 

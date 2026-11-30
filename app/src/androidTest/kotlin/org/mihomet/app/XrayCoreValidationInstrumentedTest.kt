@@ -23,7 +23,7 @@ class XrayCoreValidationInstrumentedTest {
         val directory = File(context.cacheDir, "xray-core-validation").apply { mkdirs() }
         try {
             core.ensureGeoDatabases(directory)
-            for (fixture in listOf("vless-reality", "vless-xhttp", "vmess-ws", "vless-grpc", "trojan-tls", "routing-logic", "mapping-edges", "conversion-regressions")) {
+            for (fixture in listOf("vless-reality", "vless-xhttp", "vmess-ws", "vless-grpc", "trojan-tls", "routing-logic", "mapping-edges")) {
                 val input = instrumentation.context.assets.open("$fixture.jsonc").bufferedReader().use { it.readText() }
                 val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(input)
                 assertTrue("$fixture: ${outcome.warnings}", outcome.report!!.importedNodes > 0)

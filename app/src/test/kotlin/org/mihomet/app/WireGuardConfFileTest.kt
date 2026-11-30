@@ -71,7 +71,7 @@ class WireGuardConfFileTest {
     @Suppress("UNCHECKED_CAST")
     fun `runtime generation from converted conf yields proxies and groups`() {
         val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(awgConf)
-        val settings = AppSettings(controllerSecret = "s")
+        val settings = AppSettings(controllerSecret = "s", autoBalancerEnabled = false)
         val runtime = ConfigGenerator.generateRuntimeConfig(
             profileYamlContent = outcome.yaml,
             settings = settings,

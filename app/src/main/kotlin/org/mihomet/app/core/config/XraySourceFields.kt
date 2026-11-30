@@ -28,35 +28,13 @@ internal object XraySourceFields {
             "xhttp", "splithttp" -> listOf("xhttpSettings", "splithttpSettings")
             "http", "h2" -> listOf("httpSettings")
             "kcp", "mkcp" -> listOf("kcpSettings", "mkcpSettings")
-            "hysteria" -> listOf("hysteriaSettings")
             else -> emptyList()
         } + when (stream.text("security")) {
             "tls", "xtls" -> listOf("tlsSettings", "xtlsSettings")
             "reality" -> listOf("realitySettings")
             else -> emptyList()
         }
-        if (!active.all { objectOrAbsent(stream[it]) }) return false
-        if (outbound.text("protocol").equals("wireguard", ignoreCase = true)) {
-            val settings = outbound.obj("settings")
-            val peers = settings["peers"]
-            if (peers != null && peers !is JsonNull &&
-                (peers !is JsonArray || peers.any { peer ->
-                    val obj = peer as? JsonObject ?: return@any true
-                    val allowed = obj["allowedIPs"]
-                    allowed != null && allowed !is JsonNull &&
-                        (allowed !is JsonArray || allowed.any { it !is JsonPrimitive || !it.jsonPrimitive.isString })
-                })
-            ) return false
-            val remoteDns = settings["remoteDNS"]
-            if (remoteDns != null && remoteDns !is JsonNull &&
-                (remoteDns !is JsonArray || remoteDns.any { it !is JsonPrimitive || !it.jsonPrimitive.isString })
-            ) return false
-            val address = settings["address"]
-            if (address != null && address !is JsonNull &&
-                (address !is JsonArray || address.any { it !is JsonPrimitive || !it.jsonPrimitive.isString })
-            ) return false
-        }
-        return true
+        return active.all { objectOrAbsent(stream[it]) }
     }
 
     fun reportUnmappedFields(outbound: JsonObject, settings: JsonObject, omitted: (String) -> Unit) {
@@ -72,11 +50,6 @@ internal object XraySourceFields {
         val keys = when (protocol) {
             "vless" -> setOf("id", "flow", "encryption", "packetEncoding")
             "vmess" -> setOf("id", "alterId", "security", "packetEncoding")
-            "hysteria" -> if (XrayTransportOptions.network(outbound.obj("streamSettings")) == "udp") {
-                setOf("auth", "auth_str", "password", "up", "down", "up_mbps", "down_mbps", "obfs", "disable_udp")
-            } else setOf("version")
-            "hysteria2" -> setOf("password", "auth", "up", "down", "up_mbps", "down_mbps", "obfs", "obfsPassword", "version")
-            "wireguard" -> setOf("secretKey", "address", "peers", "mtu", "reserved", "remoteDNS", "noKernelTun", "workers")
             "trojan" -> setOf("password")
             "shadowsocks" -> setOf("method", "password")
             "http" -> setOf("users", "user", "pass", "headers")
@@ -89,24 +62,6 @@ internal object XraySourceFields {
             (settings["servers"] as? JsonArray)?.filterIsInstance<JsonObject>()?.forEach { fields(it, common + keys, "settings.servers") }
             (settings["users"] as? JsonArray)?.filterIsInstance<JsonObject>()?.forEach { fields(it, setOf("user", "pass", "level", "email"), "settings.users") }
         }
-        if (protocol == "wireguard") {
-            (settings["peers"] as? JsonArray)?.filterIsInstance<JsonObject>()?.forEach {
-                fields(it, setOf("publicKey", "preSharedKey", "presharedKey", "endpoint", "keepAlive", "allowedIPs", "level", "email"), "settings.peers")
-            }
-            val keepalives = (settings["peers"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-                .map { (it["keepAlive"] as? JsonPrimitive)?.intOrNull ?: 0 }.distinct()
-            if (keepalives.size > 1) omitted("settings.peers.keepAlive")
-            val addresses = (settings["address"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
-            if (addresses.count { ':' in it } > 1 || addresses.count { ':' !in it } > 1) omitted("settings.address")
-            if ((settings["noKernelTun"] as? JsonPrimitive)?.booleanOrNull == true) {
-                omitted("settings.noKernelTun")
-            }
-        }
-        if (protocol == "hysteria" && XrayTransportOptions.network(outbound.obj("streamSettings")) == "udp" &&
-            (settings["disable_udp"] as? JsonPrimitive)?.booleanOrNull == true
-        ) {
-            omitted("settings.disable_udp")
-        }
         val stream = outbound.obj("streamSettings")
         when (XrayTransportOptions.network(stream)) {
             "ws", "websocket" -> fields(stream.obj("wsSettings"), setOf("host", "path", "headers", "maxEarlyData", "earlyDataHeaderName"), "streamSettings.wsSettings")
@@ -118,16 +73,6 @@ internal object XraySourceFields {
                 fields(tcp, setOf("header"), "streamSettings.tcpSettings")
                 fields(tcp.obj("header"), setOf("type", "request"), "streamSettings.tcpSettings.header")
                 fields(tcp.obj("header").obj("request"), setOf("method", "path", "headers"), "streamSettings.tcpSettings.header.request")
-            }
-            "hysteria" -> {
-                val hysteria = stream.obj("hysteriaSettings")
-                fields(hysteria, setOf("version", "auth", "udpIdleTimeout", "masquerade"), "streamSettings.hysteriaSettings")
-                if ((hysteria["udpIdleTimeout"] as? JsonPrimitive)?.intOrNull?.let { it != 0 } == true) {
-                    omitted("streamSettings.hysteriaSettings.udpIdleTimeout")
-                }
-                if (hysteria["masquerade"] != null && hysteria["masquerade"] !is JsonNull) {
-                    omitted("streamSettings.hysteriaSettings.masquerade")
-                }
             }
         }
     }

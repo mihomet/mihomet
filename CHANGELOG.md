@@ -1,34 +1,13 @@
 # Changelog
 
+## Restored Actions build (2026-11-30)
+
+- Restore all application code to the signed Actions build from commit `b247614`
+  (2026-11-29), before the 1.3.9 release candidates. Keep version name 1.3.8 and
+  use version code 18 so it can replace the release candidates without deleting
+  application data. Distributed as a signed Actions artifact, not a new release.
+
 ## Unreleased
-
-## 1.3.9-rc3 (2026-11-30)
-
-### Fixed
-- Remove client-generated AUTO balancing groups and their global settings.
-  Subscriptions without an automatic group no longer acquire one in the runtime
-  configuration or the Servers screen.
-- Retain imported automatic groups, their members and selection paths. An Xray
-  balancer with a fallback keeps its original subscription label on the selectable
-  branch; its health-check pool remains internal. Existing cross-core approximation
-  warnings are preserved.
-- Ignore a saved selection that no longer exists in the current profile, including
-  a removed client-generated AUTO selection in global mode.
-
-## 1.3.9-rc2 (2026-11-30, withdrawn)
-
-### Fixed
-- Restore automatic server selection as rows above the real nodes, without
-  additional tabs or counting balancing groups as servers.
-- Keep automatic selection highlighted when its live server changes. Show a
-  nested health-check pool and fallback as one automatic choice.
-- Clear cached manual pins when returning to automatic selection, including a
-  choice made offline and restored on core startup. Retain nested selector paths
-  and select GLOBAL independently in global mode.
-- Build the Servers group list from the same runtime configuration as the
-  services, including synthesized AUTO groups, exclusions and profile overrides.
-
-## 1.3.9-rc1 (2026-11-30)
 
 ### Added
 - Export available conversion input, including unimported fields, with the current
@@ -46,27 +25,6 @@
   the SDK metadata and the limits of withdrawing already handed-off events.
 
 ### Fixed
-- Preserve Xray TCP Fast Open booleans and signed queue values as Mihomo `tfo`,
-  including connection deduplication; keep nonportable per-node keepalive,
-  TLS session resumption and Reality spider settings visible as losses.
-- Align screen titles and counters in one row; remove the Servers group pills
-  and list all real nodes without counting groups as servers. Nested selections
-  update the selectable parent groups as well as the leaf. Global mode selects
-  any real node through GLOBAL without rewriting source load-balancing groups.
-- Accept the first usable subscription response. Retry User-Agent only on failed
-  downloads or unusable payloads; remove panel-specific format-complexity ranking.
-- Remove duplicate global subscription identity editors. Migrate existing UA/HWID
-  values into existing profiles without replacing profile headers or rebinding
-  the device; new subscriptions use their own headers. Collapse the optional
-  Happ response-key editor in Advanced.
-- Deduplicate equivalent Xray connections without creating label-only groups,
-  while preserving different credentials, transport options and the first
-  configuration's default outbound.
-- Match Xray routing alias/target precedence and separate inverted custom/GeoIP
-  matcher sets. Preserve WireGuard peer allowed IPs and normalize hex/Base64url
-  keys. Retain Hysteria2 credentials, bandwidth and obfuscation options.
-- Report fallback/strategy approximations and unrepresentable per-peer options
-  rather than silently claiming exact conversion.
 - Exclude an unused Android test monitor from the Aptabase runtime dependency
   so it cannot shadow the monitor used by Espresso instrumentation tests.
 - Install the Keystore data-loss gate before starting the analytics settings

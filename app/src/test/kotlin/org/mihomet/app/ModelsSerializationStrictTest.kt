@@ -42,7 +42,7 @@ class ModelsSerializationStrictTest {
             },
             "Auto": {
               "alive": true, "type": "URLTest", "name": "Auto",
-              "udp": true, "fixed": "", "timeout": 5000, "tolerance": 50,
+              "udp": true, "fixed": 0, "timeout": 5000, "tolerance": 50,
               "now": "🇩🇪 Германия 01",
               "all": ["🇩🇪 Германия 01"],
               "history": [
