@@ -70,7 +70,7 @@ class FollowupUiInstrumentedTest {
     @Test fun routingModeIsOnlyInsideRoutingSettings() {
         compose.onNodeWithText(context.getString(R.string.dashboard_routing_mode)).assertDoesNotExist()
         tab(R.string.nav_settings).performClick()
-        compose.onNode(hasText(context.getString(R.string.settings_routing_section)) and hasClickAction()).performClick()
+        compose.onNode(hasText(context.getString(R.string.settings_routing_section)) and hasClickAction()).performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithText(context.getString(R.string.settings_proxy_mode)).assertIsDisplayed()
     }
 
@@ -79,7 +79,7 @@ class FollowupUiInstrumentedTest {
         val previous = runBlocking { settings.settingsFlow.first().tunStack }
         try {
             tab(R.string.nav_settings).performClick()
-            compose.onNode(hasText(context.getString(R.string.settings_advanced)) and hasClickAction()).performClick()
+            compose.onNode(hasText(context.getString(R.string.settings_advanced)) and hasClickAction()).performScrollTo().assertIsDisplayed().performClick()
             compose.onNodeWithText(context.getString(R.string.settings_ports)).assertIsDisplayed()
             compose.onNodeWithText(context.getString(R.string.settings_override_log_level)).assertDoesNotExist()
             compose.onNodeWithText(context.getString(R.string.settings_tun_stack)).performScrollTo().performClick()
