@@ -1,25 +1,6 @@
 # Changelog
 
-## UI corrections on restored build (2026-11-30)
-
-- Raise screen and settings-category headings while retaining the Settings menu's
-  title position; align the server count with its heading.
-- Remove server-group tabs and the Dashboard routing controls. Keep all servers
-  selectable through the subscription's existing groups, including returning
-  from a manually selected node to the subscription's automatic choice.
-- Use one log-level menu in the journal and an explicit TUN-stack choice dialog.
-  Open Advanced settings directly and remove its duplicate log-level selector.
-- Keep version name 1.3.8 and use version code 19 for an in-place signed Actions
-  update. Converter, subscription processing and bundled core are unchanged.
-
-## Restored Actions build (2026-11-30)
-
-- Restore all application code to the signed Actions build from commit `b247614`
-  (2026-11-29), before the 1.3.9 release candidates. Keep version name 1.3.8 and
-  use version code 18 so it can replace the release candidates without deleting
-  application data. Distributed as a signed Actions artifact, not a new release.
-
-## Unreleased
+## 1.3.9 (2026-11-30)
 
 ### Added
 - Export available conversion input, including unimported fields, with the current
@@ -37,6 +18,15 @@
   the SDK metadata and the limits of withdrawing already handed-off events.
 
 ### Fixed
+- Raise screen and settings-category headings while retaining the Settings menu's
+  title position; align the server count with its heading.
+- Remove server-group tabs and the Dashboard routing controls. Keep all servers
+  selectable through the subscription's existing groups, including returning
+  from a manually selected node to the subscription's automatic choice.
+- Use one log-level menu in the journal and an explicit TUN-stack choice dialog.
+  Open Advanced settings directly and remove its duplicate log-level selector.
+- Reconcile English/Russian README descriptions with the shipped interface,
+  source export, storage, update scope and physical-device verification limits.
 - Exclude an unused Android test monitor from the Aptabase runtime dependency
   so it cannot shadow the monitor used by Espresso instrumentation tests.
 - Install the Keystore data-loss gate before starting the analytics settings
@@ -62,8 +52,16 @@
 - Run CI on Android API 26 and 35, including navigation-motion regression tests.
 
 ### Verification
-- Current build/device results and remaining limits are recorded in
-  [the Unreleased verification report](docs/verification-2026-11-28.md).
+- This release uses the restored working baseline with the UI corrections from
+  the device-tested signed Actions build (1.3.8, version code 19). Converter,
+  subscription processing and bundled-core code are unchanged from that build.
+- Version code 20 permits in-place updates from earlier releases, release
+  candidates and the signed Actions builds without deleting application data.
+- API 26/API 35 CI and 738 JVM tests cover the application changes; the UI was
+  also checked on a physical ARM64 phone. Full physical-device roaming and
+  root/TProxy traffic coverage remains incomplete.
+- Earlier backend and diagnostic-export checks are recorded in
+  [the November 28 verification report](docs/verification-2026-11-28.md).
 
 ## 1.3.8
 

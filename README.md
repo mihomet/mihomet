@@ -9,7 +9,7 @@
 
 **RU.** Русская версия этого README: [README.ru.md](README.ru.md).
 
-> **Project status.** The tagged `v1.3.8` release is the latest published baseline. The current development branch also contains backend hardening; physical ARM VPN roaming and root/TProxy hardware still require device verification.
+> **Project status.** Version **1.3.9** builds on the restored working baseline with verified UI corrections. Automated checks cover API 26 and API 35; physical ARM64 installation, launch and clean root-service shutdown were also checked. Full physical-device VPN roaming and root/TProxy traffic coverage remains incomplete.
 
 ---
 
@@ -24,21 +24,21 @@
   - Smooth cinematic screen transitions (Shared-Axis motion).
   - Live traffic chart and real-time speed monitoring.
   - Localization: Russian and English.
+  - Aligned screen headings and server count; one journal filter menu and an explicit TUN-stack choice dialog. Advanced settings open directly in their own screen.
 - **Modern protocol support:**
   - VLESS (Reality, Vision, post-quantum encryption fields), VMess, Shadowsocks (incl. SS2022), Trojan, Hysteria 2, Hysteria (v1), TUIC v5, WireGuard, AnyTLS, ShadowTLS, HTTP/SOCKS5.
 - **Universal subscriptions:**
-  - Automatic conversion of supported subscription formats: Base64 URI lists, Clash YAML, sing-box JSON, Xray JSON, share links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `tuic://`, `snell://`, `wg://`, `ssh://`), incl. SIP003 plugins (simple-obfs, v2ray-plugin).
+  - Automatic conversion of supported subscription formats: Base64 URI lists, Clash YAML, sing-box JSON, Xray JSON, WireGuard/AmneziaWG `.conf` files and share links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria://`, `hysteria2://`, `tuic://`, `snell://`, `wg://`, `awg://`, `ssh://`), incl. SIP003 plugins (simple-obfs, v2ray-plugin).
   - Xray JSONC/Happ arrays: scoped tags, complete server/user expansion and compatible routing. Persistent per-profile reports explain skipped nodes, rules and options; unsupported server-verification requirements are rejected. Native Clash/Mihomo stays native.
-  - Conversion reports can be saved or shared without source data. Current development
-    builds also offer a separately confirmed source export when the input is available,
-    including unimported fields. This extra diagnostic copy stays in memory until the
+  - Conversion reports can be saved or shared without source data. A separately
+    confirmed export of the available source also includes unimported fields. This extra diagnostic copy stays in memory until the
     report is dismissed or replaced; reopening a saved profile report cannot recover it.
   - Per-subscription custom headers (e.g. a panel access token) — encrypted at rest together with the URL.
   - Global identity settings: custom `User-Agent`, `x-hwid` on/off + override, per-profile overrides with the precedence *profile > global > default*.
   - Content-aware UA fallback: validate every response, prefer balancing/routing content over a flat list, and continue after a partial conversion to seek a less lossy rich response.
   - Node latency testing (HTTP, TCP, honest ICMP via the system `ping`) even when the core is stopped.
   - Free-form MTU (1280–65535) and TUN stack selection (gVisor / system / mixed).
-  - Built-in AUTO auto-balancer: a `url-test` group is synthesized when the panel provides no balancing group, with a configurable node-exclusion pool.
+  - Subscription-provided automatic groups remain selectable from the server list without group tabs. The optional built-in AUTO balancer creates a `url-test` group only when the profile has no balancing group and at least two eligible nodes remain after exclusions.
   - In-app language selection independent of the system (Android 13+).
   - Conversion coverage is explicit: WebSocket hosts, HTTPUpgrade headers, gRPC user agents, XHTTP options, authentication, Reality keys and supported routing conditions are preserved when the pinned core has a compatible field.
   - Some Xray fields remain report-only by design: `mux`, `realitySettings.spiderX`, TLS session resumption, inbound/DNS runtime settings, alternative routing policies and `leastLoad`/`leastPing` choices that need approximation. The app keeps these as credential-free warnings instead of claiming an exact conversion.
@@ -60,7 +60,7 @@
   - The core REST API listens on `127.0.0.1` only, with a random secret generated on first launch; the probe core gets a fresh random secret and port per run.
   - LAN access disabled; subscription URLs and headers are encrypted (AndroidKeyStore).
   - External-link imports require explicit confirmation; panel hints (auto-select profile, per-app routing, mode switch) apply only after user consent.
-  - The core binary is a patched build from [mihomet/core](https://github.com/mihomet/core), verified by sha256 — and runtime core updates additionally by a signed manifest (rollback on any failure).
+  - The core binary is a patched build from [mihomet/core](https://github.com/mihomet/core), verified by sha256. In-app root-daemon updates additionally require a signed manifest and roll back on failure; VPN mode uses the core bundled in the APK.
   - In-app self-update with a fail-closed verifier: semver, version-info.json binding, versionCode monotonicity and signing-certificate equality before anything is installed.
   - [Optional usage analytics](docs/analytics.md) is off by default and only available
     in builds made with a supported Aptabase cloud key plus user opt-in. The tagged
@@ -75,7 +75,8 @@
 |---|---|---|
 | ![Servers list with test nodes](docs/promo/media/v1.3.8-servers-api35.png) | ![Conversion report with imported-node and warning counts](docs/promo/media/v1.3.8-conversion-report-api35.png) | ![Pure-black AMOLED theme settings](docs/promo/media/v1.3.8-amoled-api35.png) |
 
-These API 35 emulator captures were refreshed on November 28, 2026. The local endpoints and
+These v1.3.8 API 35 emulator captures were refreshed on November 28, 2026; v1.3.9
+updates the heading positions and selection controls. The local endpoints and
 profile names shown are synthetic test data.
 
 ---
@@ -94,7 +95,7 @@ profile names shown are synthetic test data.
 
 Grab a prebuilt APK from the [Releases](../../releases) page or build it yourself (below). Releases contain per-ABI APKs — most devices need `arm64-v8a`.
 
-> ⚠️ The app is not published on Google Play due to the store's proxy-app policy — use the Releases APKs.
+> GitHub Releases is the distribution channel for the project's signed APKs.
 
 ---
 
@@ -140,7 +141,7 @@ The GitHub release workflows keep the keystore in the `KEYSTORE_BASE64` reposito
 - **Language:** Kotlin 2.3.20 (Coroutines, Flow, Serialization)
 - **UI:** Jetpack Compose (BOM 2026.09.00; Material 3 1.5.0), Material 3 Expressive
 - **DI:** Koin 4.1
-- **Storage:** Room 2.8 (profiles and sessions; URLs/headers encrypted), DataStore Preferences (settings)
+- **Storage:** Room 2.8 (profiles and conversion reports; URLs/headers encrypted), DataStore Preferences (settings)
 - **Network client:** Ktor 3 (subscription downloads, traffic WebSocket, core REST API)
 - **Core:** `libmihomo.so` — a patched build from [mihomet/core](https://github.com/mihomet/core), downloaded at build time (see above)
 - **Quality:** 700+ unit tests, API 26/API 35 instrumentation coverage, Android Lint + detekt, and a JaCoCo coverage report
@@ -153,8 +154,10 @@ The GitHub release workflows keep the keystore in the `KEYSTORE_BASE64` reposito
 - The project's code is **entirely AI-generated** (ZCode/GLM, Antigravity/Gemini) under the direction of a single maintainer who did not write it by hand and **does not vouch for its security**.
 - **No independent external security audit with a named auditor has been completed.** The
   internal security review of 2026-10-31 (24 findings, all closed) is a self-report.
-- Current verification covers host checks and emulators. Physical ARM devices, a real VPN
-  tunnel and root/TProxy hardware remain unverified in the latest reports.
+- Automated verification covers host checks and API 26/API 35 emulators. Physical
+  ARM64 installation, launch and clean root-service shutdown were checked on
+  November 30, 2026; this does not establish full VPN roaming or root/TProxy
+  traffic coverage across devices.
 - **Do not use it on your primary phone** for banking or work data. Use a separate profile/device, a throwaway subscription, and avoid the root mode.
 - Verify APKs: the per-release SHA-256 table and the certificate fingerprint `b85405a2fae2ef6df0ce370f8a89d6d68e1216380f919def5b32e060ae3110f4`.
 - An `x-hwid` device header (a stable device identifier) is sent by default — if you distrust your panel, disable it in Settings → Subscriptions.
