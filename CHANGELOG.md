@@ -1,5 +1,12 @@
 # Changelog
 
+## Restored Actions build (2026-11-30)
+
+- Restore all application code to the signed Actions build from commit `b247614`
+  (2026-11-29), before the 1.3.9 release candidates. Keep version name 1.3.8 and
+  use version code 18 so it can replace the release candidates without deleting
+  application data. Distributed as a signed Actions artifact, not a new release.
+
 ## Unreleased
 
 ### Added

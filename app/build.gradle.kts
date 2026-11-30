@@ -122,7 +122,7 @@ android {
         applicationId = "org.mihomet.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
+        versionCode = 18
         versionName = "1.3.8"
 
         // Empty by default: analytics stays disabled until the user opts in and
