@@ -51,8 +51,6 @@ internal fun AppearanceSection(
     val context = LocalContext.current
     val view = LocalView.current
 
-    SettingsSectionTitle(stringResource(R.string.settings_appearance))
-    Spacer(modifier = Modifier.height(6.dp))
     D2Panel {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp)

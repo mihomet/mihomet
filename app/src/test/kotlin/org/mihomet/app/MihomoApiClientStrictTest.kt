@@ -159,6 +159,22 @@ class MihomoApiClientStrictTest {
         )
     }
 
+    @Test
+    fun `resetProxySelection sends authenticated DELETE with encoded group name`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+        client().use { assertTrue(it.resetProxySelection("Авто/A").isSuccess) }
+        val recorded = recordedOrNull()
+        assertEquals("DELETE", recorded?.method)
+        assertEquals("/proxies/%D0%90%D0%B2%D1%82%D0%BE%2FA", recorded?.path)
+        assertEquals("Bearer $SECRET", recorded?.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `resetProxySelection returns failure when core rejects the group`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404))
+        client().use { assertTrue(it.resetProxySelection("missing").isFailure) }
+    }
+
     // --------------------------------------------------------- testNodeDelay
 
     @Test

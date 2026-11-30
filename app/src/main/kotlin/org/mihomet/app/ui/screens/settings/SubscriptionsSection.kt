@@ -49,8 +49,6 @@ internal fun SubscriptionsSection(
     val context = LocalContext.current
     val view = LocalView.current
 
-    SettingsSectionTitle(stringResource(R.string.settings_subs_section))
-    Spacer(modifier = Modifier.height(6.dp))
     D2Panel {
         Column(
             verticalArrangement = Arrangement.spacedBy(SettingsRowSpacing)

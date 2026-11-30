@@ -9,8 +9,6 @@ import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -69,21 +67,7 @@ fun ProxiesScreen(
     var showToolsSheet by remember { mutableStateOf(false) }
     var showConfigDialog by remember { mutableStateOf(false) }
 
-    val selectorGroups = state.groups.filter { it.type == "select" || it.type == "selector" }
-    val currentGroup = selectorGroups.find { it.name == state.selectedGroupName }
-        ?: state.groups.find { it.name == state.selectedGroupName }
-        ?: selectorGroups.firstOrNull()
-        ?: state.groups.firstOrNull()
-    val groupNodeNames = currentGroup?.nodeNames ?: emptyList()
-
-    // Filter nodes belonging to active group (or all servers if no group filter)
-    val groupServers = if (groupNodeNames.isNotEmpty()) {
-        state.allServers.filter { groupNodeNames.contains(it.name) }
-    } else {
-        state.allServers
-    }
-
-    val searchFiltered = groupServers.filter {
+    val searchFiltered = state.allServers.filter {
         state.searchQuery.isBlank() ||
                 it.name.contains(state.searchQuery, ignoreCase = true) ||
                 it.server.contains(state.searchQuery, ignoreCase = true)
@@ -166,47 +150,6 @@ fun ProxiesScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                     }
 
-                }
-            }
-
-            // ── Group selection pills (if subscription has multiple groups) ──
-            if (selectorGroups.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(top = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    selectorGroups.forEach { group ->
-                        val isGroupSelected = (currentGroup?.name ?: state.selectedGroupName) == group.name
-                        Surface(
-                            shape = D2.Pill,
-                            color = if (isGroupSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            modifier = Modifier
-                                .clip(D2.Pill)
-                                .clickable {
-                                    AppHaptics.perform(context, HapticType.CLICK, view)
-                                    viewModel.selectGroup(group.name)
-                                }
-                        ) {
-                            Text(
-                                text = group.name,
-                                fontSize = 12.sp,
-                                fontWeight = if (isGroupSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = if (isGroupSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                            )
-                        }
-                    }
                 }
             }
 
@@ -304,7 +247,7 @@ fun ProxiesScreen(
                             index = index, total = sortedServers.size,
                             onSelect = {
                                 AppHaptics.perform(context, HapticType.CLICK, view)
-                                viewModel.selectServer(currentGroup?.name ?: "", node)
+                                viewModel.selectServer(state.selectedGroupName, node)
                             },
                             onPingClick = {
                                 AppHaptics.perform(context, HapticType.TICK, view)

@@ -383,6 +383,7 @@
     <string name="cd_close_all_connections">Close all connections</string>
 
     <!-- Logs -->
+    <string name="logs_level_filter">Log level: %1$s</string>
     <string name="logs_level_all">All</string>
     <string name="logs_level_info">Info</string>
     <string name="logs_level_warning">Warning</string>

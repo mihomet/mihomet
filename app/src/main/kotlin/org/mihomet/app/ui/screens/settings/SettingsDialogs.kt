@@ -1,6 +1,11 @@
 package org.mihomet.app.ui.screens.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -282,5 +287,32 @@ fun TunMtuConfigDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         }
+    )
+}
+
+@Composable
+internal fun TunStackDialog(currentStack: String, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_tun_stack)) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                TunOptions.STACKS.forEach { stack ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .selectable(selected = currentStack == stack, role = Role.RadioButton,
+                                onClick = { onSelect(stack) })
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = currentStack == stack, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(stack)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
 }

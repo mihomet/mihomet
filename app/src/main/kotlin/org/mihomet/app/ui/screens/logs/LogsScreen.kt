@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
@@ -35,8 +36,6 @@ import org.mihomet.app.ui.components.ExpressiveSnackbarHost
 import org.mihomet.app.ui.design2.D2
 import org.mihomet.app.ui.design2.D2IconAction
 import org.mihomet.app.ui.design2.D2Panel
-import org.mihomet.app.ui.design2.D2SegmentOption
-import org.mihomet.app.ui.design2.D2Segmented
 import org.mihomet.app.ui.theme.AccentGreen
 import org.mihomet.app.ui.theme.AccentOrange
 import org.mihomet.app.ui.theme.AccentRed
@@ -45,7 +44,7 @@ import org.mihomet.app.ui.theme.HapticType
 
 /**
  * Logs on the Edition 2 language: big back-title header with round tonal
- * actions, a wrapping level filter and the console as one filled
+ * actions, a single level selector and the console as one filled
  * tonal panel — no outlined cards anywhere.
  */
 @Composable
@@ -169,24 +168,13 @@ fun LogsScreen(
             )
 
             // ── Level filter ────────────────────────────────────────────────
-            D2Segmented(
-                options = listOf(
-                    "all" to R.string.logs_level_all,
-                    "info" to R.string.logs_level_info,
-                    "warning" to R.string.logs_level_warning,
-                    "error" to R.string.logs_level_error,
-                    "debug" to R.string.logs_level_debug
-                ).map { (level, titleRes) ->
-                    D2SegmentOption(level, stringResource(titleRes))
-                },
-                selected = state.selectedLevel,
-                onOptionSelected = { level ->
+            LogLevelSelector(
+                selectedLevel = state.selectedLevel,
+                onLevelSelected = { level ->
                     AppHaptics.perform(context, HapticType.CLICK, view)
                     viewModel.setLevel(level)
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 14.dp)
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp)
             )
 
             // ── Log console: one filled tonal panel ──────────────────────────
@@ -239,6 +227,36 @@ fun LogsScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+internal fun LogLevelSelector(
+    selectedLevel: String, onLevelSelected: (String) -> Unit, modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val levels = listOf(
+        "all" to R.string.logs_level_all,
+        "info" to R.string.logs_level_info,
+        "warning" to R.string.logs_level_warning,
+        "error" to R.string.logs_level_error,
+        "debug" to R.string.logs_level_debug
+    )
+    val selectedTitle = levels.firstOrNull { it.first == selectedLevel }?.second ?: R.string.logs_level_all
+    Box(modifier) {
+        FilledTonalButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.logs_level_filter, stringResource(selectedTitle)), Modifier.weight(1f))
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            levels.forEach { (level, title) ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(title)) },
+                    leadingIcon = { RadioButton(selected = selectedLevel == level, onClick = null) },
+                    onClick = { expanded = false; onLevelSelected(level) }
+                )
+            }
         }
     }
 }

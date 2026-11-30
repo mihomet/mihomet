@@ -386,6 +386,7 @@
     <string name="cd_close_all_connections">Закрыть все соединения</string>
 
     <!-- Logs -->
+    <string name="logs_level_filter">Уровень логов: %1$s</string>
     <string name="logs_level_all">Все</string>
     <string name="logs_level_info">Инфо</string>
     <string name="logs_level_warning">Внимание</string>

@@ -36,7 +36,6 @@ import kotlinx.coroutines.isActive
 import org.koin.androidx.compose.koinViewModel
 import org.mihomet.app.R
 import org.mihomet.app.core.ServiceState
-import org.mihomet.app.data.preferences.ProxyMode
 import org.mihomet.app.ui.components.ExpressiveLatencyBadge
 import org.mihomet.app.ui.design2.*
 import org.mihomet.app.ui.theme.*
@@ -96,24 +95,6 @@ fun DashboardScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             D2StatBlock(stringResource(R.string.dashboard_download), formatSpeed(state.currentTraffic.down), Modifier.weight(1f), MaterialTheme.colorScheme.primary)
             D2StatBlock(stringResource(R.string.dashboard_upload), formatSpeed(state.currentTraffic.up), Modifier.weight(1f), MaterialTheme.colorScheme.tertiary)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            D2SectionLabel(stringResource(R.string.dashboard_routing_mode))
-            D2Segmented(
-                options = listOf(
-                    D2SegmentOption(ProxyMode.RULE, stringResource(R.string.mode_rule)),
-                    D2SegmentOption(ProxyMode.GLOBAL, stringResource(R.string.mode_global)),
-                    D2SegmentOption(ProxyMode.DIRECT, stringResource(R.string.mode_direct))
-                ),
-                selected = state.activeMode,
-                onOptionSelected = { AppHaptics.perform(context, HapticType.CLICK, view); viewModel.setMode(it) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            D2Caption(stringResource(when (state.activeMode) {
-                ProxyMode.RULE -> R.string.dashboard_mode_rule_desc
-                ProxyMode.GLOBAL -> R.string.dashboard_mode_global_desc
-                ProxyMode.DIRECT -> R.string.dashboard_mode_direct_desc
-            }), Modifier.padding(horizontal = 8.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             D2SectionLabel(stringResource(R.string.dashboard_traffic_activity))
