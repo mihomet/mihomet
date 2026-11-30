@@ -2,7 +2,20 @@
 
 ## Unreleased
 
-## 1.3.9-rc2 (2026-11-30)
+## 1.3.9-rc3 (2026-11-30)
+
+### Fixed
+- Remove client-generated AUTO balancing groups and their global settings.
+  Subscriptions without an automatic group no longer acquire one in the runtime
+  configuration or the Servers screen.
+- Retain imported automatic groups, their members and selection paths. An Xray
+  balancer with a fallback keeps its original subscription label on the selectable
+  branch; its health-check pool remains internal. Existing cross-core approximation
+  warnings are preserved.
+- Ignore a saved selection that no longer exists in the current profile, including
+  a removed client-generated AUTO selection in global mode.
+
+## 1.3.9-rc2 (2026-11-30, withdrawn)
 
 ### Fixed
 - Restore automatic server selection as rows above the real nodes, without

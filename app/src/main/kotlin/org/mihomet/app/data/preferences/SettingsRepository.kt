@@ -65,9 +65,6 @@ class SettingsRepository(
         val PERSISTENT_LOGGING = booleanPreferencesKey("persistent_logging")
         val ANALYTICS_ENABLED = booleanPreferencesKey("analytics_enabled")
         val OVERRIDE_SNIFFER_ENABLED = booleanPreferencesKey("override_sniffer_enabled")
-        val AUTO_BALANCER_ENABLED = booleanPreferencesKey("auto_balancer_enabled")
-        val AUTO_BALANCER_EXCLUDES = stringPreferencesKey("auto_balancer_excludes")
-        val AUTO_BALANCER_PREFER_DEFAULT = booleanPreferencesKey("auto_balancer_prefer_default")
         val THEME_ACCENT = stringPreferencesKey("theme_accent")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val LAST_MODE = stringPreferencesKey("last_mode")
@@ -142,13 +139,8 @@ class SettingsRepository(
                 persistentLogging = preferences[PreferencesKeys.PERSISTENT_LOGGING] ?: false,
                 analyticsEnabled = preferences[PreferencesKeys.ANALYTICS_ENABLED] ?: false,
                 overrideSnifferEnabled = preferences[PreferencesKeys.OVERRIDE_SNIFFER_ENABLED] ?: true,
-                autoBalancerEnabled = preferences[PreferencesKeys.AUTO_BALANCER_ENABLED] ?: true,
                 accentColor = (preferences[PreferencesKeys.THEME_ACCENT] ?: "")
                     .take(16).replace(Regex("[^a-z_]"), ""),
-                autoBalancerExcludes = normalizeAutoBalancerExcludes(
-                    preferences[PreferencesKeys.AUTO_BALANCER_EXCLUDES].orEmpty()
-                ),
-                autoBalancerPreferDefault = preferences[PreferencesKeys.AUTO_BALANCER_PREFER_DEFAULT] ?: false,
                 autoStartOnBoot = preferences[PreferencesKeys.AUTO_START_ON_BOOT] ?: false,
                 lastMode = preferences[PreferencesKeys.LAST_MODE]
                     ?.takeIf { it == LastRunMode.VPN || it == LastRunMode.ROOT }
@@ -448,21 +440,6 @@ class SettingsRepository(
     }
 
 
-    suspend fun updateAutoBalancerEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[PreferencesKeys.AUTO_BALANCER_ENABLED] = enabled }
-    }
-
-    suspend fun updateAutoBalancerExcludes(patterns: String) {
-        context.dataStore.edit {
-            it[PreferencesKeys.AUTO_BALANCER_EXCLUDES] =
-                normalizeAutoBalancerExcludes(patterns)
-        }
-    }
-
-    suspend fun updateAutoBalancerPreferDefault(enabled: Boolean) {
-        context.dataStore.edit { it[PreferencesKeys.AUTO_BALANCER_PREFER_DEFAULT] = enabled }
-    }
-
     suspend fun updateOverrideTcpConcurrent(enabled: Boolean) {
         context.dataStore.edit { it[PreferencesKeys.OVERRIDE_TCP_CONCURRENT] = enabled }
     }
@@ -656,12 +633,6 @@ class SettingsRepository(
     }
 
     companion object {
-        internal fun normalizeAutoBalancerExcludes(raw: String): String = raw
-            .replace("\r\n", "\n").replace('\r', '\n')
-            .map { if (it != '\n' && it.isISOControl()) ' ' else it }.joinToString("")
-            .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
-            .joinToString("\n").take(2000)
-
         private const val TAG = "SettingsRepository"
 
         /** Upper bound for the data-loss gate's Room probe (see [hasEncryptedSecrets]). */

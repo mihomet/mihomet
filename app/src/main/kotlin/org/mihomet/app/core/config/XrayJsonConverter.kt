@@ -328,10 +328,12 @@ internal object XrayJsonConverter {
                 }
                 val tag = balancer.text("tag").ifBlank { "balancer-${index + 1}" }
                 val groupName = name(scope.item.text("remarks").takeIf { scope.balancers.size == 1 }.orEmpty().ifBlank { tag })
+                val fallbackTarget = validFallback?.takeIf { it !in members }
+                val poolName = if (fallbackTarget != null) name("$groupName health-check") else groupName
                 val observatory = scope.item.obj("burstObservatory").ifEmpty { scope.item.obj("observatory") }
                 val ping = observatory.obj("pingConfig")
                 val group = linkedMapOf<String, Any>(
-                    "name" to groupName,
+                    "name" to poolName,
                     "type" to if (strategy in setOf("random", "roundRobin")) "load-balance" else "url-test",
                     "proxies" to members,
                     "url" to ping.text("destination").ifBlank { observatory.text("probeURL").ifBlank { CoreConstants.AUTO_PROBE_URL } },
@@ -343,21 +345,19 @@ internal object XrayJsonConverter {
                     issue(ConversionIssueCode.BALANCER_APPROXIMATION, "$path.strategy")
                 }
                 if (balancer.obj("strategy").obj("settings").isNotEmpty()) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.strategy.settings")
-                groups[groupName] = group
-                val fallbackTarget = validFallback?.takeIf { it !in members }
-                val targetName = if (fallbackTarget != null) name("$groupName with fallback") else groupName
+                groups[poolName] = group
                 // Native health-check and all-dead behavior differ, including a fallback already in the pool.
                 if (validFallback != null) issue(ConversionIssueCode.BALANCER_APPROXIMATION, "$path.fallbackTag")
                 if (fallbackTarget != null) {
-                    groups[targetName] = linkedMapOf(
-                        "name" to targetName,
+                    groups[groupName] = linkedMapOf(
+                        "name" to groupName,
                         "type" to "fallback",
-                        "proxies" to listOf(groupName, fallbackTarget),
+                        "proxies" to listOf(poolName, fallbackTarget),
                         "url" to group["url"].toString(),
                         "interval" to group.getValue("interval")
                     )
                 }
-                scope.targets["balancer:$tag"] = targetName
+                scope.targets["balancer:$tag"] = groupName
             }
         }
 

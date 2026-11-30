@@ -164,17 +164,19 @@ class XrayConversionRegressionTest {
         )
         val result = outcome(source)
         val groups = map(source)["proxy-groups"] as List<Map<String, Any>>
-        val candidates = groups.first { it["name"] == "pool" }
+        val candidates = groups.first { it["type"] == "load-balance" }
         val fallback = groups.first { it["type"] == "fallback" }
 
         assertEquals("load-balance", candidates["type"])
         assertEquals("round-robin", candidates["strategy"])
         assertEquals(listOf("tier-a", "tier-b"), candidates["proxies"])
-        assertEquals(listOf("pool", "escape"), fallback["proxies"])
+        assertEquals("pool", fallback["name"])
+        assertEquals(listOf(candidates["name"], "escape"), fallback["proxies"])
         assertTrue(result.report!!.issues.any { it.code == ConversionIssueCode.BALANCER_APPROXIMATION && it.path.endsWith("fallbackTag") })
         assertTrue(result.report.issues.any { it.code == ConversionIssueCode.BALANCER_APPROXIMATION })
         val root = groups.first { it["name"] == "PROXY" }
-        assertFalse((root["proxies"] as List<*>).contains("pool"))
+        assertTrue((root["proxies"] as List<*>).contains("pool"))
+        assertFalse((root["proxies"] as List<*>).contains(candidates["name"]))
     }
 
     @Test fun `duplicate tags in different Happ items resolve in their own namespace`() {
@@ -301,11 +303,12 @@ class XrayConversionRegressionTest {
         val result = outcome(source)
         val output = Yaml().load<Map<String, Any>>(result.yaml)
         val groups = output["proxy-groups"] as List<Map<String, Any>>
-        val group = groups.first { it["name"] == "fast" }
-        val fallback = groups.first { it["type"] == "fallback" }
+        val group = groups.first { it["type"] == "url-test" }
+        val fallback = groups.first { it["name"] == "fast" }
 
         assertEquals(listOf("node-a", "node-b"), group["proxies"])
-        assertEquals(listOf("fast", "escape"), fallback["proxies"])
+        assertEquals("fallback", fallback["type"])
+        assertEquals(listOf(group["name"], "escape"), fallback["proxies"])
         assertTrue(result.report!!.issues.any { it.code == ConversionIssueCode.BALANCER_APPROXIMATION && it.path.endsWith("fallbackTag") })
 
         val missing = outcome(config(

@@ -341,10 +341,10 @@ class DashboardViewModel(
                         }
                         ProxyGroupUiModel(name, type, proxy.now.orEmpty(), members, proxy.fixed.orEmpty())
                     }
-                    val path = currentSelected.takeIf { it.isNotBlank() }?.let {
+                    val path = currentSelected.takeIf { it in response.proxies }?.let {
                         groups.selectionPath(it, groupName, persistedSettings.proxyMode)
                     }
-                    // An offline AUTO choice must also clear cached manual pins on restart.
+                    // Restore an imported automatic group without its cached manual pins.
                     val restored = path != null && apiClientProvider.current()
                         .applySelection(groups, currentSelected, path).isSuccess
                     val targetNode = if (restored) currentSelected else {

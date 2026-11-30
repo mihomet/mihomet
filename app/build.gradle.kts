@@ -122,8 +122,8 @@ android {
         applicationId = "org.mihomet.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.3.9-rc2"
+        versionCode = 17
+        versionName = "1.3.9-rc3"
 
         // Empty by default: analytics stays disabled until the user opts in and
         // the build supplies an Aptabase app key.

@@ -84,7 +84,9 @@ class ProxiesViewModel(
             settingsRepository.settingsFlow.collect { settings ->
                 _uiState.update { state ->
                     state.copy(
-                        selectedNodeName = settings.selectedNodeName.ifBlank { state.selectedNodeName },
+                        selectedNodeName = settings.selectedNodeName.takeIf { selected ->
+                            state.allServers.any { it.name == selected } || state.groups.any { it.name == selected }
+                        } ?: state.selectedNodeName,
                         proxyMode = settings.proxyMode
                     )
                 }
@@ -136,7 +138,7 @@ class ProxiesViewModel(
                 // 1. Parse offline nodes
                 parsedNodes = NodePingTester.parseNodesFromYaml(rawYaml)
 
-                // Use the service's group graph instead of a second AUTO implementation.
+                // Share the service's imported group graph and profile overrides.
                 val settings = settingsRepository.settingsFlow.first()
                 val groupsList = withContext(Dispatchers.IO) {
                     proxyGroupsForUi(rawYaml, settings, profile?.overridePatch.orEmpty())
@@ -163,8 +165,9 @@ class ProxiesViewModel(
                     } else {
                         defaultGroup?.name.orEmpty()
                     }
+                    val knownTargets = parsedNodes.map { it.name }.toSet() + groupsList.map { it.name }
                     val selNode = settings.selectedNodeName.takeIf {
-                        it.isNotBlank() && groupsList.selectionPath(it, selGroup, settings.proxyMode) != null
+                        it in knownTargets && groupsList.selectionPath(it, selGroup, settings.proxyMode) != null
                     } ?: groupsList.selectedTarget(selGroup)
                     state.copy(
                         isLoading = false,

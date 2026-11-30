@@ -43,7 +43,7 @@ internal fun List<ProxyGroupUiModel>.selectionPath(
 internal val ProxyGroupUiModel.isAutomatic: Boolean
     get() = type in setOf("url-test", "fallback", "load-balance")
 
-/** Read the same groups the service uses, including the app-generated AUTO pool. */
+/** Read the imported group graph with the same profile overrides as the service. */
 internal fun proxyGroupsForUi(
     profileYaml: String, settings: AppSettings, overridePatch: String = ""
 ): List<ProxyGroupUiModel> {

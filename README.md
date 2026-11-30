@@ -38,7 +38,7 @@
   - UA fallback retries failed downloads and incompatible payloads. The first usable provider response is retained, without ranking formats by rule/group count; conversion losses remain visible.
   - Node latency testing (HTTP, TCP, honest ICMP via the system `ping`) even when the core is stopped.
   - Free-form MTU (1280–65535) and TUN stack selection (gVisor / system / mixed).
-  - Built-in AUTO auto-balancer: a `url-test` group is synthesized when the panel provides no balancing group, with a configurable node-exclusion pool.
+  - Automatic choices come from imported subscription groups and Xray balancers; node-only subscriptions stay node-only.
   - In-app language selection independent of the system (Android 13+).
   - Conversion coverage is explicit: WebSocket hosts, HTTPUpgrade headers, gRPC user agents, XHTTP options, authentication, Reality keys and supported routing conditions are preserved when the pinned core has a compatible field.
   - Some Xray fields remain report-only by design: `mux`, `realitySettings.spiderX`, TLS session resumption, inbound/DNS runtime settings, alternative routing policies and `leastLoad`/`leastPing` choices that need approximation. The app keeps these as credential-free warnings instead of claiming an exact conversion.

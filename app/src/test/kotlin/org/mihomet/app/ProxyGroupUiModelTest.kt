@@ -5,7 +5,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.config.UniversalConfigConverter
 import org.mihomet.app.data.preferences.AppSettings
 import org.mihomet.app.data.preferences.ProxyMode
@@ -61,17 +60,11 @@ class ProxyGroupUiModelTest {
         - {name: two, type: socks5, server: two.example, port: 1080}
     """.trimIndent()
 
-    @Test fun `app AUTO is visible and matches the runtime default for a group-less profile`() {
+    @Test fun `a group-less subscription does not get an automatic choice`() {
         val groups = proxyGroupsForUi(nodes, AppSettings())
-        assertEquals(listOf(CoreConstants.AUTO_GROUP_NAME), groups.automaticChoices().map { it.name })
-        assertEquals(CoreConstants.AUTO_GROUP_NAME, groups.selectedTarget("PROXY"))
-        assertEquals(listOf("PROXY" to CoreConstants.AUTO_GROUP_NAME), groups.selectionPath(CoreConstants.AUTO_GROUP_NAME, "PROXY"))
-        assertEquals(listOf("one", "two"), groups.single { it.name == CoreConstants.AUTO_GROUP_NAME }.nodeNames)
-    }
-
-    @Test fun `disabled or excluded AUTO is not offered`() {
-        assertTrue(proxyGroupsForUi(nodes, AppSettings(autoBalancerEnabled = false)).automaticChoices().isEmpty())
-        assertTrue(proxyGroupsForUi(nodes, AppSettings(autoBalancerExcludes = "two")).automaticChoices().isEmpty())
+        assertTrue(groups.automaticChoices().isEmpty())
+        assertEquals("one", groups.selectedTarget("PROXY"))
+        assertNull(groups.selectionPath("AUTO", "PROXY"))
     }
 
     private fun fallbackGroups(node: String = "one") = listOf(
@@ -155,7 +148,11 @@ class ProxyGroupUiModelTest {
         val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
         val groups = proxyGroupsForUi(outcome.yaml, AppSettings())
         val automatic = groups.automaticChoices().single()
+        assertEquals("Service choice", automatic.name)
         assertEquals("fallback", automatic.type)
+        val pool = groups.single { it.name == automatic.nodeNames.first() }
+        assertEquals(listOf("node-1", "node-2"), pool.nodeNames)
+        assertEquals("DIRECT", automatic.nodeNames.last())
         assertEquals(listOf("PROXY" to automatic.name), groups.selectionPath(automatic.name, "PROXY"))
         assertEquals(2, groups.automaticGroupsToReset(automatic.name).size)
         assertEquals(2, outcome.report!!.importedNodes)
