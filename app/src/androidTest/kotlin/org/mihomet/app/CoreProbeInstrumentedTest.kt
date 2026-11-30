@@ -10,6 +10,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mihomet.app.core.CoreManager
+import org.mihomet.app.data.preferences.AppSettings
+import org.mihomet.app.ui.screens.proxies.applySelection
+import org.mihomet.app.ui.screens.proxies.proxyGroupsForUi
+import org.mihomet.app.ui.screens.proxies.selectionPath
 import java.net.InetAddress
 
 @RunWith(AndroidJUnit4::class)
@@ -31,6 +35,41 @@ class CoreProbeInstrumentedTest {
                 result.getOrThrow() >= 0
             )
             assertEquals(1, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
+    @Test
+    fun selectingAutomaticClearsNestedManualPinsInTheBundledCore() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val server = MockWebServer().apply {
+            dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) = MockResponse().setResponseCode(204)
+            }
+            start(InetAddress.getByName("127.0.0.1"), 0)
+        }
+        val yaml = """
+            proxy-groups:
+            - {name: main, type: select, proxies: [safe, DIRECT]}
+            - {name: fast, type: url-test, proxies: [DIRECT, REJECT], url: 'http://127.0.0.1:${server.port}/probe', interval: 300}
+            - {name: safe, type: fallback, proxies: [fast, DIRECT], url: 'http://127.0.0.1:${server.port}/probe', interval: 300}
+            rules: ['MATCH,main']
+        """.trimIndent()
+        try {
+            CoreManager(context).runTemporaryCoreProbe(yaml) { client ->
+                client.selectProxyNode("fast", "DIRECT").getOrThrow()
+                client.selectProxyNode("safe", "fast").getOrThrow()
+                val pinned = client.getProxies().getOrThrow().proxies
+                assertEquals("DIRECT", pinned.getValue("fast").fixed)
+                assertEquals("fast", pinned.getValue("safe").fixed)
+                val groups = proxyGroupsForUi(yaml, AppSettings())
+                val path = requireNotNull(groups.selectionPath("safe", "main"))
+                client.applySelection(groups, "safe", path).getOrThrow()
+                val automatic = client.getProxies().getOrThrow().proxies
+                assertEquals("", automatic.getValue("fast").fixed)
+                assertEquals("", automatic.getValue("safe").fixed)
+                assertEquals("safe", automatic.getValue("main").now)
+            }.getOrThrow()
         } finally {
             server.shutdown()
         }

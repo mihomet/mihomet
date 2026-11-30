@@ -73,6 +73,12 @@ fun ProxiesScreen(
                 it.server.contains(state.searchQuery, ignoreCase = true)
     }
 
+    val automaticLabel = stringResource(R.string.proxies_automatic)
+    val automaticGroups = state.groups.automaticChoices().filter {
+        state.searchQuery.isBlank() || it.name.contains(state.searchQuery, ignoreCase = true) ||
+            automaticLabel.contains(state.searchQuery, ignoreCase = true)
+    }
+
     val sortedServers = when (state.sortOrder) {
         ServerSortOrder.DEFAULT -> searchFiltered
         ServerSortOrder.BY_NAME -> searchFiltered.sortedWith(
@@ -176,7 +182,7 @@ fun ProxiesScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
-            } else if (sortedServers.isEmpty()) {
+            } else if (sortedServers.isEmpty() && automaticGroups.isEmpty()) {
                 // Edition 2 empty state: one filled panel with icon + title + hint.
                 D2Panel(
                     modifier = Modifier
@@ -235,7 +241,20 @@ fun ProxiesScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     contentPadding = PaddingValues(bottom = 104.dp)
                 ) {
-                    itemsIndexed(sortedServers, key = { _, node -> node.name }) { index, node ->
+                    itemsIndexed(automaticGroups, key = { _, group -> "group:${group.name}" }) { index, group ->
+                        AutomaticProxyGroupCard(
+                            group = group,
+                            isSelected = group.name == state.selectedNodeName,
+                            isSelectable = state.groups.selectionPath(group.name, state.selectedGroupName, state.proxyMode) != null,
+                            index = index, total = automaticGroups.size,
+                            onSelect = {
+                                AppHaptics.perform(context, HapticType.CLICK, view)
+                                viewModel.selectServer(state.selectedGroupName, group.name)
+                            }
+                        )
+                    }
+                    if (automaticGroups.isNotEmpty()) item { Spacer(Modifier.height(8.dp)) }
+                    itemsIndexed(sortedServers, key = { _, node -> "node:${node.name}" }) { index, node ->
                         val isSelected = node.name == state.selectedNodeName
                         val selectionPath = state.groups.selectionPath(node.name, state.selectedGroupName, state.proxyMode)
 
@@ -247,7 +266,7 @@ fun ProxiesScreen(
                             index = index, total = sortedServers.size,
                             onSelect = {
                                 AppHaptics.perform(context, HapticType.CLICK, view)
-                                selectionPath?.firstOrNull()?.let { viewModel.selectServer(it.first, node) }
+                                selectionPath?.firstOrNull()?.let { viewModel.selectServer(it.first, node.name) }
                             },
                             onPingClick = {
                                 AppHaptics.perform(context, HapticType.TICK, view)
@@ -297,6 +316,32 @@ fun ProxiesScreen(
                 clipboard.setPrimaryClip(ClipData.newPlainText("Mihomet Config", text))
                 Toast.makeText(context, context.getString(R.string.config_copied), Toast.LENGTH_SHORT).show()
             }
+        )
+    }
+}
+
+@Composable
+internal fun AutomaticProxyGroupCard(
+    group: ProxyGroupUiModel, isSelected: Boolean, isSelectable: Boolean,
+    onSelect: () -> Unit, index: Int = 0, total: Int = 1
+) {
+    Surface(
+        selected = isSelected, onClick = onSelect, enabled = isSelectable,
+        shape = ExpressiveShapes.groupedShape(index, total),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        ListItem(
+            headlineContent = { Text(group.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { Text(stringResource(R.string.proxies_automatic)) },
+            leadingContent = {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                }
+            },
+            trailingContent = { RadioButton(selected = isSelected, onClick = null) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
         )
     }
 }

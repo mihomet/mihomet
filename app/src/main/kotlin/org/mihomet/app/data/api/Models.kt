@@ -30,6 +30,7 @@ data class ProxyGroupOrNode(
     val name: String = "",
     val type: String = "",
     val now: String? = null,
+    val fixed: String? = null,
     val all: List<String>? = null,
     val history: List<DelayHistory> = emptyList(),
     val udp: Boolean = true

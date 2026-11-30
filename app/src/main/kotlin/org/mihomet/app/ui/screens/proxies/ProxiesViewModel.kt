@@ -14,10 +14,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.mihomet.app.R
-import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.ServiceState
-import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.network.ConnectionTestResult
 import org.mihomet.app.core.network.NodePingTester
 import org.mihomet.app.core.network.PingProtocol
@@ -44,38 +42,6 @@ data class ServerNodeItem(
     val delayMs: Long = 0, // 0 = not tested, -1 = timeout, >0 = latency ms
     val network: String = ""
 )
-
-data class ProxyGroupUiModel(
-    val name: String,
-    val type: String,
-    val selectedNode: String = "",
-    val nodeNames: List<String> = emptyList()
-)
-
-internal fun ProxyGroupUiModel.canSelect(nodeName: String): Boolean =
-    type in setOf("select", "selector", "url-test", "fallback") && nodeName in nodeNames
-
-/** Follow only groups Mihomo can switch; preserve the surrounding routing graph. */
-internal fun List<ProxyGroupUiModel>.selectionPath(
-    nodeName: String, preferredGroup: String, mode: ProxyMode = ProxyMode.RULE
-): List<Pair<String, String>>? {
-    if (mode == ProxyMode.GLOBAL) return listOf("GLOBAL" to nodeName)
-    val groups = associateBy { it.name }
-    fun visit(name: String, visited: Set<String>): List<Pair<String, String>>? {
-        val group = groups[name] ?: return null
-        if (name in visited) return null
-        if (group.canSelect(nodeName)) return listOf(name to nodeName)
-        for (child in group.nodeNames) {
-            if (!group.canSelect(child)) continue
-            val path = visit(child, visited + name) ?: continue
-            return listOf(name to child) + path
-        }
-        return null
-    }
-    val referenced = flatMap { it.nodeNames }.toSet()
-    val roots = listOf(preferredGroup) + filter { it.name !in referenced }.map { it.name } + map { it.name }
-    return roots.distinct().firstNotNullOfOrNull { visit(it, emptySet()) }
-}
 
 data class ProxiesUiState(
     val isLoading: Boolean = false,
@@ -170,71 +136,13 @@ class ProxiesViewModel(
                 // 1. Parse offline nodes
                 parsedNodes = NodePingTester.parseNodesFromYaml(rawYaml)
 
-                // 2. Parse YAML groups
-                val yaml = Yaml()
-                val parsed = runCatching { yaml.load<Map<String, Any>>(rawYaml) }.getOrNull()
-                val rawGroups = parsed?.get("proxy-groups") as? List<*>
-
-                val groupsList = mutableListOf<ProxyGroupUiModel>()
-                val autoGroupSet = mutableSetOf<String>()
-
-                rawGroups?.filterIsInstance<Map<String, Any>>()?.forEach { gMap ->
-                    val gName = gMap["name"]?.toString() ?: return@forEach
-                    val gType = gMap["type"]?.toString()?.lowercase() ?: "select"
-                    val proxies = (gMap["proxies"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-                    val isAuto = gType == "url-test" || gType == "fallback" || gType == "load-balance"
-                    if (isAuto) {
-                        autoGroupSet.add(gName)
-                    }
-                    groupsList.add(
-                        ProxyGroupUiModel(
-                            name = gName,
-                            type = gType,
-                            selectedNode = proxies.firstOrNull() ?: "",
-                            nodeNames = proxies
-                        )
-                    )
-                }
-
-                // Fallback: If no groups in YAML, create default group with all parsed nodes
-                if (groupsList.isEmpty()) {
-                    val allNames = parsedNodes.map { it.name }
-                    groupsList.add(
-                        ProxyGroupUiModel(
-                            name = "PROXY",
-                            type = "select",
-                            selectedNode = allNames.firstOrNull() ?: "",
-                            nodeNames = allNames
-                        )
-                    )
-                }
-
-                // Synthesize AUTO group if subscription lacks balancer and auto balancer is enabled
+                // Use the service's group graph instead of a second AUTO implementation.
                 val settings = settingsRepository.settingsFlow.first()
-                if (autoGroupSet.isEmpty() && settings.autoBalancerEnabled && parsedNodes.size >= 2) {
-                    val excludes = settings.autoBalancerExcludes.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                    val pool = parsedNodes.map { it.name }.filter { name -> excludes.none { name.contains(it, ignoreCase = true) } }
-                    if (pool.size >= 2) {
-                        autoGroupSet.add(CoreConstants.AUTO_GROUP_NAME)
-                        val selectorGroup = groupsList.firstOrNull { it.type == "select" || it.type == "selector" }
-                        if (selectorGroup != null) {
-                            val updatedNodes = if (settings.autoBalancerPreferDefault) {
-                                listOf(CoreConstants.AUTO_GROUP_NAME) + selectorGroup.nodeNames
-                            } else {
-                                selectorGroup.nodeNames + CoreConstants.AUTO_GROUP_NAME
-                            }
-                            val idx = groupsList.indexOf(selectorGroup)
-                            groupsList[idx] = selectorGroup.copy(
-                                nodeNames = updatedNodes,
-                                selectedNode = if (settings.autoBalancerPreferDefault) CoreConstants.AUTO_GROUP_NAME else selectorGroup.selectedNode
-                            )
-                        }
-                    }
+                val groupsList = withContext(Dispatchers.IO) {
+                    proxyGroupsForUi(rawYaml, settings, profile?.overridePatch.orEmpty())
                 }
 
-                // 3. The Servers screen lists real proxy nodes only. Auto-select
-                // groups remain selectable through the YAML groups, but are not
-                // counted or shown as fake servers.
+                // Automatic groups are rendered separately and never counted as nodes.
                 val serverItems = parsedNodes.map { node ->
                     ServerNodeItem(
                         name = node.name,
@@ -247,18 +155,17 @@ class ProxiesViewModel(
 
                 // Initial selected group: selector group
                 val defaultGroup = groupsList.firstOrNull { it.type == "select" || it.type == "selector" }
-                    ?: groupsList.first()
+                    ?: groupsList.firstOrNull()
 
                 _uiState.update { state ->
                     val selGroup = if (groupsList.any { it.name == state.selectedGroupName }) {
                         state.selectedGroupName
                     } else {
-                        defaultGroup.name
+                        defaultGroup?.name.orEmpty()
                     }
-                    val currentGroupObj = groupsList.find { it.name == selGroup }
-                    val selNode = state.selectedNodeName.ifBlank {
-                        currentGroupObj?.selectedNode ?: currentGroupObj?.nodeNames?.firstOrNull() ?: ""
-                    }
+                    val selNode = settings.selectedNodeName.takeIf {
+                        it.isNotBlank() && groupsList.selectionPath(it, selGroup, settings.proxyMode) != null
+                    } ?: groupsList.selectedTarget(selGroup)
                     state.copy(
                         isLoading = false,
                         groups = groupsList,
@@ -288,19 +195,19 @@ class ProxiesViewModel(
                 val updatedGroups = state.groups.map { group ->
                     val apiData = allProxies[group.name]
                     if (apiData != null && apiData.now != null) {
-                        group.copy(selectedNode = apiData.now)
+                        group.copy(selectedNode = apiData.now, fixedNode = apiData.fixed.orEmpty())
                     } else group
                 }
 
-                val currentGroup = updatedGroups.find { it.name == state.selectedGroupName }
-                var currentNow = currentGroup?.selectedNode?.ifBlank { state.selectedNodeName }
-                    ?: state.selectedNodeName
-                val visited = mutableSetOf<String>()
-                while (visited.add(currentNow)) {
-                    val nested = updatedGroups.firstOrNull { it.name == currentNow } ?: break
-                    if (nested.selectedNode.isBlank()) break
-                    currentNow = nested.selectedNode
-                }
+                val selectionGroups = if (state.proxyMode == ProxyMode.GLOBAL) {
+                    val global = allProxies["GLOBAL"]
+                    updatedGroups + ProxyGroupUiModel(
+                        name = "GLOBAL", type = "select", selectedNode = global?.now.orEmpty(),
+                        nodeNames = global?.all.orEmpty()
+                    )
+                } else updatedGroups
+                val root = if (state.proxyMode == ProxyMode.GLOBAL) "GLOBAL" else state.selectedGroupName
+                val currentNow = selectionGroups.selectedTarget(root, state.selectedNodeName)
 
                 val updatedServers = state.allServers.map { item ->
                     val apiData = allProxies[item.name]
@@ -317,32 +224,35 @@ class ProxiesViewModel(
         }
     }
 
-    fun selectServer(groupName: String, node: ServerNodeItem) {
+    fun selectServer(groupName: String, nodeName: String) {
         viewModelScope.launch {
             val state = _uiState.value
             val mode = settingsRepository.settingsFlow.first().proxyMode
-            val path = state.groups.selectionPath(node.name, groupName, mode) ?: return@launch
+            val path = state.groups.selectionPath(nodeName, groupName, mode) ?: return@launch
+            val client = apiClientProvider.current()
+            val running = ServiceState.isRunning.value
+            if (running) {
+                client.applySelection(state.groups, nodeName, path).onFailure { error ->
+                    _uiState.update { it.copy(error = error.message) }
+                    syncLiveControllerStatus()
+                    return@launch
+                }
+            }
             val selections = path.toMap()
             _uiState.update { current ->
                 current.copy(
-                    selectedGroupName = path.first().first,
-                    selectedNodeName = node.name,
+                    selectedGroupName = if (mode == ProxyMode.GLOBAL) current.selectedGroupName else path.firstOrNull()?.first ?: groupName,
+                    selectedNodeName = nodeName,
                     groups = current.groups.map { group ->
                         selections[group.name]?.let { group.copy(selectedNode = it) } ?: group
                     }
                 )
             }
-            settingsRepository.updateSelectedNodeName(node.name)
-
-            // Set the leaf before its parents so a nested selection becomes active together.
-            for ((group, target) in path.asReversed()) {
-                apiClientProvider.current().selectProxyNode(group, target).onFailure { error ->
-                    android.util.Log.e("ProxiesVM", "Failed to select proxy group", error)
-                }
+            settingsRepository.updateSelectedNodeName(nodeName)
+            if (running) {
+                client.closeAllConnections()
+                syncLiveControllerStatus()
             }
-
-            // Immediately close all connections so active traffic switches to new proxy without delay
-            apiClientProvider.current().closeAllConnections()
         }
     }
 

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 1.3.9-rc2 (2026-11-30)
+
+### Fixed
+- Restore automatic server selection as rows above the real nodes, without
+  additional tabs or counting balancing groups as servers.
+- Keep automatic selection highlighted when its live server changes. Show a
+  nested health-check pool and fallback as one automatic choice.
+- Clear cached manual pins when returning to automatic selection, including a
+  choice made offline and restored on core startup. Retain nested selector paths
+  and select GLOBAL independently in global mode.
+- Build the Servers group list from the same runtime configuration as the
+  services, including synthesized AUTO groups, exclusions and profile overrides.
+
 ## 1.3.9-rc1 (2026-11-30)
 
 ### Added

@@ -21,6 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mihomet.app.data.api.MihomoApiClient
+import org.mihomet.app.ui.screens.proxies.ProxyGroupUiModel
+import org.mihomet.app.ui.screens.proxies.applySelection
 import org.mihomet.app.data.api.TrafficSample
 import java.net.ServerSocket
 import java.util.concurrent.TimeUnit
@@ -113,6 +115,7 @@ class MihomoApiClientStrictTest {
         assertEquals(listOf("DIRECT", "🇩🇪 Германия 01", "Auto"), proxy.all)
 
         val auto = proxies.getValue("Auto")
+        assertEquals("", auto.fixed)
         assertEquals(2, auto.history.size)
         assertEquals(123, auto.history[0].delay)
         assertEquals("2026-10-28T10:01:00.123456789Z", auto.history[1].time)
@@ -131,6 +134,51 @@ class MihomoApiClientStrictTest {
         assertEquals("GET", recorded?.method)
         assertEquals("/proxies", recorded?.path)
         assertEquals("Bearer $SECRET", recorded?.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `resetProxySelection clears a manual pin using authenticated encoded DELETE`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+        client().use { assertTrue(it.resetProxySelection("Auto/A B").isSuccess) }
+        val request = recordedOrNull()
+        assertEquals("DELETE", request?.method)
+        assertEquals("/proxies/Auto%2FA%20B", request?.path)
+        assertEquals("Bearer $SECRET", request?.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `resetProxySelection rejects an unsuccessful response`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400))
+        client().use { assertTrue(it.resetProxySelection("Auto").isFailure) }
+    }
+
+    @Test
+    fun `automatic choice resets nested pins before activating the parent selector`() = runTest {
+        repeat(3) { server.enqueue(MockResponse().setResponseCode(204)) }
+        val groups = listOf(
+            ProxyGroupUiModel("fast", "url-test", nodeNames = listOf("node")),
+            ProxyGroupUiModel("safe", "fallback", nodeNames = listOf("fast", "DIRECT"))
+        )
+        client().use {
+            it.applySelection(groups, "safe", listOf("main" to "safe")).getOrThrow()
+        }
+        assertEquals("DELETE /proxies/fast", recordedOrNull()?.let { "${it.method} ${it.path}" })
+        assertEquals("DELETE /proxies/safe", recordedOrNull()?.let { "${it.method} ${it.path}" })
+        val activation = recordedOrNull()
+        assertEquals("PUT", activation?.method)
+        assertEquals("/proxies/main", activation?.path)
+        assertEquals("safe", Json.parseToJsonElement(activation?.body?.readUtf8().orEmpty()).jsonObject["name"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `failed automatic reset leaves the parent selector untouched`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(500))
+        val groups = listOf(ProxyGroupUiModel("fast", "url-test", nodeNames = listOf("node")))
+        client().use {
+            assertTrue(it.applySelection(groups, "fast", listOf("main" to "fast")).isFailure)
+        }
+        assertEquals(1, server.requestCount)
+        assertEquals("DELETE", recordedOrNull()?.method)
     }
 
     // --------------------------------------------------------- selectProxyNode
@@ -429,7 +477,7 @@ class MihomoApiClientStrictTest {
             },
             "Auto": {
               "alive": true, "type": "URLTest", "name": "Auto",
-              "udp": true, "fixed": 0, "timeout": 5000, "tolerance": 50,
+              "udp": true, "fixed": "", "timeout": 5000, "tolerance": 50,
               "now": "🇩🇪 Германия 01",
               "all": ["🇩🇪 Германия 01"],
               "history": [

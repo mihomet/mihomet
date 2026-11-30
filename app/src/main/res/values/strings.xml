@@ -528,4 +528,5 @@
     <string name="diagnostic_source_warning">The source may contain subscription URLs, credentials, access tokens, node addresses or other sensitive configuration. Share it only with someone you trust.</string>
     <string name="diagnostic_source_confirm">Export source</string>
     <string name="diagnostic_source_cancel">Cancel</string>
+    <string name="proxies_automatic">Automatic selection</string>
 </resources>
