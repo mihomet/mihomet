@@ -44,7 +44,7 @@ class CoreCompatibilityProbeTest {
 
         assertEquals(
             listOf(
-                "GET /version", "GET /configs", "GET /proxies", "PUT /proxies/$GROUP",
+                "GET /version", "GET /proxies", "GET /configs", "GET /proxies", "PUT /proxies/$GROUP",
                 "GET /proxies", "PATCH /configs", "GET /connections", "DELETE /connections",
                 "GET /memory", "GET /proxies/$GROUP/delay", "GET /traffic"
             ),
@@ -91,6 +91,54 @@ class CoreCompatibilityProbeTest {
     }
 
     @Test
+    fun `early version waits for two empty proxy maps before selecting a proxy`() {
+        var proxyRequests = 0
+        withController(StubController(intercept = { request ->
+            if (request.route() == "GET /proxies" && ++proxyRequests <= 2) json("""{"proxies":{}}""") else null
+        })) { controller ->
+            controller.verify()
+
+            assertEquals(
+                listOf(
+                    "GET /version", "GET /proxies", "GET /proxies", "GET /proxies",
+                    "GET /configs", "GET /proxies"
+                ),
+                controller.routes.takeWhile { it != "PUT /proxies/$GROUP" }
+            )
+            assertEquals(1, controller.routes.count { it == "PUT /proxies/$GROUP" })
+            assertEquals(5, proxyRequests)
+            assertTrue(controller.trafficFrameSent)
+        }
+    }
+
+    @Test
+    fun `proxy map that never loads fails at the production readiness timeout`() {
+        StubController(responses = mapOf("GET /proxies" to json("""{"proxies":{}}"""))).use { controller ->
+            runBlocking {
+                withTimeout(12_000) {
+                    val started = System.nanoTime()
+                    val failure = runCatching { controller.verify() }.exceptionOrNull()
+                    val elapsedMs = (System.nanoTime() - started) / 1_000_000
+
+                    assertTrue("Expected readiness failure, got $failure", failure is IllegalStateException)
+                    assertFalse("Outer timeout must not cause the rejection", failure is CancellationException)
+                    assertEquals("Candidate controller did not become ready", failure?.message)
+                    assertTrue(
+                        "Readiness failed too early after ${elapsedMs}ms",
+                        elapsedMs >= CoreConstants.COMPATIBILITY_READY_TIMEOUT_MS - 100
+                    )
+                    val routes = controller.routes
+                    assertEquals("GET /version", routes.first())
+                    assertTrue(routes.count { it == "GET /proxies" } > 1)
+                    assertTrue(routes.drop(1).all { it == "GET /proxies" })
+                    assertFalse(routes.contains("GET /configs"))
+                    assertFalse(routes.any { it.startsWith("PUT ") })
+                }
+            }
+        }
+    }
+
+    @Test
     fun `unavailable configs endpoint rejects candidate`() = assertApiFailure("GET /configs")
 
     @Test
@@ -112,22 +160,32 @@ class CoreCompatibilityProbeTest {
     fun `enabled TUN in probe config rejects candidate before proxy selection`() =
         withController(StubController(responses = mapOf("GET /configs" to json("""{"tun":{"enable":true}}""")))) {
             it.assertRejected("enabled TUN")
-            assertEquals(listOf("GET /version", "GET /configs"), it.routes)
+            assertEquals(listOf("GET /version", "GET /proxies", "GET /configs"), it.routes)
         }
 
     @Test
-    fun `selector with different choices rejects candidate`() = withController(
-        StubController(responses = mapOf("GET /proxies" to json("""{"proxies":{"$GROUP":{"all":["DIRECT"]}}}""")))
+    fun `loaded GLOBAL without the expected selector rejects candidate`() = withController(
+        StubController(responses = mapOf("GET /proxies" to json("""{"proxies":{"GLOBAL":{"type":"Selector"}}}""")))
     ) {
         it.assertRejected("client-generated selector")
-        assertEquals("GET /proxies", it.routes.last())
+        assertEquals(listOf("GET /version", "GET /proxies", "GET /configs", "GET /proxies"), it.routes)
+    }
+
+    @Test
+    fun `selector with different choices rejects candidate`() = withController(
+        StubController(responses = mapOf("GET /proxies" to json(
+            """{"proxies":{"GLOBAL":{"type":"Selector"},"$GROUP":{"all":["DIRECT"]}}}"""
+        )))
+    ) {
+        it.assertRejected("client-generated selector")
+        assertEquals(listOf("GET /version", "GET /proxies", "GET /configs", "GET /proxies"), it.routes)
     }
 
     @Test
     fun `successful selection response without changed state rejects candidate`() =
         withController(StubController(applySelection = false)) {
             it.assertRejected("did not apply the proxy selection")
-            assertEquals(2, it.routes.count { route -> route == "GET /proxies" })
+            assertEquals(3, it.routes.count { route -> route == "GET /proxies" })
             assertFalse(it.routes.contains("PATCH /configs"))
         }
 
@@ -203,6 +261,14 @@ class CoreCompatibilityProbeTest {
     ) {
         assertCancellation(it, it.versionRequested)
         assertEquals(listOf("GET /version"), it.routes)
+    }
+
+    @Test
+    fun `caller cancellation while waiting for the proxy map propagates`() = withController(
+        StubController(responses = mapOf("GET /proxies" to MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)))
+    ) {
+        assertCancellation(it, it.proxyMapRequested)
+        assertEquals(listOf("GET /version", "GET /proxies"), it.routes)
     }
 
     @Test
@@ -283,6 +349,7 @@ class CoreCompatibilityProbeTest {
         val loopbackStatuses = CopyOnWriteArrayList<Int>()
         val delayUrl = AtomicReference<URI>()
         val versionRequested = CompletableDeferred<Unit>()
+        val proxyMapRequested = CompletableDeferred<Unit>()
         val delayRequested = CompletableDeferred<Unit>()
         val trafficOpened = CompletableDeferred<Unit>()
         private val trafficSocket = AtomicReference<WebSocket>()
@@ -306,6 +373,7 @@ class CoreCompatibilityProbeTest {
             requests += request
             if (request.getHeader("Authorization") != "Bearer $SECRET") return MockResponse().setResponseCode(401)
             if (request.route() == "GET /version") versionRequested.complete(Unit)
+            if (request.route() == "GET /proxies") proxyMapRequested.complete(Unit)
             if (request.route() == "GET /proxies/$GROUP/delay") {
                 delayUrl.set(URI(checkNotNull(request.requestUrl?.queryParameter("url"))))
                 delayRequested.complete(Unit)
@@ -314,7 +382,7 @@ class CoreCompatibilityProbeTest {
                 "GET /version" -> json("""{"version":"$version","meta":true}""")
                 "GET /configs" -> json("""{"tun":{"enable":false},"mode":"rule"}""")
                 "GET /proxies" -> json(
-                    """{"proxies":{"$GROUP":{"name":"$GROUP","type":"Selector","now":"$selected","all":["REJECT","DIRECT"]}}}"""
+                    """{"proxies":{"GLOBAL":{"name":"GLOBAL","type":"Selector","now":"$GROUP","all":["$GROUP","DIRECT"]},"$GROUP":{"name":"$GROUP","type":"Selector","now":"$selected","all":["REJECT","DIRECT"]}}}"""
                 )
                 "PUT /proxies/$GROUP" -> select(request)
                 "PATCH /configs", "DELETE /connections" -> MockResponse().setResponseCode(204)

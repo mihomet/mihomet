@@ -23,17 +23,19 @@ internal object CoreCompatibilityProbe {
 
     suspend fun verify(client: MihomoApiClient, expectedVersion: String) {
         val completed = withTimeoutOrNull(CoreConstants.COMPATIBILITY_PROBE_TIMEOUT_MS) {
-            val version = withTimeoutOrNull(CoreConstants.COMPATIBILITY_READY_TIMEOUT_MS) {
+            val ready = withTimeoutOrNull(CoreConstants.COMPATIBILITY_READY_TIMEOUT_MS) {
                 var response = client.getVersion().getOrNull()
                 while (response == null) {
                     delay(100)
                     response = client.getVersion().getOrNull()
                 }
-                response
-            } ?: error("Candidate controller did not become ready")
-            check(version.version.removePrefix("v") == expectedVersion.removePrefix("core-").removePrefix("v")) {
-                "Candidate controller version differs from the signed manifest"
+                check(response.version.removePrefix("v") == expectedVersion.removePrefix("core-").removePrefix("v")) {
+                    "Candidate controller version differs from the signed manifest"
+                }
+                while (!client.hasLoadedProxyMap()) delay(100)
+                true
             }
+            check(ready == true) { "Candidate controller did not become ready" }
             check(!client.getConfigs().getOrThrow().tunEnabled) { "Probe unexpectedly enabled TUN" }
             val group = CoreConstants.COMPATIBILITY_PROBE_GROUP
             check(client.getProxies().getOrThrow().proxies[group]?.all == listOf("REJECT", "DIRECT")) {

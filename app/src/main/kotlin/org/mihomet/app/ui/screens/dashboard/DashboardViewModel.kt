@@ -121,7 +121,7 @@ class DashboardViewModel(
                     }
                     if (rootRunning) {
                         val ready = withTimeoutOrNull(ROOT_ADOPTION_PROBE_TIMEOUT_MS) {
-                            apiClientProvider.awaitCurrent().getVersion().isSuccess
+                            apiClientProvider.awaitCurrent().hasLoadedProxyMap()
                         } ?: false
                         if (ready) {
                             ServiceState.setRunning(RunningService.ROOT)

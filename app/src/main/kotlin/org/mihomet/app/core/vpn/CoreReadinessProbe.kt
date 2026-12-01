@@ -9,7 +9,7 @@ import org.mihomet.app.data.api.MihomoApiClientProvider
 /**
  * Readiness gate for the spawned core process: the controller port may already
  * be bound while the core is still booting, and a spawned process alone proves
- * nothing — only a `/version` answer WITH `tun` enabled means the core (TUN fd
+ * nothing — only a `/configs` answer WITH `tun` enabled means the core (TUN fd
  * handed over, API up) is actually usable. Until then the UI must NOT show
  * "connected".
  *
@@ -21,7 +21,7 @@ class CoreReadinessProbe(private val apiClientProvider: MihomoApiClientProvider)
         /** Total budget for the core REST API readiness gate after the process spawns. */
         const val TIMEOUT_MS = 15_000L
 
-        /** Per-probe cap so a hanging /version call cannot stretch the readiness budget. */
+        /** Per-probe cap so a hanging /configs call cannot stretch the readiness budget. */
         const val PROBE_TIMEOUT_MS = 2_000L
 
         /** Interval between core REST API readiness probes. */
@@ -29,7 +29,7 @@ class CoreReadinessProbe(private val apiClientProvider: MihomoApiClientProvider)
     }
 
     /**
-     * Polls the core REST API (`GET /version` + TUN flag) until it answers, the
+     * Polls the core REST API (`GET /configs` + TUN flag) until it answers, the
      * caller reports an abort via [isAborted], the core process goes away, or
      * [TIMEOUT_MS] elapses. Called with the start mutex held, so the watchdog
      * restart path cannot race a readiness probe.

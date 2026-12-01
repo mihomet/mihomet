@@ -110,6 +110,9 @@ class MihomoApiClient(
         httpClient.get("$baseUrl/proxies") { applyAuth() }.requireSuccessful().body()
     }
 
+    /** GLOBAL is always published with the initial proxy map; /version can answer before that. */
+    suspend fun hasLoadedProxyMap(): Boolean = getProxies().getOrNull()?.proxies?.containsKey("GLOBAL") == true
+
     suspend fun selectProxyNode(groupName: String, nodeName: String): Result<Unit> = apiCall {
         val encodedGroup = groupName.encodeURLPathPart()
         httpClient.put("$baseUrl/proxies/$encodedGroup") {

@@ -369,7 +369,7 @@ class ProxiesViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(testingNodeNames = it.testingNodeNames + node.name) }
-            val isCoreOnline = apiClientProvider.current().getVersion().isSuccess || ServiceState.isRunning.value
+            val isCoreOnline = apiClientProvider.current().hasLoadedProxyMap() || ServiceState.isRunning.value
             val rawTestUrl = if (protocol == PingProtocol.HTTP_HEAD) {
                 "https://cp.cloudflare.com/generate_204"
             } else {
@@ -426,7 +426,7 @@ class ProxiesViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isTestingAll = true, statusMessageRes = null, statusMessageArgs = emptyList()) }
 
-            val isCoreOnline = apiClientProvider.current().getVersion().isSuccess || ServiceState.isRunning.value
+            val isCoreOnline = apiClientProvider.current().hasLoadedProxyMap() || ServiceState.isRunning.value
 
             if (currentProtocol == PingProtocol.HTTP_GET || currentProtocol == PingProtocol.HTTP_HEAD) {
                 if (isCoreOnline) {

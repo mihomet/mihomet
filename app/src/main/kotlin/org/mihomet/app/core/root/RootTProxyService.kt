@@ -537,9 +537,9 @@ class RootTProxyService : Service(), KoinComponent {
     }
 
     /**
-     * Polls the core REST API (`GET /version`) until it answers, a stop is
+     * Polls the core REST API (`GET /proxies`) until the profile is loaded, a stop is
      * requested, or [CORE_READINESS_TIMEOUT_MS] elapses. Root mode has no TUN
-     * fd to verify — a version answer alone proves the daemon is usable. The
+     * fd to verify, but its profile proxy map must be published before use. The
      * controller host/port and secret come from [apiClientProvider], which
      * mirrors the settings the runtime config was generated with.
      */
@@ -558,7 +558,7 @@ class RootTProxyService : Service(), KoinComponent {
         if (!RootShellManager.isDaemonRunning()) return false
         return try {
             withTimeoutOrNull(CORE_READINESS_PROBE_TIMEOUT_MS) {
-                apiClientProvider.awaitCurrent().getVersion().isSuccess
+                apiClientProvider.awaitCurrent().hasLoadedProxyMap()
             } ?: false
         } catch (e: CancellationException) {
             throw e

@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -470,15 +471,13 @@ class CoreManager(private val context: Context) {
                 try {
                     val process = pb.start()
                     try {
-                        var ready = false
-                        val start = System.currentTimeMillis()
-                        while (process.isAlive && System.currentTimeMillis() - start < 10000) {
-                            if (probeApiClient.getVersion().isSuccess) {
-                                ready = true
-                                break
+                        val ready = withTimeoutOrNull(CoreConstants.COMPATIBILITY_READY_TIMEOUT_MS) {
+                            while (process.isAlive) {
+                                if (probeApiClient.hasLoadedProxyMap()) return@withTimeoutOrNull true
+                                delay(80)
                             }
-                            delay(80)
-                        }
+                            false
+                        } == true
                         if (!ready) {
                             throw IllegalStateException("Core probe failed to initialize in time")
                         }

@@ -16,6 +16,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -106,7 +107,7 @@ class MihomoApiClientStrictTest {
 
         val proxies = client().getProxies().getOrThrow().proxies
 
-        assertEquals(5, proxies.size)
+        assertEquals(6, proxies.size)
         val proxy = proxies.getValue("PROXY")
         assertEquals("Selector", proxy.type)
         assertEquals("🇩🇪 Германия 01", proxy.now)
@@ -131,6 +132,52 @@ class MihomoApiClientStrictTest {
         assertEquals("GET", recorded?.method)
         assertEquals("/proxies", recorded?.path)
         assertEquals("Bearer $SECRET", recorded?.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `hasLoadedProxyMap accepts GLOBAL and sends an authenticated proxies request`() = runTest {
+        server.enqueue(jsonOk(PROXIES_JSON))
+
+        client().use { assertTrue(it.hasLoadedProxyMap()) }
+
+        val recorded = recordedOrNull()
+        assertEquals("GET", recorded?.method)
+        assertEquals("/proxies", recorded?.path)
+        assertEquals("Bearer $SECRET", recorded?.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `hasLoadedProxyMap rejects an empty proxy map`() = runTest {
+        server.enqueue(jsonOk("""{"proxies":{}}"""))
+
+        client().use { assertFalse(it.hasLoadedProxyMap()) }
+    }
+
+    @Test
+    fun `hasLoadedProxyMap rejects a nonempty map without GLOBAL`() = runTest {
+        server.enqueue(jsonOk("""{"proxies":{"DIRECT":{"type":"Direct"}}}"""))
+
+        client().use { assertFalse(it.hasLoadedProxyMap()) }
+    }
+
+    @Test
+    fun `hasLoadedProxyMap rejects HTTP errors even when the payload contains GLOBAL`() = runTest {
+        client().use { client ->
+            for (status in listOf(401, 404, 503)) {
+                server.enqueue(jsonOk(PROXIES_JSON).setResponseCode(status))
+                assertFalse("HTTP $status must not signal readiness", client.hasLoadedProxyMap())
+            }
+        }
+    }
+
+    @Test
+    fun `hasLoadedProxyMap rejects malformed proxy payloads`() = runTest {
+        client().use { client ->
+            for (body in listOf("{", """{"proxies":[]}""", """{"proxies":{"GLOBAL":"invalid"}}""")) {
+                server.enqueue(jsonOk(body))
+                assertFalse("Malformed payload must not signal readiness: $body", client.hasLoadedProxyMap())
+            }
+        }
     }
 
     // --------------------------------------------------------- selectProxyNode
@@ -460,6 +507,10 @@ class MihomoApiClientStrictTest {
         val PROXIES_JSON = """
         {
           "proxies": {
+            "GLOBAL": {
+              "type": "Selector", "name": "GLOBAL", "now": "PROXY",
+              "all": ["DIRECT", "REJECT", "PROXY", "Auto", "🇩🇪 Германия 01"]
+            },
             "PROXY": {
               "alive": true, "type": "Selector", "name": "PROXY",
               "udp": true, "xudp": true, "tfo": false, "hidden": false,

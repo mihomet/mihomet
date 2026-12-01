@@ -9,6 +9,9 @@
   forwarding. A failed or cancelled check leaves the installed core untouched.
 
 ### Fixed
+- Wait for the initial proxy map before probe callbacks, candidate compatibility
+  checks and root readiness; a reachable version endpoint alone can precede
+  profile installation and return transient HTTP 404 on server selection.
 - Decode an idle core's `connections: null` as an empty connection list and read
   one memory sample from Mihomo's ongoing stream without waiting for it to end.
 - Reject unsupported 32-bit x86 artifacts instead of treating them as x86_64.
