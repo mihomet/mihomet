@@ -17,8 +17,7 @@ object UniversalConfigConverter {
 
     /**
      * Converts any subscription content (Xray JSON, sing-box JSON, URI link list, or Clash YAML)
-     * into a fully compliant Mihomo/Clash YAML configuration with 100% dynamic groups, balancers,
-     * and rules without any hardcoded node or group names.
+     * into Mihomo YAML, preserving compatible nodes and reporting conversion losses.
      */
     fun convertToMihomoYaml(content: String): String {
         return convertToMihomoYamlWithOutcome(content).yaml
@@ -47,36 +46,26 @@ object UniversalConfigConverter {
         val format: String
         val yaml = when {
             HappRoutingConverter.isHappRouting(trimmed) -> {
-                format = "happ-routing"
-                HappRoutingConverter.convertHappRoutingToMihomoYaml(trimmed)
+                return HappRoutingConverter.convert(trimmed)
             }
             HappRoutingConverter.isHappRouting(payload) -> {
-                format = "happ-routing"
-                HappRoutingConverter.convertHappRoutingToMihomoYaml(payload)
+                return HappRoutingConverter.convert(payload)
             }
             WireGuardConfParser.isWireGuardConf(payload) -> {
-                format = "wireguard"
-                // Wrap in a full config shape ("proxies: [ ... ]"): the bare proxy
-                // map would fail ProfileValidation (no proxies/rules keys) and the
-                // whitelist sanitizer would strip every field at generation time.
-                val proxy = WireGuardConfParser.parse(payload, "WireGuard")
-                org.yaml.snakeyaml.Yaml().dump(mapOf("proxies" to listOf(proxy)))
-            }
-            ClashYamlConverter.isClashYaml(payload) -> {
-                format = "clash-yaml"
-                ClashYamlConverter.validateAndNormalizeYaml(payload, warnings)
+                return WireGuardConfParser.convert(payload)
             }
             XrayJsonConverter.isXrayJson(payload) -> {
                 format = "xray"
                 return XrayJsonConverter.convert(payload).copy(format = "xray")
             }
             SingBoxConverter.isSingBoxJson(payload) -> {
-                format = "sing-box"
-                SingBoxConverter.convertSingBoxJsonToMihomoYaml(payload, warnings)
+                return SingBoxConverter.convert(payload)
+            }
+            ClashYamlConverter.isClashYaml(payload) -> {
+                return ClashYamlConverter.convert(payload)
             }
             UriListConverter.isUriList(payload) -> {
-                format = "uri-list"
-                UriListConverter.convertUriListToMihomoYaml(payload, warnings)
+                return UriListConverter.convert(payload)
             }
             else -> {
                 format = "unknown"

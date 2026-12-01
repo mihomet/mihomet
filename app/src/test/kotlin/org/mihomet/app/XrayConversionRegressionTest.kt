@@ -359,7 +359,8 @@ class XrayConversionRegressionTest {
 
     @Test fun `case insensitive Trojan protocol expands every server`() {
         val source = config("""{"protocol":"Trojan","settings":{"servers":[
-            {"address":"a.example","port":443,"password":"a"},{"address":"b.example","port":443,"password":"b"}]}}""")
+            {"address":"a.example","port":443,"password":"a"},{"address":"b.example","port":443,"password":"b"}]},
+            "streamSettings":{"security":"tls"}}""")
         assertEquals(setOf("a.example", "b.example"), proxies(map(source)).map { it["server"] }.toSet())
     }
 

@@ -1,10 +1,15 @@
 package org.mihomet.app
 
+import android.os.Bundle
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -14,13 +19,27 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.config.UniversalConfigConverter
+import org.mihomet.app.core.config.ConversionIssueCode
 import java.io.File
 
 /** Opt-in wire tests driven by scripts/test-xray-loopback.py; all traffic stays on the test host. */
 @RunWith(AndroidJUnit4::class)
 class XrayLoopbackInstrumentedTest {
+    private fun supportsFastOpenConnect(): Boolean {
+        val socket = Os.socket(OsConstants.AF_INET, OsConstants.SOCK_STREAM, OsConstants.IPPROTO_TCP)
+        return try {
+            // Linux UAPI TCP_FASTOPEN_CONNECT; the pinned core uses this option without a fallback.
+            Os.setsockoptInt(socket, OsConstants.IPPROTO_TCP, 30, 1)
+            true
+        } catch (_: ErrnoException) {
+            false
+        } finally {
+            Os.close(socket)
+        }
+    }
+
     @Test
-    fun convertedClientsReachTheLocalHttpServerThroughXray() = runBlocking {
+    fun convertedClientsReachTheLocalHttpServer() = runBlocking {
         val args = InstrumentationRegistry.getArguments()
         val fileName = args.getString("xrayLoopbackFixture")
         assumeTrue("Run scripts/test-xray-loopback.py to provide the local Xray server", fileName != null)
@@ -33,16 +52,37 @@ class XrayLoopbackInstrumentedTest {
             for (item in clients) {
                 val client = item.jsonObject
                 val name = client.getValue("name").jsonPrimitive.content
+                val needsTfo = client["requiresTfo"]?.jsonPrimitive?.booleanOrNull == true
+                val tfoAvailable = !needsTfo || supportsFastOpenConnect()
+                if (!tfoAvailable) InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                    putString("stream", "TFO_UNAVAILABLE: $name\n")
+                })
+                val expectSuccess = (client["expectSuccess"]?.jsonPrimitive?.booleanOrNull ?: true) && tfoAvailable
                 val config = client.getValue("config")
                 val source = if (config is JsonPrimitive) config.content else config.toString()
                 val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
+                if (client["expectImport"]?.jsonPrimitive?.booleanOrNull == false) {
+                    val report = requireNotNull(outcome.report)
+                    assertTrue("$name: incompatible transport was imported", outcome.yaml.isBlank() && report.importedNodes == 0 && report.skippedNodes == 1)
+                    assertTrue("$name: conversion loss was hidden", report.issues.any { it.code == ConversionIssueCode.UNSUPPORTED_TRANSPORT })
+                    continue
+                }
                 assertTrue("$name: ${outcome.warnings}", outcome.yaml.isNotBlank() && (outcome.report?.importedNodes ?: 1) == 1)
                 val result = CoreManager(context).runTemporaryCoreProbe(outcome.yaml) { api ->
-                    api.testNodeDelay(name, "$destination/$name", 7000).getOrThrow()
+                    val delay = api.testNodeDelay(client["node"]?.jsonPrimitive?.content ?: name, "${client["destination"]?.jsonPrimitive?.content ?: destination}/$name", 7000).getOrThrow()
+                    if (expectSuccess && delay < 0) {
+                        val logs = context.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("core_probe_") }
+                            .joinToString("\n") { File(it, "probe.log").takeIf(File::exists)?.readText().orEmpty().takeLast(2500) }
+                        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "PROBE_FAILURE: $name\n$logs\n") })
+                    }
+                    delay
                 }
-                assertTrue("$name: ${result.exceptionOrNull()?.javaClass?.simpleName}", result.isSuccess)
-                val delay = result.getOrThrow()
-                assertTrue("$name: native URL test returned $delay", delay >= 0)
+                if (expectSuccess) {
+                    assertTrue("$name: ${result.exceptionOrNull()?.javaClass?.simpleName}", result.isSuccess)
+                    assertTrue("$name: native URL test returned ${result.getOrNull()}", result.getOrThrow() >= 0)
+                } else {
+                    assertTrue("$name: unsupported socket option or invalid certificate was accepted", result.isFailure || result.getOrThrow() < 0)
+                }
             }
         } finally {
             fixture.delete()

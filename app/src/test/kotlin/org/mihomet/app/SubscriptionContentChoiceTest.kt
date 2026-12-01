@@ -51,7 +51,7 @@ class SubscriptionContentChoiceTest {
         saw: ChannelQuality = ChannelQuality.PLAIN,
         encrypted: Boolean = false,
         text: String
-    ) = SubscriptionContentChoice.evaluate(has, saw, encrypted, text)
+    ) = SubscriptionContentChoice.evaluate(has, saw, encrypted, text, attemptReport = ConversionReport())
 
     @Test
     fun `first plain response is accepted but the chain continues`() {
@@ -120,7 +120,7 @@ class SubscriptionContentChoiceTest {
         assertTrue(first.accept)
         assertFalse(first.stop)
         val next = SubscriptionContentChoice.evaluate(true, first.sawQuality, false, balancer,
-            currentReport = lossyReport(2))
+            attemptReport = lossyReport(0), currentReport = lossyReport(2))
         assertTrue(next.accept)
         assertTrue(next.stop)
     }
@@ -197,4 +197,23 @@ class SubscriptionContentChoiceTest {
         assertTrue(steps.last().stop)
         assertEquals(ChannelQuality.RICH, saw)
     }
+    @Test fun `missing report is not interpreted as a lossless rich response`() {
+        val result = SubscriptionContentChoice.evaluate(true, ChannelQuality.RICH, false, balancer,
+            currentReport = lossyReport(2))
+        assertFalse(result.accept)
+        assertFalse(result.stop)
+        val first = SubscriptionContentChoice.evaluate(false, ChannelQuality.PLAIN, false, balancer)
+        assertTrue(first.accept)
+        assertFalse(first.stop)
+    }
+
+    @Test fun `native catchall rule alone does not prevent discovering richer panel response`() {
+        val text = "$selectOnly\nrules: ['MATCH,PROXY']"
+        val d = SubscriptionContentChoice.evaluate(false, ChannelQuality.PLAIN, false, text,
+            ConversionReport(format = "clash-yaml", sourceNodes = 1, importedNodes = 1, sourceRules = 1, importedRules = 1))
+        assertTrue(d.accept)
+        assertFalse(d.stop)
+        assertEquals(ChannelQuality.GROUPED, d.sawQuality)
+    }
+
 }

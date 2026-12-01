@@ -59,4 +59,16 @@ class SubscriptionRedirectPolicyTest {
         assertNull(SubscriptionRedirectPolicy.resolve("https://panel.example.com/sub", "http://panel.example.com/sub"))
         assertTrue(SubscriptionRedirectPolicy.REDIRECT_STATUSES.containsAll(listOf(301, 302, 303, 307, 308)))
     }
+    @Test
+    fun `persistent migration never changes origin including default ports and scheme`() {
+        val original = "https://panel.example.com/sub/token"
+        for (target in listOf("https://other.example/sub", "http://panel.example.com/sub", "https://panel.example.com:444/sub", "https://user:pass@panel.example.com/sub")) {
+            assertEquals(original, SubscriptionRedirectPolicy.persistentUrl(original, target))
+        }
+        assertEquals("https://panel.example.com:443/next", SubscriptionRedirectPolicy.persistentUrl(original, "https://panel.example.com:443/next"))
+        assertEquals("https://panel.example.com/next", SubscriptionRedirectPolicy.persistentUrl(original, "/next"))
+        assertEquals(original, SubscriptionRedirectPolicy.persistentUrl(original, null))
+        assertEquals("", SubscriptionRedirectPolicy.persistentUrl("", "https://other.example/sub"))
+    }
+
 }

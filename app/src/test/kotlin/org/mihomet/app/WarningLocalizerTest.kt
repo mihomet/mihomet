@@ -181,13 +181,13 @@ class WarningLocalizerTest {
     @Test
     fun `converter emits the expected typed warning kinds`() {
         val unknownFormat =
-            UniversalConfigConverter.convertToMihomoYamlWithOutcome("notaproxy://example.com").warnings
+            UniversalConfigConverter.convertToMihomoYamlWithOutcome("unrecognized text").warnings
         assertTrue(ConversionWarning.UnknownFormat in unknownFormat)
 
         val singBox = UniversalConfigConverter.convertToMihomoYamlWithOutcome(
             "{ \"inbounds\": [], \"outbounds\": [{ \"type\": \"http\", \"tag\": \"p\" }] }"
         ).warnings
-        assertNotNull(singBox.find { it == ConversionWarning.UnsupportedOutbound("http", "p") })
+        assertTrue(singBox.any { it is ConversionWarning.ConversionLoss })
         assertNotNull(singBox.find { it == ConversionWarning.NoNodesSingBox })
     }
 }

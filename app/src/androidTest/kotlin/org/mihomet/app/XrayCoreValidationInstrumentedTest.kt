@@ -23,10 +23,11 @@ class XrayCoreValidationInstrumentedTest {
         val directory = File(context.cacheDir, "xray-core-validation").apply { mkdirs() }
         try {
             core.ensureGeoDatabases(directory)
-            for (fixture in listOf("vless-reality", "vless-xhttp", "vmess-ws", "vless-grpc", "trojan-tls", "routing-logic", "mapping-edges")) {
+            for (fixture in listOf("vless-reality", "vless-xhttp", "vmess-ws", "vless-grpc", "trojan-tls", "routing-logic", "mapping-edges", "remnawave-matrix")) {
                 val input = instrumentation.context.assets.open("$fixture.jsonc").bufferedReader().use { it.readText() }
                 val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(input)
                 assertTrue("$fixture: ${outcome.warnings}", outcome.report!!.importedNodes > 0)
+                if (fixture == "remnawave-matrix") assertEquals(11, outcome.report!!.importedNodes)
                 if (fixture == "mapping-edges") assertEquals(3, outcome.report!!.importedNodes)
                 if (fixture == "routing-logic") assertEquals(5, outcome.report!!.importedRules)
                 File(directory, "config.yaml").writeText(ConfigGenerator.generateRuntimeConfig(

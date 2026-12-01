@@ -28,6 +28,8 @@ class ProfileValidationTest {
                 port: 8388
                 cipher: aes-256-gcm
                 password: "x"
+            proxy-groups:
+              - {name: PROXY, type: select, proxies: [Node]}
             rules:
               - MATCH,PROXY
         """.trimIndent()
@@ -45,6 +47,8 @@ class ProfileValidationTest {
                 type: http
                 url: "https://example.com/sub"
                 path: ./sub.yaml
+            proxy-groups:
+              - {name: PROXY, type: select, use: [sub]}
             rules:
               - MATCH,PROXY
         """.trimIndent()
@@ -134,21 +138,21 @@ class ProfileValidationTest {
     }
 
     @Test
-    fun `proxies with null entries plus non-empty rules is valid`() {
+    fun `malformed proxies cannot be disguised by leftover rules`() {
         // `rules` stays an independent routing source (happ://routing profiles).
-        assertTrue(ProfileValidation.isValid("proxies: [null]\nrules:\n  - MATCH,PROXY"))
+        assertFalse(ProfileValidation.isValid("proxies: [null]\nrules:\n  - MATCH,DIRECT"))
     }
 
     @Test
-    fun `proxies with a mapping entry is valid`() {
-        assertTrue(
+    fun `a mapping without protocol credentials is invalid`() {
+        assertFalse(
             ProfileValidation.isValid("proxies: [{name: Node, type: ss, server: 1.2.3.4, port: 8388}]")
         )
     }
 
     @Test
-    fun `proxies list mixing null and a mapping entry is valid`() {
-        assertTrue(
+    fun `unconverted null and incomplete mappings are invalid`() {
+        assertFalse(
             ProfileValidation.isValid(
                 "proxies:\n  - null\n  - {name: Node, type: ss, server: 1.2.3.4, port: 8388}"
             )

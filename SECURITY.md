@@ -63,6 +63,22 @@ against devices you do not own.
   reaches the core: panel-supplied `listeners`, `tunnels`, `external-ui`,
   `geox-url`, etc. are dropped with a user-visible warning.
 
+### Subscription migration and secret writes (Unreleased)
+
+- Persistent `New-Url`/`Fallback-Url` changes are accepted only within the original
+  scheme, host and effective port. Cross-origin hints are ignored; the user can
+  explicitly edit the URL. This prevents later refreshes from sending existing
+  panel authentication or HWID headers to a server-selected origin. Ordinary
+  HTTP redirects continue to strip identity headers across origins.
+- AndroidKeyStore unavailability, key refusal or encryption errors reject new
+  secret writes. There is no plaintext persistence fallback. Existing ciphertext
+  is left intact, and legacy unmarked values remain readable for migration.
+  A generated controller secret can stay in memory until encryption recovers.
+- Conversion losses use generated schema paths and stable codes. Parser error
+  excerpts and arbitrary source field names are excluded from ordinary reports.
+  Unsupported verification requirements reject the affected node rather than
+  disabling certificate verification.
+
 ### Diagnostics and optional analytics
 
 These additions are in `Unreleased` and are not included in the published v1.3.8.

@@ -1,5 +1,87 @@
 # Совместимость с экосистемой Happ / Incy / CMFA / FlClash
 
+
+## Доработка точности конвертера — 2026-12-01 (Unreleased)
+
+Единый отчёт потерь применяется к URI, нативному Mihomo, sing-box, WireGuard/AWG,
+Happ и Xray. Старый JSON отчётов и ключи `xray_loss` читаются. В обычные отчёты
+попадают generated paths и коды, без реквизитов/произвольных имён полей/текстов
+ошибок парсера. Отсутствующий старый отчёт больше не означает «потерь нет».
+
+Для 33 неизменённых синтетических ответов локальных панелей закреплены полные
+структуры узлов, групп и правил, их порядок и учёт потерь —
+`app/src/test/resources/panels/expectations.json`; объяснения находятся рядом в
+README. Корректный нативный YAML сохраняется; структурная проверка ссылок и
+providers не заменяет полный валидатор ядра и проверку внешних ресурсов.
+
+URI декодируются один раз с сохранением `+`, IPv6 и разных реквизитов/транспортов.
+Одинаковые имена разных узлов получают стабильные суффиксы; точные дубли считаются
+отдельно. Проверяются явные порты, Reality и SS2022; вложенные непереносимые TLS
+требования VMess JSON больше не исчезают при разборе. TCP HTTP camouflage включает
+native HTTP, HTTPUpgrade — WebSocket с опцией upgrade.
+
+sing-box сохраняет совместимые aliases/default/final/detour, убирает циклы и
+сломанные зависимости. В маршрутах остаются исходные OR/AND, invert, logical и
+совместимые inline sets; неизвестное условие исключает всё правило с отчётом.
+WireGuard/AWG сохраняет все представимые peers, AllowedIPs и PSK. Дополнительные
+адреса и непереносимые интервалы keepalive отражаются в отчёте.
+
+Ограничения, подтверждённые стендом:
+
+- sing-box HTTP без TLS отличается от native h2. H2 с TLS работает в исходном
+  sing-box 1.14.7, но зависает после преобразования на закреплённом Android core
+  `.3`; эти транспорты явно отклоняются до исправления ядра и wire regression.
+- `tls.certificate` в sing-box — доверенный сертификат, а `certificate` в Mihomo —
+  клиентский сертификат. SPKI, ECH и custom CA не подменяются другими проверками
+  или отключением TLS. Одиночный Xray DER-certificate pin проверяется отдельно.
+- Через оба обычных WireGuard peers с PSK прошли реальные локальные запросы.
+  Для AWG проверен native `-t`, но собственного AWG сервера в стенде нет. Полная
+  сетевая совместимость всех QUIC-протоколов, панелей и устройств не заявляется.
+
+Подробный порядок работ и критерии приёмки: [план конвертера](converter-plan.md).
+
+## Trojan в Xray/Happ — 01.12.2026
+
+Xray допускает Trojan без TLS, в том числе при отсутствии `streamSettings.security`.
+Встроенный Mihomo устанавливает TLS для Trojan всегда. Конвертор больше не
+считает такую несовместимую запись рабочим сервером: сохраняет остальные узлы,
+показывает `UNSUPPORTED_TRANSPORT` в отчёте и исключает зависимые цепочки.
+Если совместимых узлов нет, результат не проходит проверку профиля.
+
+В сохранённом Xray-ответе Remnawave остаются два совместимых VLESS-узла;
+Trojan WebSocket с `security: none` получает предупреждение. Отдельная матрица
+из 12 хостов сохраняет 11 узлов: её Trojan-хосты используют TLS.
+Сетевой стенд проверяет исходные соединения в Xray и совместимые варианты
+Trojan TLS TCP/WS/gRPC/HTTPUpgrade после конвертации. Это проверка Xray/Happ JSON;
+она не подтверждает эквивалентность URI- и sing-box-конвертации.
+
+Подробности и первичные источники: [английский отчёт](compatibility-research.md#trojan-security-in-xrayhapp--2026-12-01).
+
+## Проверка вендорных оболочек — 01.12.2026
+
+- **[Android Device Streaming](https://developer.android.com/studio/run/android-device-streaming)**:
+  реальные Samsung, Xiaomi, OPPO, OnePlus и vivo через Android Studio/ADB.
+  Требуются учётная запись, проект и доступная квота; конкретную прошивку выбирают
+  из доступного каталога.
+- **[Samsung Remote Test Lab](https://developer.samsung.com/remote-test-lab)**:
+  отдельный вариант с настоящими Galaxy, установкой APK и удалённым ADB.
+- **[HyperOS-AVD](https://github.com/NEORUAA/HyperOS-AVD)** и
+  **[ColorOS-AVD](https://github.com/YuKongA/ColorOS-AVD)**: неофициальные ARM64-порты
+  для Apple Silicon, заявлен KernelSU. На нашем Linux x86_64 ARM-гость
+  [не получает аппаратного ускорения эмулятора](https://developer.android.com/studio/run/emulator-acceleration).
+  Образы не скачивались и не запускались.
+
+Скин Samsung не содержит One UI; это [прямо указано Samsung](https://developer.samsung.com/galaxy-emulator-skin/guide.html).
+BrowserStack App Live [не подходит для VPN-приложений](https://www.browserstack.com/support/faq/app-live/features-app-live/why-do-vpn-applications-not-work-on-app-live)
+из-за обязательного VPN лаборатории.
+
+Практический порядок: сначала удалённый Galaxy, затем Xiaomi/OPPO. Перед полным
+прогоном проверить разрешение VPN, реальный трафик, остановку TUN и работу после
+блокировки экрана. Для роуминга Wi-Fi/LTE и TProxy нужно отдельное физическое
+устройство; для TProxy — с root. Доступ к VPN в названных облаках ещё не проверен.
+Локальный Android CLI уже поддерживает `device remote`, но облачные устройства
+не резервировались. Подробности: [английский отчёт](compatibility-research.md#oem-firmware-testing-options--checked-2026-12-01).
+
 > Результат research (источники: FlClash `chen08209/FlClash`, CMFA `MetaCubeX/ClashMetaForAndroid`,
 > Happ dev-docs `HappDev/happ_su`, Incy docs `INCY-DEV/incy-docs`, панельные реализации
 > `MHSanaei/3x-ui internal/sub/happ.go|incy.go`, SRR-пресеты Remnawave).

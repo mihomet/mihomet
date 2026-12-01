@@ -177,9 +177,8 @@ class SettingsRepository(
         return secretMutex.withLock {
             cachedSecret?.let { return it }
             val generated = CoreConstants.generateRandomHexSecret()
-            val encrypted = encryptControllerSecretOrPlaintext(generated)
-            context.dataStore.edit { preferences ->
-                // Overwrite unconditionally: an undecryptable value is garbage
+            val encrypted = encryptControllerSecretOrNull(generated)
+            if (encrypted != null) context.dataStore.edit { preferences ->
                 preferences[PreferencesKeys.CONTROLLER_SECRET] = encrypted
             }
             cachedSecret = generated
@@ -187,25 +186,13 @@ class SettingsRepository(
         }
     }
 
-    /**
-     * External audit N07-2: [SecretsCipher.encrypt] now fails closed
-     * ([SecretsCipher.SecretEncryptException]) when the Keystore key is missing
-     * while encrypted data exists, instead of silently returning plaintext. The
-     * controller secret is app-internal — losing its ciphertext costs at most a
-     * regeneration — so this caller degrades to plaintext persistence (logged)
-     * rather than blocking the whole settings stack.
-     */
-    private fun encryptControllerSecretOrPlaintext(value: String): String =
-        try {
-            SecretsCipher.encrypt(value)
-        } catch (e: SecretsCipher.SecretEncryptException) {
-            android.util.Log.e(
-                TAG,
-                "Controller secret cannot be encrypted (encryption key unavailable); storing it as plaintext",
-                e
-            )
-            value
-        }
+    /** Keep a generated controller secret in memory when secure storage is unavailable. */
+    private fun encryptControllerSecretOrNull(value: String): String? = try {
+        SecretsCipher.encrypt(value)
+    } catch (e: SecretsCipher.SecretEncryptException) {
+        android.util.Log.e(TAG, "Controller secret cannot be persisted securely; using it for this process only", e)
+        null
+    }
 
     /**
      * Data-loss gate probe (external audit F12-а, extended by N07-1): `true`
@@ -309,12 +296,10 @@ class SettingsRepository(
                     return regenerateControllerSecret()
                 }
             // One-time legacy migration: a pre-encryption plaintext secret is
-            // re-persisted encrypted (no-op when the Keystore is unavailable —
-            // the facade passthrough then never yields the marker; an encryption
-            // refusal degrades to plaintext via the helper and skips the write).
+            // re-persisted encrypted. Failed encryption leaves the existing value untouched.
             if (!existing.startsWith(SecretsCipher.MARKER)) {
-                val encrypted = encryptControllerSecretOrPlaintext(plain)
-                if (encrypted.startsWith(SecretsCipher.MARKER)) {
+                val encrypted = encryptControllerSecretOrNull(plain)
+                if (encrypted != null) {
                     context.dataStore.edit { preferences ->
                         if (preferences[PreferencesKeys.CONTROLLER_SECRET] == existing) {
                             preferences[PreferencesKeys.CONTROLLER_SECRET] = encrypted
@@ -328,9 +313,8 @@ class SettingsRepository(
         return secretMutex.withLock {
             cachedSecret?.let { return it }
             val generated = CoreConstants.generateRandomHexSecret()
-            val encrypted = encryptControllerSecretOrPlaintext(generated)
-            context.dataStore.edit { preferences ->
-                // Overwrite unconditionally: an undecryptable value is garbage
+            val encrypted = encryptControllerSecretOrNull(generated)
+            if (encrypted != null) context.dataStore.edit { preferences ->
                 preferences[PreferencesKeys.CONTROLLER_SECRET] = encrypted
             }
             cachedSecret = generated
@@ -695,9 +679,8 @@ class SettingsRepository(
          * through [SecretsCipher.encryptIfSecret] so it lands as `enc1:` ciphertext
          * instead of the raw AES key. The [encryptFn] seam is JVM-testable;
          * production passes the Keystore-backed [SecretsCipher.encrypt], which
-         * either encrypts, degrades to passthrough (Keystore unusable wholesale —
-         * documented), or throws [SecretsCipher.SecretEncryptException] (fail
-         * closed while encrypted data exists, external audit N07-2).
+         * either encrypts or throws [SecretsCipher.SecretEncryptException].
+         * New secret writes never fall back to plaintext.
          */
         internal fun encodeCryptoKeys(
             stored: Map<String, String>,
@@ -713,8 +696,8 @@ class SettingsRepository(
          * - an `enc1:` value that does NOT decrypt (Keystore key replaced or lost) →
          *   SKIPPED with a log: the raw payload is not a usable secret, and the
          *   keyring is small enough for the user to re-enter the key in Settings;
-         * - a value without the marker (legacy pre-F15b plaintext, or the JVM
-         *   passthrough mode) → passed through unchanged so existing subscriptions
+         * - a value without the marker (legacy pre-F15b plaintext) → passed
+         *   through unchanged so existing subscriptions
          *   keep decrypting; the next keyring write re-encrypts it
          *   ([encodeCryptoKeys]).
          */

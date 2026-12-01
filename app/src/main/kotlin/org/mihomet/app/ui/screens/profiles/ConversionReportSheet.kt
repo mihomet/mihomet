@@ -47,7 +47,7 @@ fun ConversionReportSheet(diagnostic: ConversionDiagnostic, onDismiss: () -> Uni
                     }
                     if (report.duplicateNodes > 0) Text(stringResource(R.string.conversion_report_duplicates, report.duplicateNodes))
                 }
-                if (descriptions.isEmpty() && failure == null) Text(stringResource(R.string.conversion_report_complete), color = MaterialTheme.colorScheme.primary)
+                if (descriptions.isEmpty() && failure == null) Text(stringResource(if (report == null) R.string.conversion_report_unavailable else R.string.conversion_report_complete), color = MaterialTheme.colorScheme.primary)
             }
             itemsIndexed(descriptions) { _, description ->
                 ListItem(

@@ -5,16 +5,20 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.mihomet.app.core.network.PhysicalNetworkState
 import org.mihomet.app.data.api.MihomoApiClientProvider
 
 /**
- * Lets Android select the VPN's underlying default network and closes stale
- * core connections when physical network state changes.
+ * Observes Android's best physical network and closes stale connections only
+ * when that selection changes, not when its capabilities are refreshed.
  */
 class UnderlyingNetworkTracker(
     private val service: android.net.VpnService,
@@ -34,6 +38,7 @@ class UnderlyingNetworkTracker(
     private var isRegistering = false
     private var registrationGeneration = 0L
     private var changeSequence = 0L
+    private var physicalNetworkState = PhysicalNetworkState<Network>()
 
     fun register() {
         val registration = synchronized(stateLock) {
@@ -41,6 +46,7 @@ class UnderlyingNetworkTracker(
             isRegistering = true
             registrationGeneration++
             changeSequence = 0L
+            physicalNetworkState = PhysicalNetworkState()
             registrationGeneration
         }
         var callbackRegistered = false
@@ -57,22 +63,26 @@ class UnderlyingNetworkTracker(
             }
             if (abortedBeforeCallback) return
 
-            fun publishNetworkChange() {
+            fun publishNetworkChange(network: Network, available: Boolean) {
                 val change = synchronized(stateLock) {
                     if (registrationGeneration != registration || networkCallback == null) return
+                    val changed = if (available) {
+                        physicalNetworkState.available(network)
+                    } else {
+                        physicalNetworkState.lost(network)
+                    }
+                    if (!changed) return
                     changeSequence++
                     NetworkChange(registration, changeSequence)
                 }
+                android.util.Log.d("MihometVpn", "Physical upstream changed: $network, available=$available")
                 scheduleUpdate(change)
             }
 
             val callback = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) = publishNetworkChange()
+                override fun onAvailable(network: Network) = publishNetworkChange(network, available = true)
 
-                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
-                    publishNetworkChange()
-
-                override fun onLost(network: Network) = publishNetworkChange()
+                override fun onLost(network: Network) = publishNetworkChange(network, available = false)
             }
             registeredCallback = callback
 
@@ -82,13 +92,17 @@ class UnderlyingNetworkTracker(
                 if (registrationGeneration != registration || !isRegistering) {
                     true
                 } else {
-                    cm.registerNetworkCallback(
-                        NetworkRequest.Builder()
-                            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                            .build(),
-                        callback
-                    )
+                    val request = NetworkRequest.Builder()
+                        .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                        .build()
+                    // Observe the system's best match, not every background mobile/Wi-Fi network.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        cm.registerBestMatchingNetworkCallback(request, callback, Handler(Looper.getMainLooper()))
+                    } else {
+                        // Older Android has no passive best-match API; keep the upstream requested while VPN runs.
+                        cm.requestNetwork(request, callback)
+                    }
                     callbackRegistered = true
                     networkCallback = callback
                     isRegistering = false
@@ -137,7 +151,11 @@ class UnderlyingNetworkTracker(
             updateMutex.withLock {
                 if (!isCurrent(change)) return@withLock
                 try {
-                    apiClientProvider.awaitCurrent().closeAllConnections()
+                    val client = apiClientProvider.awaitCurrent()
+                    if (!isCurrent(change)) return@withLock
+                    client.closeAllConnections().onFailure {
+                        android.util.Log.d("MihometVpn", "Connection flush after network change failed: ${it.message}")
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

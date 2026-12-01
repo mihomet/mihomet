@@ -23,13 +23,12 @@ import javax.crypto.spec.GCMParameterSpec
  *   consulting the data-loss gate (audit N07-3), generation is refused while
  *   `enc1:` data exists under a missing/unreadable key — [encrypt] then throws
  *   [SecretEncryptException] instead of silently stripping at-rest protection
- *   (audit N07-2) — and a Keystore unusable wholesale degrades to the documented
- *   passthrough, so a missing hardware-backed key can never make the app fail
- *   to read its own data.
+ *   (audit N07-2). Any Keystore failure refuses new secret writes; existing
+ *   legacy plaintext remains readable for non-destructive migration.
  *
  * Wire format: `MARKER + base64(IV(12) ‖ ciphertext ‖ GCM tag)`. Values without
  * [MARKER] are treated as legacy plaintext / not-a-secret and pass through
- * unchanged — [decrypt] never throws.
+ * unchanged; unreadable marked values cause [SecretDecryptException].
  */
 object SecretsCipher {
 
@@ -105,9 +104,7 @@ object SecretsCipher {
      * (the data-loss gate refused to (re)generate the key — audit N07-2).
      * Persisting the value would silently strip at-rest protection from a
      * secret the user believes is encrypted, so the write is refused; callers
-     * must surface the failure instead of storing plaintext. The default
-     * message is user-displayable (Russian, like the other data-layer errors)
-     * because UI catch-alls surface it via `e.message`.
+     * must surface the failure instead of storing plaintext. Callers map the failure to localized UI text.
      */
     class SecretEncryptException(
         message: String = "Could not encrypt data: encryption key is unavailable.",
@@ -116,9 +113,7 @@ object SecretsCipher {
 
     /**
      * Outcome of the AndroidKeyStore key resolution (audit N07). Distinguishes
-     * the two `null`-key situations so [encrypt] can fail closed on one (data
-     * exists — no plaintext writes) while keeping the documented passthrough
-     * on the other (Keystore unusable wholesale).
+     * the two failure situations for diagnostics; both refuse new writes.
      */
     internal sealed class KeyResolution {
         /** A usable key was loaded (or generated on a confirmed fresh install). */
@@ -135,7 +130,7 @@ object SecretsCipher {
 
         /**
          * The Keystore itself is unusable (load/get/containsAlias/generate
-         * threw) — the documented passthrough degradation.
+         * threw). New secret writes are refused.
          */
         data class Unavailable(val error: Throwable) : KeyResolution()
     }
@@ -198,8 +193,8 @@ object SecretsCipher {
      * - only a confirmed fresh install generates ([KeyResolution.Available]).
      *
      * Any exception thrown by the Keystore operations themselves ([readKey],
-     * [hasAlias], [generateKey]) degrades to [KeyResolution.Unavailable] — the
-     * documented passthrough mode. The [hasEncryptedData] gate is expected to
+     * [hasAlias], [generateKey]) degrades to [KeyResolution.Unavailable] — new secret
+     * writes are refused. The [hasEncryptedData] gate is expected to
      * be total (never throws); the production facade wraps it conservatively
      * via [gateHasEncryptedData].
      */
@@ -275,7 +270,7 @@ object SecretsCipher {
      * Runs the Keystore I/O behind [decideKeyResolution]: loads the key store,
      * then reuses / refuses / generates per the decision table. Keystore-wide
      * failures (instance/load throwing) degrade to [KeyResolution.Unavailable]
-     * — the passthrough mode; the resolution itself is logged there.
+     * — new writes are refused; the resolution itself is logged there.
      */
     private fun acquireKey(hasEncryptedData: () -> Boolean): KeyResolution {
         val resolution = runCatching {
@@ -293,7 +288,7 @@ object SecretsCipher {
         if (resolution is KeyResolution.Unavailable) {
             Log.e(
                 TAG,
-                "SecretsCipher: AndroidKeyStore unavailable; secrets degrade to unencrypted passthrough (documented)",
+                "SecretsCipher: AndroidKeyStore unavailable; new secret writes are refused",
                 resolution.error
             )
         }
@@ -319,29 +314,17 @@ object SecretsCipher {
         return generator.generateKey()
     }
 
-    /**
-     * Encrypts [plain] with the Keystore key:
-     * - key available → `MARKER + base64(IV ‖ ciphertext+tag)`;
-     * - generation refused by the data-loss gate (encrypted data exists but the
-     *   key is missing/unreadable) → [SecretEncryptException] — storing
-     *   plaintext here would silently strip at-rest protection from a secret
-     *   the user believes is encrypted (audit N07-2); callers must surface the
-     *   failure instead of writing it;
-     * - Keystore unusable wholesale → passthrough [plain] plus an ERROR log:
-     *   the documented degradation that keeps the app functional on devices
-     *   without a working Keystore.
-     */
-    fun encrypt(plain: String): String = when (val resolution = resolveKeyState()) {
-        is KeyResolution.Available -> withKey(resolution.key).encrypt(plain)
-        KeyResolution.RefusedByGate -> throw SecretEncryptException()
-        is KeyResolution.Unavailable -> {
-            Log.e(
-                TAG,
-                "SecretsCipher: storing the value unencrypted (Keystore unavailable, documented degradation)",
-                resolution.error
-            )
-            plain
+    /** New secret writes always fail closed, including provider/operation failures. */
+    fun encrypt(plain: String): String = encryptResolved(plain, resolveKeyState())
+
+    internal fun encryptResolved(plain: String, resolution: KeyResolution): String = when (resolution) {
+        is KeyResolution.Available -> try {
+            withKey(resolution.key).encrypt(plain)
+        } catch (error: Exception) {
+            throw SecretEncryptException(cause = error)
         }
+        KeyResolution.RefusedByGate -> throw SecretEncryptException()
+        is KeyResolution.Unavailable -> throw SecretEncryptException(cause = resolution.error)
     }
 
     /**
@@ -394,9 +377,8 @@ object SecretsCipher {
     /**
      * Encrypts [value] with the Keystore key unless it is blank / already
      * encrypted. Throws [SecretEncryptException] when the value must be
-     * encrypted but the Keystore key is missing while encrypted data exists
-     * (audit N07-2) — callers must surface the failure instead of persisting
-     * the value in plaintext.
+     * encrypted but the Keystore key cannot be obtained or encryption fails.
+     * Callers must surface the failure instead of persisting plaintext.
      */
     fun encryptIfSecret(value: String): String = encryptIfSecret(value, ::encrypt)
 }

@@ -219,9 +219,9 @@ class XrayMatrixTest {
         val ss2022 = convert(singleOutbound(
             """{"tag":"proxy","protocol":"shadowsocks",
                "settings":{"servers":[{"address":"s2.example.com","port":8389,
-                 "method":"2022-blake3-aes-256-gcm","password":"B64PSK==","level":0}]}}"""))
+                 "method":"2022-blake3-aes-256-gcm","password":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","level":0}]}}"""))
         assertEquals("2022-blake3-aes-256-gcm", first(ss2022)["cipher"])
-        assertEquals("B64PSK==", first(ss2022)["password"])
+        assertEquals("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", first(ss2022)["password"])
     }
 
     // ---- Hysteria ----

@@ -158,6 +158,8 @@ class UniversalConfigConverterTest {
         val singBoxJson = """
             {
               "outbounds": [
+                {"type":"direct","tag":"direct"},
+                {"type":"block","tag":"block"},
                 {
                   "type": "urltest",
                   "tag": "⚡ SingBox Auto",
@@ -183,8 +185,8 @@ class UniversalConfigConverterTest {
                     "server_name": "alpha.example.com",
                     "reality": {
                       "enabled": true,
-                      "public_key": "alphapbk",
-                      "short_id": "alphasid"
+                      "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                      "short_id": "aabb"
                     }
                   }
                 },
@@ -225,7 +227,7 @@ class UniversalConfigConverterTest {
         assertEquals("vless", proxies[0]["type"])
         assertEquals("alpha.example.com", proxies[0]["server"])
         val realityOpts = proxies[0]["reality-opts"] as Map<String, Any>
-        assertEquals("alphapbk", realityOpts["public-key"])
+        assertEquals("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", realityOpts["public-key"])
 
         assertEquals("Node Beta", proxies[1]["name"])
         assertEquals("hysteria2", proxies[1]["type"])
@@ -242,7 +244,7 @@ class UniversalConfigConverterTest {
         assertEquals("My Selector", selGroup["name"])
 
         val rules = parsed["rules"] as List<String>
-        assertTrue(rules.contains("GEOIP,PRIVATE,DIRECT"))
+        assertTrue(rules.contains("GEOIP,private,DIRECT"))
         assertTrue(rules.contains("GEOSITE,category-ads-all,REJECT"))
     }
 
@@ -250,7 +252,7 @@ class UniversalConfigConverterTest {
     @Suppress("UNCHECKED_CAST")
     fun `test URI link list with vless, trojan, hysteria2, ss converts to Mihomo YAML`() {
         val uriList = """
-            vless://uuid-test@example.com:443?security=reality&sni=example.com&pbk=key&sid=id#Server1
+            vless://uuid-test@example.com:443?security=reality&sni=example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd#Server1
             hysteria2://password@example2.com:443?sni=example2.com#Server2
             trojan://trojanpass@example3.com:443?sni=example3.com#Server3
             ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@example4.com:8388#Server4
@@ -430,8 +432,7 @@ class UniversalConfigConverterTest {
         assertTrue(
             "expected an UnrecognizedNode warning for the junk URI, got: ${outcome.warnings}",
             outcome.warnings.any {
-                it is org.mihomet.app.core.config.ConversionWarning.UnrecognizedNode &&
-                        it.uri.contains("junk-protocol://something@nowhere:1")
+                it is org.mihomet.app.core.config.ConversionWarning.ConversionLoss && it.issue.path == "lines[1].scheme"
             }
         )
         val yaml = Yaml()
@@ -466,8 +467,7 @@ class UniversalConfigConverterTest {
         assertTrue(
             "Expected a YamlError warning, got: ${outcome.warnings}",
             outcome.warnings.any {
-                it is org.mihomet.app.core.config.ConversionWarning.YamlError &&
-                        !it.message.isNullOrBlank()
+                it is org.mihomet.app.core.config.ConversionWarning.YamlError && it.message == null
             }
         )
         // Original content is preserved (never dropped or replaced by an empty config)
@@ -490,7 +490,7 @@ class UniversalConfigConverterTest {
     fun `test URI query params with base64 padding and comments are parsed correctly`() {
         val uriList = """
             # comment with proxies: 10
-            vless://uuid-test@example.com:443?security=reality&sni=example.com&pbk=dGVzdGtleQ==&sid=id#Server-proxies:fast
+            vless://uuid-test@example.com:443?security=reality&sni=example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=&sid=abcd#Server-proxies:fast
         """.trimIndent()
 
         val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(uriList)
@@ -500,6 +500,6 @@ class UniversalConfigConverterTest {
         assertEquals(1, proxies.size)
         assertEquals("Server-proxies:fast", proxies[0]["name"])
         val realityOpts = proxies[0]["reality-opts"] as Map<String, Any>
-        assertEquals("dGVzdGtleQ", realityOpts["public-key"])
+        assertEquals("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", realityOpts["public-key"])
     }
 }

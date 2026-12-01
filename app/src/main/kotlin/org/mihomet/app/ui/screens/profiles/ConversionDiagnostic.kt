@@ -18,7 +18,7 @@ data class ConversionDiagnostic(
         "ConversionDiagnostic(failureCode=$failureCode, sourcePayloadPresent=${sourcePayload != null})"
 
     val safeWarnings: List<ConversionWarning>
-        get() = (warnings + report?.issues.orEmpty().map(ConversionWarning::XrayLoss)).distinct().map { warning ->
+        get() = (warnings + report?.issues.orEmpty().map { if (report?.format == "xray") ConversionWarning.XrayLoss(it) else ConversionWarning.ConversionLoss(it) }).distinct().map { warning ->
             when (warning) {
                 is ConversionWarning.XrayLoss -> warning
                 is ConversionWarning.UnrecognizedNode -> ConversionWarning.UnrecognizedNode("[omitted]")

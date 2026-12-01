@@ -45,8 +45,10 @@ cross-core equivalence is not assumed; broader sing-box expansion is deferred.
 
 ### Phase 2: Converter integration tests
 - [x] **2.1. Fixture-based unit tests**: `PanelsSubscriptionTest` scans `app/src/test/resources/panels/<panel>/`
-      (real payloads captured from the live docker bench) and asserts every node survives conversion.
-      Any new fixture is picked up automatically.
+      (real payloads captured from the live docker bench), checks proxy structure and accounts
+      for supported and warning-dropped URI entries. Targeted Xray regression tests also
+      assert exact imported/skipped counts and explicit losses, including plaintext Trojan.
+      Any new panel fixture is picked up automatically.
 - [x] **2.2. Base64 resilience**: unpadded/URL-safe/multi-line covered by ConverterCombinationsTest.
 - [x] **2.3. `Subscription-Userinfo` support**: parsed on add/update, quota bar + expiry date (colored by remaining days) in profile cards. Room 1→2 migration written without data loss.
 - [x] **2.4. Header retention**: custom headers (incl. `x-hwid`, custom `User-Agent`) kept in auto-refresh via SubscriptionRepository; `APP_USER_AGENT` dynamically derived from `BuildConfig.VERSION_NAME`.

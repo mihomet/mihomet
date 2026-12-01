@@ -278,7 +278,7 @@ internal object XrayJsonConverter {
                 return null
             }
             val map = runCatching { XrayOutboundParser.parse(label, protocol, settings, stream)?.toMutableMap() }.getOrNull()
-            if (map == null || map["server"].toString().isBlank() || (map["port"] as? Int) !in 1..65535) {
+            if (map == null || !MihomoProfileChecks.validNode(map + ("name" to "Node"))) {
                 issue(ConversionIssueCode.INVALID_NODE, path)
                 return null
             }

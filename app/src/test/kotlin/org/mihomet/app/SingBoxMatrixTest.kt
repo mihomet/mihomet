@@ -44,7 +44,7 @@ class SingBoxMatrixTest {
             "uuid":"83999090-86f8-4009-a889-746a492638d1","flow":"xtls-rprx-vision",
             "tls":{"enabled":true,"server_name":"www.microsoft.com",
               "utls":{"enabled":true,"fingerprint":"chrome"},
-              "reality":{"enabled":true,"public_key":"PBK","short_id":"DF23C040"}}
+              "reality":{"enabled":true,"public_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","short_id":"DF23C040"}}
         """)))
         val p = byName(parsed, "proxy")
         assertEquals("vless", p["type"])
@@ -52,7 +52,7 @@ class SingBoxMatrixTest {
         assertEquals(true, p["tls"])
         assertEquals("www.microsoft.com", p["servername"])
         assertEquals("chrome", p["client-fingerprint"])
-        assertEquals(mapOf("public-key" to "PBK", "short-id" to "DF23C040"), p["reality-opts"])
+        assertEquals(mapOf("public-key" to "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "short-id" to "DF23C040", "support-x25519mlkem768" to true), p["reality-opts"])
     }
 
     @Test
@@ -109,7 +109,7 @@ class SingBoxMatrixTest {
             outbound("shadowsocks", """ "server":"a.example.com","server_port":8388,
                 "method":"aes-256-gcm","password":"Pass1" """, "ss1"),
             outbound("shadowsocks", """ "server":"b.example.com","server_port":8389,
-                "method":"2022-blake3-aes-256-gcm","password":"PSK2" """, "ss2")
+                "method":"2022-blake3-aes-256-gcm","password":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" """, "ss2")
         ))
         assertEquals("aes-256-gcm", byName(parsed, "ss1")["cipher"])
         assertEquals("2022-blake3-aes-256-gcm", byName(parsed, "ss2")["cipher"])
@@ -155,7 +155,7 @@ class SingBoxMatrixTest {
         """)))
         val p = byName(parsed, "proxy")
         assertEquals("hysteria", p["type"])
-        assertEquals("AuthStr", p["password"])
+        assertEquals("AuthStr", p["auth-str"])
         assertEquals("h1.example.com", p["sni"])
     }
 
@@ -187,19 +187,17 @@ class SingBoxMatrixTest {
         val p = byName(parsed, "proxy")
         assertEquals("anytls", p["type"])
         assertEquals("AnyPass", p["password"])
-        assertEquals("an.example.com", p["servername"])
+        assertEquals("an.example.com", p["sni"])
     }
 
     @Test
-    fun `shadowtls maps with version and password`() {
-        val parsed = convert(wrapper(outbound("shadowtls", """
+    fun `standalone shadowtls is rejected because pinned core only has protocol wrappers`() {
+        val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(wrapper(outbound("shadowtls", """
             "server":"st.example.com","server_port":443,"version":3,"password":"StPass",
             "tls":{"enabled":true,"server_name":"st.example.com"}
         """)))
-        val p = byName(parsed, "proxy")
-        assertEquals("shadowtls", p["type"])
-        assertEquals(3, p["version"])
-        assertEquals("StPass", p["password"])
+        assertEquals(1, outcome.report!!.skippedNodes)
+        assertTrue(outcome.yaml.isBlank())
     }
 
     // ---- Transports ----
@@ -211,9 +209,10 @@ class SingBoxMatrixTest {
             "transport":{"type":"httpupgrade","path":"/up","host":"u.example.com"}
         """)))
         val p = byName(parsed, "proxy")
-        assertEquals("httpupgrade", p["network"])
-        assertEquals("/up", (p["httpupgrade-opts"] as Map<String, Any>)["path"])
-        assertNull(p["ws-opts"])
+        assertEquals("ws", p["network"])
+        assertEquals("/up", (p["ws-opts"] as Map<String, Any>)["path"])
+        assertEquals(true, (p["ws-opts"] as Map<String, Any>)["v2ray-http-upgrade"])
+        assertNull(p["httpupgrade-opts"])
     }
 
     // ---- portability additions (sing-box docs diff 08.11) ----
@@ -270,6 +269,7 @@ class SingBoxMatrixTest {
         assertEquals("p", m["password"])
     }
 
+    @Test
     fun `multiplex smux maps to mihomo smux`() {
         val parsed = convert(wrapper(outbound("vless", """
             "server":"m.example.com","server_port":443,"uuid":"u-3",

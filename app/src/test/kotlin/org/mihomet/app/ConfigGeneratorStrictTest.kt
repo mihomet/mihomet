@@ -106,7 +106,7 @@ class ConfigGeneratorStrictTest {
 
     @Test
     @Suppress("UNCHECKED_CAST")
-    fun `test udp is strictly forced on all proxies and proxy groups`() {
+    fun `test udp defaults preserve explicit restrictions on proxies and groups`() {
         val settings = AppSettings()
         val configYaml = ConfigGenerator.generateRuntimeConfig(
             profileYamlContent = sampleProfile,
@@ -119,9 +119,8 @@ class ConfigGeneratorStrictTest {
 
         val proxies = parsed["proxies"] as List<Map<String, Any>>
         assertTrue("Expected proxies", proxies.isNotEmpty())
-        for (proxy in proxies) {
-            assertEquals("Proxy ${proxy["name"]} must have UDP forced", true, proxy["udp"])
-        }
+        assertEquals(false, proxies.first { it["name"] == "US-Node-1" }["udp"])
+        assertEquals(true, proxies.first { it["name"] == "EU-Node-2" }["udp"])
 
         val groups = parsed["proxy-groups"] as List<Map<String, Any>>
         assertTrue("Expected groups", groups.isNotEmpty())

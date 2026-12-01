@@ -27,7 +27,7 @@ class ParserPropertyTest {
     private val rng = Random(42)
 
     private val validUris = listOf(
-        "vless://83999090-86f8-4009-a889-746a492638d1@1.2.3.4:443?encryption=none&flow=xtls-rprx-vision&security=reality&pbk=PK&sid=AB12&fp=chrome&sni=www.microsoft.com&type=tcp#VLESS-OK",
+        "vless://83999090-86f8-4009-a889-746a492638d1@1.2.3.4:443?encryption=none&flow=xtls-rprx-vision&security=reality&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=AB12&fp=chrome&sni=www.microsoft.com&type=tcp#VLESS-OK",
         "vmess://" + java.util.Base64.getEncoder().encodeToString(
             """{"v":"2","ps":"VM","add":"vm.example.com","port":"443","id":"vm-id","aid":"0","scy":"auto","net":"ws","host":"h.example.com","path":"/p","tls":"tls","sni":"s.example.com"}""".toByteArray()),
         "trojan://pass@t.example.com:443?security=tls&sni=t.example.com&type=grpc&serviceName=svc#Trojan",

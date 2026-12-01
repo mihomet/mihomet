@@ -1,5 +1,7 @@
 package org.mihomet.app.core.config
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -29,18 +31,23 @@ internal object UriListParser {
             // URL-decoded remarks may carry CR/LF from a hostile subscription —
             // a node name lands inside the YAML config and log lines, so control
             // characters must never survive (YAML/header injection guard).
-            val remarks = runCatching { URLDecoder.decode(rawRemarks, "UTF-8") }
+            val remarks = runCatching { decodeComponent(rawRemarks) }
                 .getOrDefault(rawRemarks)
                 .replace(Regex("[\\r\\n\u0000-\u001f]+"), " ")
                 .trim()
                 .ifBlank { "Node" }
-            val cleanUri = if (hashIdx != -1) uri.substring(0, hashIdx) else uri
+            val cleanUri = (if (hashIdx != -1) uri.substring(0, hashIdx) else uri).let {
+                it.substringBefore("://").lowercase() + "://" + it.substringAfter("://")
+            }
 
             var recognized = true
+            val query = cleanUri.substringAfter('?', "").let(::parseQueryParams)
+            requirePortable(cleanUri.substringBefore("://") in setOf("vless", "trojan") || listOf("pcs", "vcn").none { !query[it].isNullOrBlank() }, "security")
+            requirePortable(listOf("pinSHA256", "certificate_public_key_sha256", "ech", "echConfig", "echConfigList", "ca", "certificate", "minVersion", "maxVersion").none { !query[it].isNullOrBlank() }, "security")
             val proxy = when {
                 isExpiryPseudoLink -> null
                 cleanUri.startsWith("vless://") -> parseVlessUri(cleanUri, remarks)
-                cleanUri.startsWith("vmess://") -> parseVmessUri(cleanUri, remarks)
+                cleanUri.startsWith("vmess://") -> parseVmessUri(cleanUri, remarks, warnings)
                 cleanUri.startsWith("trojan://") -> parseTrojanUri(cleanUri, remarks)
                 cleanUri.startsWith("ss://") -> parseShadowsocksUri(cleanUri, remarks)
                 cleanUri.startsWith("hysteria2://") || cleanUri.startsWith("hy2://") -> parseHysteria2Uri(cleanUri, remarks)
@@ -55,31 +62,71 @@ internal object UriListParser {
                     null
                 }
             }
+            require(proxy == null || MihomoProfileChecks.validNode(proxy))
+            if (proxy != null) reportQueryOptions(cleanUri, query, warnings)
             if (proxy == null) {
                 // A matched scheme that failed to parse must not vanish silently either
                 warnings?.add(
-                    if (recognized) ConversionWarning.ProxyParseError(uri) else ConversionWarning.UnrecognizedNode(uri)
+                    if (recognized) ConversionWarning.ConversionLoss(ConversionIssue(ConversionIssueCode.INVALID_NODE, "uri")) else ConversionWarning.ConversionLoss(ConversionIssue(ConversionIssueCode.INVALID_NODE, "uri.scheme"))
                 )
             }
             proxy
         } catch (e: Exception) {
-            warnings?.add(ConversionWarning.ProxyParseError(uri, e.message))
+            warnings?.add(ConversionWarning.ConversionLoss(ConversionIssue(
+                (e as? ConversionRejected)?.code ?: ConversionIssueCode.INVALID_NODE,
+                "uri" + ((e as? ConversionRejected)?.field?.let { ".$it" } ?: "")
+            )))
             null
+        }
+    }
+
+    private fun reportQueryOptions(uri: String, sourceQuery: Map<String, String>, warnings: MutableList<ConversionWarning>?) {
+        val query = if (uri.substringBefore("://") in setOf("wg", "awg")) sourceQuery.mapKeys { it.key.lowercase() } else sourceQuery
+        val tls = setOf("sni", "alpn", "fp", "security", "insecure", "allowInsecure", "skip-cert-verify", "pcs", "vcn")
+        val transport = when (query["type"].orEmpty().lowercase()) {
+            "", "tcp", "raw" -> setOf("type", "headerType", "host", "path")
+            "ws", "websocket" -> setOf("type", "host", "path", "ed", "eh")
+            "grpc" -> setOf("type", "serviceName")
+            "h2", "http", "httpupgrade" -> setOf("type", "host", "path")
+            "xhttp", "splithttp" -> setOf("type", "host", "path", "mode")
+            else -> setOf("type")
+        }
+        val wg = setOf("pk", "peer_pk", "preshared_key", "pre_shared_key", "local_address", "reserved", "dns", "mtu")
+        val known = when (uri.substringBefore("://")) {
+            "vless" -> tls + transport + setOf("encryption", "flow", "pbk", "sid")
+            "trojan" -> tls + transport
+            "vmess" -> emptySet()
+            "ss" -> setOf("plugin")
+            "hysteria2", "hy2" -> setOf("sni", "peer", "alpn", "insecure", "allowInsecure", "skip-cert-verify", "obfs", "obfs-password", "up", "down", "mport", "ports")
+            "hysteria" -> setOf("sni", "peer", "alpn", "insecure", "auth", "upmbps", "downmbps", "up", "down", "obfs")
+            "tuic" -> setOf("sni", "alpn", "congestion_control", "udp_relay_mode", "allow_insecure", "skip_cert_verify", "allowInsecure", "disable_sni")
+            "ssh" -> setOf("private_key", "hk")
+            "snell" -> setOf("psk", "version", "obfs", "obfs-host")
+            "wg" -> wg
+            "awg" -> wg + awgKeys
+            else -> emptySet()
+        }
+        if (query.keys.any { it !in known }) warnings?.add(ConversionWarning.ConversionLoss(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "uri.options")))
+        if (uri.substringBefore("://") in setOf("wg", "awg")) {
+            val addresses = query["local_address"].orEmpty().split(',').filter(String::isNotBlank)
+            if (addresses.count { ':' in it } > 1 || addresses.count { ':' !in it } > 1) {
+                warnings?.add(ConversionWarning.ConversionLoss(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "uri.local_address")))
+            }
         }
     }
 
     private fun parseVlessUri(uri: String, name: String): Map<String, Any>? {
         val noScheme = uri.removePrefix("vless://")
-        val atIdx = noScheme.indexOf('@')
+        val atIdx = noScheme.substringBefore('?').lastIndexOf('@')
         if (atIdx == -1) return null
-        val uuid = noScheme.substring(0, atIdx)
+        val uuid = decodeComponent(noScheme.substring(0, atIdx))
         val rest = noScheme.substring(atIdx + 1)
         val qIdx = rest.indexOf('?')
         val hostPort = if (qIdx != -1) rest.substring(0, qIdx) else rest
         val query = if (qIdx != -1) rest.substring(qIdx + 1) else ""
 
         val (server, rawPort) = parseHostPort(hostPort) ?: return null
-        val port = rawPort.toIntOrNull() ?: 443
+        val port = parsePort(rawPort, 443)
         if (uuid.isBlank() || server.isBlank() || port !in 1..65535) return null
 
         val params = parseQueryParams(query)
@@ -98,73 +145,24 @@ internal object UriListParser {
             "network" to network,
             "udp" to true
         )
-        params["flow"]?.let { if (it.isNotBlank()) map["flow"] = it }
-
-        val sec = params["security"] ?: ""
-        if (sec == "reality") {
-            map["tls"] = true
-            map["servername"] = params["sni"] ?: server
-            map["reality-opts"] = ConverterSupport.realityOptions(params["pbk"].orEmpty(), params["sid"].orEmpty())
-            map["client-fingerprint"] = params["fp"].orEmpty().ifBlank { "chrome" }
-        } else if (sec == "tls") {
-            map["tls"] = true
-            map["servername"] = params["sni"] ?: server
-            params["fp"]?.let { map["client-fingerprint"] = it }
-            params["alpn"]?.let { map["alpn"] = it.split(",") }
+        params["flow"]?.let {
+            requirePortable(it in setOf("", "xtls-rprx-vision"), "flow")
+            if (it.isNotBlank()) map["flow"] = it
         }
 
-        when (map["network"]) {
-            "ws" -> {
-                val wsOpts = mutableMapOf<String, Any>("path" to (params["path"] ?: "/"))
-                params["host"]?.let { wsOpts["headers"] = mapOf("Host" to it) }
-                // WebSocket 0-RTT early data (v2ray/xray "ed"/"eh" params)
-                params["ed"]?.toIntOrNull()?.let { wsOpts["max-early-data"] = it }
-                params["eh"]?.takeIf { it.isNotBlank() }?.let { wsOpts["early-data-header-name"] = it }
-                map["ws-opts"] = wsOpts
-            }
-            "grpc" -> {
-                params["serviceName"]?.let { map["grpc-opts"] = mapOf("grpc-service-name" to it) }
-            }
-            "xhttp" -> {
-                val opts = mutableMapOf<String, Any>(
-                    "path" to (params["path"] ?: "/")
-                )
-                params["host"]?.let { opts["host"] = it }
-                params["mode"]?.let { if (it.isNotBlank()) opts["mode"] = it }
-                map["xhttp-opts"] = opts
-            }
-            "httpupgrade" -> {
-                val opts = mutableMapOf<String, Any>("path" to (params["path"] ?: "/"))
-                params["host"]?.let { opts["host"] = it }
-                map["httpupgrade-opts"] = opts
-            }
-            "kcp" -> {
-                val opts = mutableMapOf<String, Any>()
-                params["seed"]?.takeIf { it.isNotBlank() }?.let { opts["seed"] = it }
-                params["headerType"]?.takeIf { it.isNotBlank() && it != "none" }
-                    ?.let { opts["header"] = it }
-                map["mkcp-opts"] = opts
-            }
-            "tcp" -> {
-                // HTTP obfs (headerType=http) -> mihomo http-opts
-                if (params["headerType"] == "http") {
-                    val opts = mutableMapOf<String, Any>()
-                    params["path"]?.takeIf { it.isNotBlank() }?.let { opts["path"] = listOf(it) }
-                    params["host"]?.takeIf { it.isNotBlank() }
-                        ?.let { opts["headers"] = mapOf("Host" to listOf(it)) }
-                    map["http-opts"] = opts
-                }
-            }
-        }
+        require(params["encryption"].let { it.isNullOrBlank() || it == "none" })
+        applyLinkTls(map, params, server, "none")
+        applyLinkTransport(map, params)
 
         return map
     }
 
-    private fun parseVmessUri(uri: String, defaultName: String): Map<String, Any>? {
+    private fun parseVmessUri(uri: String, defaultName: String, warnings: MutableList<ConversionWarning>?): Map<String, Any>? {
         val noScheme = uri.removePrefix("vmess://")
         val decoded = runCatching { ConverterSupport.decodeBase64(noScheme) }.getOrNull() ?: return null
         val obj = runCatching { ConverterSupport.json.parseToJsonElement(decoded).jsonObject }.getOrNull() ?: return null
 
+        validateVmessOptions(obj, warnings)
         val server = obj["add"]?.jsonPrimitive?.contentOrNull ?: return null
         val port = obj["port"]?.jsonPrimitive?.intOrNull ?: (obj["port"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()) ?: return null
         val uuid = obj["id"]?.jsonPrimitive?.contentOrNull ?: return null
@@ -185,35 +183,39 @@ internal object UriListParser {
             "udp" to true
         )
 
-        if (tls == "tls") {
-            map["tls"] = true
-            val sni = obj["sni"]?.jsonPrimitive?.contentOrNull ?: server
-            map["servername"] = sni
-        }
-
-        if (net == "ws") {
-            val path = obj["path"]?.jsonPrimitive?.contentOrNull ?: "/"
-            val host = obj["host"]?.jsonPrimitive?.contentOrNull ?: ""
-            val wsOpts = mutableMapOf<String, Any>("path" to path)
-            if (host.isNotBlank()) wsOpts["headers"] = mapOf("Host" to host)
-            map["ws-opts"] = wsOpts
-        }
+        require(server.isNotBlank() && uuid.isNotBlank() && port in 1..65535)
+        val params = obj.mapNotNull { (key, value) -> (value as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.let { key to it } }.toMap()
+        applyLinkTls(map, params + ("security" to tls.ifBlank { "none" }), server, "none")
+        applyLinkTransport(map, params + ("type" to net) +
+            ("headerType" to (params["headerType"] ?: params["type"].orEmpty())) +
+            ("serviceName" to (params["serviceName"] ?: if (net == "grpc") params["path"].orEmpty() else "")))
 
         return map
     }
 
+    private fun validateVmessOptions(obj: JsonObject, warnings: MutableList<ConversionWarning>?) {
+        // VMess share JSON is flat; never flatten away nested TLS requirements.
+        val unsupportedSecurity = setOf("security", "tlsSettings", "reality", "realitySettings", "ech", "echConfig", "echConfigList", "certificate_public_key_sha256", "certificate", "ca", "pinSHA256", "minVersion", "maxVersion", "pinnedPeerCertSha256", "verifyPeerCertByName")
+        requirePortable(obj.keys.none { it in unsupportedSecurity }, "security")
+        val known = setOf("v", "ps", "add", "port", "id", "aid", "scy", "net", "type", "headerType", "host", "path", "tls", "sni", "alpn", "fp", "insecure", "allowInsecure", "skip-cert-verify", "pcs", "vcn", "serviceName", "ed", "eh", "seed")
+        requirePortable(obj.filterKeys { it in known }.values.all { it is JsonPrimitive }, "options")
+        if (obj.keys.any { it !in known }) {
+            warnings?.add(ConversionWarning.ConversionLoss(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "uri.options")))
+        }
+    }
+
     private fun parseTrojanUri(uri: String, name: String): Map<String, Any>? {
         val noScheme = uri.removePrefix("trojan://")
-        val atIdx = noScheme.indexOf('@')
+        val atIdx = noScheme.substringBefore('?').lastIndexOf('@')
         if (atIdx == -1) return null
-        val password = noScheme.substring(0, atIdx)
+        val password = decodeComponent(noScheme.substring(0, atIdx))
         val rest = noScheme.substring(atIdx + 1)
         val qIdx = rest.indexOf('?')
         val hostPort = if (qIdx != -1) rest.substring(0, qIdx) else rest
         val query = if (qIdx != -1) rest.substring(qIdx + 1) else ""
 
         val (server, rawPort) = parseHostPort(hostPort) ?: return null
-        val port = rawPort.toIntOrNull() ?: 443
+        val port = parsePort(rawPort, 443)
 
         val params = parseQueryParams(query)
 
@@ -225,8 +227,9 @@ internal object UriListParser {
             "password" to password,
             "udp" to true
         )
-        val sni = params["sni"] ?: server
-        map["sni"] = sni
+        require(password.isNotBlank())
+        applyLinkTls(map, params, server, "tls")
+        applyLinkTransport(map, params)
         return map
     }
 
@@ -246,7 +249,7 @@ internal object UriListParser {
                 "name" to name,
                 "type" to "ss",
                 "server" to server,
-                "port" to (rawPort.toIntOrNull() ?: 8388),
+                "port" to (parsePort(rawPort, 8388)),
                 "cipher" to method,
                 "password" to password,
                 "udp" to true
@@ -256,53 +259,24 @@ internal object UriListParser {
                 val params = parseQueryParams(rest.substring(qIdx + 1))
                 val pluginParam = params["plugin"]
                 if (!pluginParam.isNullOrBlank()) {
-                    val parts = pluginParam.split(";")
-                    when (parts.firstOrNull()) {
-                        "obfs-local", "simple-obfs" -> {
-                            map["plugin"] = "obfs"
-                            val opts = mutableMapOf<String, Any>()
-                            for (part in parts.drop(1)) {
-                                val kv = part.split("=", limit = 2)
-                                when (kv.getOrNull(0)) {
-                                    "obfs" -> opts["mode"] = kv.getOrNull(1) ?: "http"
-                                    "obfs-host" -> kv.getOrNull(1)?.let { opts["host"] = it }
-                                }
-                            }
-                            map["plugin-opts"] = opts
-                        }
-                        "v2ray-plugin" -> {
-                            map["plugin"] = "v2ray-plugin"
-                            val opts = mutableMapOf<String, Any>()
-                            for (part in parts.drop(1)) {
-                                val kv = part.split("=", limit = 2)
-                                when (kv.getOrNull(0)) {
-                                    "mode" -> opts["mode"] = kv.getOrNull(1) ?: "websocket"
-                                    "host" -> kv.getOrNull(1)?.let { opts["host"] = it }
-                                    "path" -> kv.getOrNull(1)?.let { opts["path"] = it }
-                                    "tls" -> opts["tls"] = true
-                                }
-                            }
-                            if (opts["mode"] == null) opts["mode"] = "websocket"
-                            map["plugin-opts"] = opts
-                        }
-                    }
+                    ShadowsocksPlugin.apply(map, pluginParam.substringBefore(';'), pluginParam.substringAfter(';', ""))
                 }
             }
             map
         } else {
             val decoded = ConverterSupport.decodeBase64(noScheme)
-            val atIdx = decoded.indexOf('@')
+            val atIdx = decoded.lastIndexOf('@')
             if (atIdx == -1) return null
             val userinfo = decoded.substring(0, atIdx)
             val hp = decoded.substring(atIdx + 1)
-            val upParts = userinfo.split(":")
+            val upParts = userinfo.split(":", limit = 2)
             val hostPort = parseHostPort(hp) ?: return null
             if (upParts.size != 2) return null
             mutableMapOf(
                 "name" to name,
                 "type" to "ss",
                 "server" to hostPort.first,
-                "port" to (hostPort.second.toIntOrNull() ?: 8388),
+                "port" to (parsePort(hostPort.second, 8388)),
                 "cipher" to upParts[0],
                 "password" to upParts[1]
             )
@@ -313,32 +287,18 @@ internal object UriListParser {
      * Decodes the SIP002 userinfo part of an ss:// link into (cipher, password).
      */
     private fun decodeShadowsocksUserinfo(userinfo: String): Pair<String, String>? {
-        // Websafe-base64 form — raw userinfo never contains a colon
-        if (!userinfo.contains(':')) {
-            val decodedUser = runCatching { ConverterSupport.decodeBase64(userinfo) }.getOrNull()
-            if (decodedUser != null) {
-                val parts = decodedUser.split(":", limit = 2)
-                if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                    return parts[0] to parts[1]
-                }
-            }
-        }
-        // Plain percent-encoded form (SS2022): "cipher:psk" — password may itself contain ':'
-        val decoded = runCatching { URLDecoder.decode(userinfo, "UTF-8") }.getOrElse { userinfo }
-        val idx = decoded.indexOf(':')
-        if (idx != -1) {
-            val method = decoded.substring(0, idx)
-            val password = decoded.substring(idx + 1)
-            if (method.isNotBlank() && password.isNotBlank()) return method to password
-        }
-        return null
+        val raw = decodeComponent(userinfo)
+        val decoded = if (':' in raw) raw else ConverterSupport.decodeBase64(raw)
+        val method = decoded.substringBefore(':')
+        val password = decoded.substringAfter(':', "")
+        return if (method.isNotBlank() && password.isNotBlank()) method to password else null
     }
 
     private fun parseHysteria2Uri(uri: String, name: String): Map<String, Any>? {
         val cleanScheme = if (uri.startsWith("hy2://")) uri.removePrefix("hy2://") else uri.removePrefix("hysteria2://")
         val atIdx = cleanScheme.indexOf('@')
         if (atIdx == -1) return null
-        val password = cleanScheme.substring(0, atIdx)
+        val password = decodeComponent(cleanScheme.substring(0, atIdx))
         val rest = cleanScheme.substring(atIdx + 1)
         val qIdx = rest.indexOf('?')
         val hostPort = if (qIdx != -1) rest.substring(0, qIdx) else rest
@@ -348,7 +308,14 @@ internal object UriListParser {
 
         val params = parseQueryParams(query)
 
-        val port = rawPort.split("-", ",").firstOrNull()?.trim()?.toIntOrNull() ?: 443
+        val port = if (rawPort.isEmpty()) 443 else {
+            require(rawPort.split(',').all { segment ->
+                val ports = segment.split('-').map { it.toIntOrNull() }
+                ports.size in 1..2 && ports.all { it in 1..65535 } &&
+                    (ports.size == 1 || requireNotNull(ports[0]) <= requireNotNull(ports[1]))
+            })
+            rawPort.substringBefore(',').substringBefore('-').toInt()
+        }
 
         val map = mutableMapOf<String, Any>(
             "name" to name,
@@ -402,7 +369,7 @@ internal object UriListParser {
         var auth = ""
         val rest: String
         if (atIdx != -1 && noScheme.indexOf(':', atIdx + 1) != -1) {
-            auth = noScheme.substring(0, atIdx)
+            auth = decodeComponent(noScheme.substring(0, atIdx))
             rest = noScheme.substring(atIdx + 1)
         } else {
             rest = noScheme
@@ -453,8 +420,8 @@ internal object UriListParser {
         val hostPort = if (qIdx != -1) rest.substring(0, qIdx) else rest
         val query = if (qIdx != -1) rest.substring(qIdx + 1) else ""
 
-        val uuid = userinfo.substringBefore(':')
-        val password = userinfo.substringAfter(':', missingDelimiterValue = "")
+        val uuid = decodeComponent(userinfo.substringBefore(':'))
+        val password = decodeComponent(userinfo.substringAfter(':', missingDelimiterValue = ""))
 
         val (server, rawPort) = parseHostPort(hostPort) ?: return null
         val port = rawPort.toIntOrNull() ?: return null
@@ -510,7 +477,11 @@ internal object UriListParser {
             "psk" to psk,
             "udp" to true
         )
-        params["version"]?.takeIf { it.isNotBlank() }?.let { map["version"] = it }
+        params["version"]?.takeIf { it.isNotBlank() }?.let {
+            requirePortable(it.toIntOrNull() in 1..5, "version", ConversionIssueCode.UNSUPPORTED_TRANSPORT)
+            map["version"] = it.toInt()
+            if (it.toInt() < 3) map["udp"] = false
+        }
         val obfsMode = params["obfs"]?.takeIf { it.isNotBlank() && it != "none" }
         if (obfsMode != null) {
             val obfsOpts = mutableMapOf<String, Any>("mode" to obfsMode)
@@ -533,7 +504,7 @@ internal object UriListParser {
 
         val (server, rawPort) = parseHostPort(authority) ?: return null
         val port = rawPort.toIntOrNull() ?: return null
-        val params = parseQueryParams(query)
+        val params = parseQueryParams(query).mapKeys { it.key.lowercase() }
         val privateKey = params["pk"]?.takeIf { it.isNotBlank() } ?: return null
 
         val map = mutableMapOf<String, Any>(
@@ -544,13 +515,21 @@ internal object UriListParser {
             "private-key" to privateKey
         )
         params["peer_pk"]?.takeIf { it.isNotBlank() }?.let { map["public-key"] = it }
-        params["preshared_key"]?.takeIf { it.isNotBlank() }?.let { map["preshared-key"] = it }
+        (params["preshared_key"] ?: params["pre_shared_key"])?.takeIf { it.isNotBlank() }?.let { map["pre-shared-key"] = it }
         // mihomo wants a bare ip — "10.7.0.2/32" fails netip parsing
         params["local_address"]?.takeIf { it.isNotBlank() }?.let {
-            map["ip"] = it.substringBefore('/').trim()
+            val addresses = it.split(',').map(String::trim)
+            require(addresses.all { address -> MihomoRuleSyntax.ipTerm(false, address) != null })
+            addresses.firstOrNull { a -> ':' !in a }?.let { a -> map["ip"] = a.substringBefore('/') }
+            addresses.firstOrNull { a -> ':' in a }?.let { a -> map["ipv6"] = a.substringBefore('/') }
         }
-        params["dns"]?.takeIf { it.isNotBlank() }?.let { map["dns"] = listOf(it) }
-        params["mtu"]?.toIntOrNull()?.let { map["mtu"] = it }
+        params["reserved"]?.let { value ->
+            val reserved = value.split(',').map(String::toInt)
+            require(reserved.size == 3 && reserved.all { it in 0..255 })
+            map["reserved"] = reserved
+        }
+        params["dns"]?.takeIf { it.isNotBlank() }?.let { map["dns"] = it.split(',').map(String::trim).filter(String::isNotBlank) }
+        params["mtu"]?.let { map["mtu"] = requireNotNull(it.toIntOrNull()).also { mtu -> require(mtu > 0) } }
         return map
 
     }
@@ -571,13 +550,11 @@ internal object UriListParser {
         if (atIdx == -1) return null
         val userinfo = authority.substring(0, atIdx)
         val (server, rawPort) = parseHostPort(authority.substring(atIdx + 1)) ?: return null
-        val port = rawPort.toIntOrNull() ?: 22
+        val port = parsePort(rawPort, 22)
 
-        val username = runCatching { URLDecoder.decode(userinfo.substringBefore(':'), "UTF-8") }
-            .getOrDefault(userinfo.substringBefore(':'))
-        val password = userinfo.substringAfter(':', missingDelimiterValue = "")
+        val username = decodeComponent(userinfo.substringBefore(':'))
+        val password = decodeComponent(userinfo.substringAfter(':', missingDelimiterValue = ""))
             .takeIf { it.isNotBlank() }
-            ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
 
         val params = parseQueryParams(query)
         val map = mutableMapOf<String, Any>(
@@ -589,10 +566,10 @@ internal object UriListParser {
         )
         password?.let { map["password"] = it }
         params["private_key"]?.takeIf { it.isNotBlank() }?.let {
-            map["private-key"] = URLDecoder.decode(it, "UTF-8")
+            map["private-key"] = it
         }
         params["hk"]?.takeIf { it.isNotBlank() }?.let {
-            map["host-key"] = URLDecoder.decode(it, "UTF-8")
+            map["host-key"] = listOf(it)
         }
         return map
     }
@@ -604,41 +581,120 @@ internal object UriListParser {
      * literal (ambiguous without a port) or a malformed bracket form.
      */
     private fun parseHostPort(raw: String): Pair<String, String>? {
-        val trimmed = raw.trim().trimEnd('/')
-        if (trimmed.startsWith("[")) {
-            val close = trimmed.indexOf(']')
-            if (close == -1) return null
-            val host = trimmed.substring(1, close)
-            val rest = trimmed.substring(close + 1)
-            if (!rest.startsWith(":")) return null
-            return host to rest.removePrefix(":")
+        val text = raw.trim().trimEnd('/')
+        val (host, port) = if (text.startsWith("[")) {
+            val close = text.indexOf(']')
+            if (close < 2) return null
+            val rest = text.substring(close + 1)
+            if (rest.isNotEmpty() && !rest.startsWith(':')) return null
+            if (rest == ":") return null
+            text.substring(1, close) to rest.removePrefix(":")
+        } else {
+            if (text.count { it == ':' } > 1) return null
+            if (text.endsWith(':')) return null
+            text.substringBefore(':') to text.substringAfter(':', "")
         }
-        if (trimmed.count { it == ':' } == 1) {
-            return trimmed.substringBefore(':') to trimmed.substringAfter(':')
-        }
-        return null
+        if (host.isBlank() || host.any { it.isWhitespace() || it in "@/?#" }) return null
+        return host to port
     }
 
-    private fun parseQueryParams(query: String): Map<String, String> {
-        return query.split("&").mapNotNull {
-            val p = it.split("=", limit = 2)
-            if (p.size == 2) p[0] to URLDecoder.decode(p[1], "UTF-8") else null
-        }.toMap()
+    private fun parsePort(raw: String, default: Int): Int =
+        (if (raw.isEmpty()) default else requireNotNull(raw.toIntOrNull())).also { require(it in 1..65535) }
+
+    private fun decodeComponent(raw: String): String = URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8")
+
+    private fun parseQueryParams(query: String): Map<String, String> = query.split('&').filter { it.isNotEmpty() }.associate {
+        decodeComponent(it.substringBefore('=')) to decodeComponent(it.substringAfter('=', ""))
     }
 
-    /** AmneziaWG URI: same as wg:// but with obfuscation params (Jc/Jmin/Jmax/S1/S2/H1-H4). */
+    private fun applyLinkTls(map: MutableMap<String, Any>, params: Map<String, String>, server: String, default: String) {
+        val security = params["security"].orEmpty().ifBlank { default }.lowercase()
+        require(security in setOf("none", "tls", "reality"))
+        requirePortable(map["type"] != "trojan" || security == "tls", "security", ConversionIssueCode.UNSUPPORTED_TRANSPORT)
+        requirePortable(security != "reality" || map["type"] == "vless", "security", ConversionIssueCode.UNSUPPORTED_TRANSPORT)
+        if (security == "none") return
+        requirePortable(listOf("ech", "echConfig", "echConfigList", "certificate_public_key_sha256", "ca", "certificate").none { !params[it].isNullOrBlank() }, "security")
+        val verification = kotlinx.serialization.json.buildJsonObject {
+            params["pcs"]?.let { put("pinnedPeerCertSha256", kotlinx.serialization.json.JsonPrimitive(it)) }
+            params["vcn"]?.let { put("verifyPeerCertByName", kotlinx.serialization.json.JsonPrimitive(it)) }
+        }
+        map.putAll(runCatching { XrayTlsVerification.options(verification) }.getOrElse {
+            throw ConversionRejected(ConversionIssueCode.UNSUPPORTED_FIELD, "security")
+        })
+        map["tls"] = true
+        map[if (map["type"] == "trojan") "sni" else "servername"] = params["sni"].orEmpty().ifBlank { server }
+        params["alpn"]?.takeIf { it.isNotBlank() }?.let { map["alpn"] = it.split(',') }
+        params["fp"]?.takeIf { it.isNotBlank() }?.let { map["client-fingerprint"] = it }
+        if (listOf("allowInsecure", "insecure", "skip-cert-verify").any { params[it] in setOf("1", "true") }) map["skip-cert-verify"] = true
+        if (security == "reality") {
+            require(ConverterSupport.validReality(params["pbk"].orEmpty(), params["sid"].orEmpty()))
+            map["reality-opts"] = ConverterSupport.realityOptions(params["pbk"].orEmpty(), params["sid"].orEmpty())
+            map.putIfAbsent("client-fingerprint", "chrome")
+        }
+    }
+
+    private fun applyLinkTransport(map: MutableMap<String, Any>, params: Map<String, String>) {
+        requirePortable(params["extra"].isNullOrBlank(), "transport.options")
+        val network = when (val raw = params["type"].orEmpty().ifBlank { "tcp" }.lowercase()) {
+            "raw" -> "tcp"
+            "websocket" -> "ws"
+            "splithttp" -> "xhttp"
+            "http" -> "h2"
+            "mkcp" -> "kcp"
+            else -> raw
+        }
+        val allowed = when (map["type"]) {
+            "vless" -> setOf("tcp", "ws", "grpc", "h2", "xhttp", "httpupgrade")
+            "vmess" -> setOf("tcp", "ws", "grpc", "h2", "kcp", "httpupgrade")
+            else -> setOf("tcp", "ws", "grpc", "httpupgrade")
+        }
+        requirePortable(network in allowed, "transport", ConversionIssueCode.UNSUPPORTED_TRANSPORT)
+        map["network"] = network
+        val path = params["path"].orEmpty().ifBlank { "/" }
+        val host = params["host"].orEmpty()
+        when (network) {
+            "ws" -> map["ws-opts"] = mutableMapOf<String, Any>("path" to path).apply {
+                if (host.isNotEmpty()) put("headers", mapOf("Host" to host))
+                params["ed"]?.let { put("max-early-data", requireNotNull(it.toIntOrNull())) }
+                params["eh"]?.let { put("early-data-header-name", it) }
+            }
+            "grpc" -> map["grpc-opts"] = mapOf("grpc-service-name" to params["serviceName"].orEmpty())
+            "h2" -> map["h2-opts"] = mapOf("path" to path, "host" to host.split(',').filter(String::isNotEmpty))
+            "httpupgrade" -> {
+                map["network"] = "ws"
+                map["ws-opts"] = mutableMapOf<String, Any>("path" to path, "v2ray-http-upgrade" to true).apply {
+                    if (host.isNotEmpty()) put("headers", mapOf("Host" to host))
+                }
+            }
+            "xhttp" -> map["$network-opts"] = mutableMapOf<String, Any>("path" to path).apply {
+                if (host.isNotEmpty()) put("host", host)
+                if (network == "xhttp") params["mode"]?.let { put("mode", it) }
+            }
+            "kcp" -> map["mkcp-opts"] = mutableMapOf<String, Any>().apply {
+                params["seed"]?.let { put("seed", it) }
+                params["headerType"]?.takeIf { it != "none" }?.let { put("header", it) }
+            }
+            "tcp" -> {
+                require(params["headerType"].orEmpty() in setOf("", "none", "http"))
+                if (params["headerType"] == "http") {
+                    requirePortable(map["type"] in setOf("vless", "vmess"), "transport", ConversionIssueCode.UNSUPPORTED_TRANSPORT)
+                    map["network"] = "http"
+                    map["http-opts"] = mapOf("path" to listOf(path), "headers" to mapOf("Host" to host.split(',').filter(String::isNotBlank)))
+                }
+            }
+        }
+    }
+
+    private val awgKeys = setOf("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5", "j1", "j2", "j3", "itime")
+
+    /** AmneziaWG URI uses the same case-insensitive option names as its INI form. */
     private fun parseAwgUri(uri: String, name: String): Map<String, Any>? {
         val base = parseWireguardUri(uri.replaceFirst("awg://", "wg://"), name)?.toMutableMap() ?: return null
-        val params = parseQueryParams(uri.substringAfter('?', ""))
-        params["jc"]?.toIntOrNull()?.let { base["junk-packet-count"] = it }
-        params["jmin"]?.toIntOrNull()?.let { base["junk-packet-min-size"] = it }
-        params["jmax"]?.toIntOrNull()?.let { base["junk-packet-max-size"] = it }
-        params["s1"]?.toIntOrNull()?.let { base["init-packet-junk-size"] = it }
-        params["s2"]?.toIntOrNull()?.let { base["response-packet-junk-size"] = it }
-        params["h1"]?.toLongOrNull()?.let { base["init-packet-magic-header"] = it }
-        params["h2"]?.toLongOrNull()?.let { base["response-packet-magic-header"] = it }
-        params["h3"]?.toLongOrNull()?.let { base["transport-packet-magic-header"] = it }
-        params["h4"]?.toLongOrNull()?.let { base["under-load-packet-magic-header"] = it }
+        val params = parseQueryParams(uri.substringAfter('?', "")).mapKeys { it.key.lowercase() }
+        val options = params.filterKeys { it in awgKeys }.mapValues { (key, value) ->
+            if (key in setOf("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "itime")) requireNotNull(value.toIntOrNull()) else value
+        }
+        if (options.isNotEmpty()) base["amnezia-wg-option"] = options
         return base
-}
+    }
 }

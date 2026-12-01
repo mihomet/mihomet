@@ -1,6 +1,6 @@
 package org.mihomet.app.data.subs
 
-import org.yaml.snakeyaml.Yaml
+import org.mihomet.app.core.config.ConverterSupport
 
 /**
  * Pure accept/continue decision for the UA fallback chain (content-aware).
@@ -37,7 +37,7 @@ object SubscriptionContentChoice {
 
     /** Size of a top-level YAML list ("proxies" / "proxy-groups"), 0 on any parse failure. */
     fun countTopLevelList(yaml: String, key: String): Int = runCatching {
-        val parsed = Yaml().load<Any>(yaml)
+        val parsed = ConverterSupport.newYaml().load<Any>(yaml)
         val list = (parsed as? Map<*, *>)?.get(key) as? List<*>
         list?.size ?: 0
     }.getOrDefault(0)
@@ -54,11 +54,12 @@ object SubscriptionContentChoice {
     /** Parse each candidate only once; a panel response may be up to 20 MB. */
     private fun quality(attemptText: String): ChannelQuality {
         val trimmed = attemptText.trim()
-        val parsed = runCatching { Yaml().load<Any>(trimmed) as? Map<*, *> }.getOrNull()
+        val parsed = runCatching { ConverterSupport.newYaml().load<Any>(trimmed) as? Map<*, *> }.getOrNull()
             ?: return ChannelQuality.PLAIN
         if (trimmed.startsWith("{")) {
             if (((parsed["outbounds"] as? List<*>)?.size ?: 0) > 2) return ChannelQuality.RICH
         }
+        if ((parsed["rules"] as? List<*>)?.any { it is String && !it.trimStart().startsWith("MATCH,") } == true) return ChannelQuality.RICH
         val groups = (parsed["proxy-groups"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
         if (groups.any {
             val type = (it["type"] as? String)?.lowercase().orEmpty()
@@ -78,7 +79,7 @@ object SubscriptionContentChoice {
     ): Decision {
         val attemptQuality = when {
             attemptEncrypted -> ChannelQuality.RICH
-            (attemptReport?.importedRules ?: 0) > 0 -> ChannelQuality.RICH
+            (attemptReport?.importedRules ?: 0) > 0 && attemptReport?.format != "clash-yaml" -> ChannelQuality.RICH
             else -> quality(attemptText)
         }
         // A partial rich response must not hide a later lossless response.
@@ -86,11 +87,11 @@ object SubscriptionContentChoice {
             !currentHasResponse -> true
             attemptQuality > currentSawQuality -> true
             attemptQuality == currentSawQuality &&
-                attemptReport?.issues.orEmpty().size < currentReport?.issues.orEmpty().size -> true
+                (attemptReport?.issues?.size ?: Int.MAX_VALUE) < (currentReport?.issues?.size ?: Int.MAX_VALUE) -> true
             attemptQuality == currentSawQuality && currentSawQuality != ChannelQuality.RICH -> true
             else -> false
         }
-        val stop = accept && attemptQuality == ChannelQuality.RICH && attemptReport?.issues.isNullOrEmpty()
+        val stop = accept && attemptQuality == ChannelQuality.RICH && attemptReport != null && attemptReport.issues.isEmpty()
         val sawQuality = when {
             accept -> attemptQuality
             else -> currentSawQuality

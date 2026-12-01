@@ -214,6 +214,7 @@ android {
         getByName("androidTest") {
             assets.srcDir("$projectDir/schemas")
             assets.srcDir("$projectDir/src/test/resources/xray-public")
+            assets.srcDir("$projectDir/src/test/resources")
         }
     }
 }

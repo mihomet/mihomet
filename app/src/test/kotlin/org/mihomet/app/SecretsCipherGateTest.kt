@@ -253,13 +253,16 @@ class SecretsCipherGateTest {
     // ---------------------------------------------------------------
 
     @Test
-    fun `facade on JVM - encrypt with an unavailable keystore degrades to passthrough`() {
+    fun `facade on JVM - unavailable keystore refuses new plaintext writes`() {
         val original = SecretsCipher.keyGate
         SecretsCipher.keyGate = null
         try {
-            val stored = SecretsCipher.encrypt("plain-value")
-            assertEquals("Keystore unavailable wholesale keeps the documented passthrough", "plain-value", stored)
-            assertFalse(stored.startsWith(SecretsCipher.MARKER))
+            try {
+                SecretsCipher.encrypt("plain-value")
+                fail("Unavailable Keystore must refuse encryption")
+            } catch (_: SecretsCipher.SecretEncryptException) {
+                // Existing data remains readable; a failed new write has no plaintext result.
+            }
         } finally {
             SecretsCipher.keyGate = original
         }
@@ -275,4 +278,17 @@ class SecretsCipherGateTest {
             // expected
         }
     }
+    @Test
+    fun `both key refusal and provider failure refuse writes`() {
+        val states = listOf(SecretsCipher.KeyResolution.RefusedByGate,
+            SecretsCipher.KeyResolution.Unavailable(IllegalStateException("provider failed")))
+        states.forEach { state ->
+            try {
+                SecretsCipher.encryptResolved("private-token", state)
+                fail("No plaintext result is permitted")
+            } catch (_: SecretsCipher.SecretEncryptException) { }
+        }
+        assertEquals("legacy-value", SecretsCipher.decrypt("legacy-value"))
+    }
+
 }

@@ -29,10 +29,12 @@
   - VLESS (Reality, Vision, post-quantum encryption fields), VMess, Shadowsocks (incl. SS2022), Trojan, Hysteria 2, Hysteria (v1), TUIC v5, WireGuard, AnyTLS, ShadowTLS, HTTP/SOCKS5.
 - **Universal subscriptions:**
   - Automatic conversion of supported subscription formats: Base64 URI lists, Clash YAML, sing-box JSON, Xray JSON, WireGuard/AmneziaWG `.conf` files and share links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria://`, `hysteria2://`, `tuic://`, `snell://`, `wg://`, `awg://`, `ssh://`), incl. SIP003 plugins (simple-obfs, v2ray-plugin).
+  - URI decoding preserves literal `+`, IPv6 and distinct credentials/transports; exact duplicates have explicit counts. WireGuard files retain multiple peers and PSKs. sing-box groups/detours and compatible inline route sets retain their references and condition grouping.
   - Xray JSONC/Happ arrays: scoped tags, complete server/user expansion and compatible routing. Persistent per-profile reports explain skipped nodes, rules and options; unsupported server-verification requirements are rejected. Native Clash/Mihomo stays native.
   - Conversion reports can be saved or shared without source data. A separately
     confirmed export of the available source also includes unimported fields. This extra diagnostic copy stays in memory until the
     report is dismissed or replaced; reopening a saved profile report cannot recover it.
+  - Conversion limits depend on the pinned core: sing-box HTTP/H2 transport currently fails the local wire check and is rejected explicitly; unsupported custom trust anchors/SPKI requirements are never replaced with weaker TLS. See [verification and limitations](docs/compatibility-research.md) and the [converter plan](docs/converter-plan.md).
   - Per-subscription custom headers (e.g. a panel access token) — encrypted at rest together with the URL.
   - Global identity settings: custom `User-Agent`, `x-hwid` on/off + override, per-profile overrides with the precedence *profile > global > default*.
   - Content-aware UA fallback: validate every response, prefer balancing/routing content over a flat list, and continue after a partial conversion to seek a less lossy rich response.
@@ -52,13 +54,13 @@
   - Always-on VPN: system service restarts and `onRevoke` are handled correctly.
 - **One-tap import and ecosystem compatibility:**
   - Deep links: `happ://add/…`, `happ://routing/…`, `happ://crypt…` (passed through; proprietary link decryption is not implemented), `incy://add|import|crypt…`, `clash://install-config`, `clashmeta://`, `flclash://`, `v2rayng://install-sub`, `sing-box://import-remote`, plus "Share → Mihomet" from the browser.
-  - Honest `User-Agent: Mihomet/…` + `x-hwid` device-binding header on subscription fetches; `profile-title`, `New-Url`/`Fallback-Url` (auto-migration) and `Subscription-Userinfo` are parsed.
+  - Honest `User-Agent: Mihomet/…` + `x-hwid` device-binding header on subscription fetches; `profile-title`, `New-Url`/`Fallback-Url` (same-origin auto-migration) and `Subscription-Userinfo` are parsed.
   - Subscription formats: Base64 URI lists, Clash YAML, sing-box JSON, Xray JSON, vless/vmess/trojan/ss/hysteria(2)/tuic/ssh/snell/wg links.
 - **Per-App Proxy (split tunneling):**
   - Pick the apps to route through or around the proxy (whitelist and blacklist).
 - **Security by default:**
   - The core REST API listens on `127.0.0.1` only, with a random secret generated on first launch; the probe core gets a fresh random secret and port per run.
-  - LAN access disabled; subscription URLs and headers are encrypted (AndroidKeyStore).
+  - LAN access disabled; subscription URLs and headers are encrypted (AndroidKeyStore). New secret writes fail when encryption is unavailable; existing legacy data remains readable for migration. Panel URL migrations stay on the same scheme/host/effective port; changing origin requires an explicit URL edit.
   - External-link imports require explicit confirmation; panel hints (auto-select profile, per-app routing, mode switch) apply only after user consent.
   - The core binary is a patched build from [mihomet/core](https://github.com/mihomet/core), verified by sha256. In-app root-daemon updates additionally require a signed manifest and roll back on failure; VPN mode uses the core bundled in the APK.
   - In-app self-update with a fail-closed verifier: semver, version-info.json binding, versionCode monotonicity and signing-certificate equality before anything is installed.

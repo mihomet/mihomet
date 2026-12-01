@@ -21,6 +21,7 @@ object WarningLocalizer {
      * [localize] is the thin Context-based wrapper around this.
      */
     fun resolve(warning: ConversionWarning): Pair<Int, List<String?>> = when (warning) {
+        is ConversionWarning.ConversionLoss -> resolve(ConversionWarning.XrayLoss(warning.issue))
         is ConversionWarning.XrayLoss -> when (warning.issue.code) {
             ConversionIssueCode.INVALID_NODE -> R.string.conv_xray_invalid_node
             ConversionIssueCode.UNSUPPORTED_TRANSPORT -> R.string.conv_xray_transport

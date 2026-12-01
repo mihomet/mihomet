@@ -66,9 +66,12 @@ class TemplateCorpusTest {
     fun `quantum mihomo templates with many aliases parse`() {
         for (f in corpusDir().listFiles()!!.filter { it.name.contains("Quantum") }) {
             val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(f.readText())
-            val parsed = Yaml().load<Map<String, Any>>(outcome.yaml) as? Map<*, *>
-            assertTrue("Quantum template ${f.name} must parse", parsed != null)
-            assertTrue("Quantum template ${f.name} must yield rules", (parsed?.get("rules") as? List<*>)?.isNotEmpty() == true)
+            assertTrue("Quantum template must be detected structurally", outcome.format == "clash-yaml")
+            assertTrue("Aliases must be parsed without a YAML error", outcome.warnings.none {
+                it is org.mihomet.app.core.config.ConversionWarning.YamlError
+            })
+            // This is an unrendered skeleton, not an installable subscription.
+            assertTrue("Missing injected targets must be reported", outcome.warnings.isNotEmpty())
         }
     }
 }

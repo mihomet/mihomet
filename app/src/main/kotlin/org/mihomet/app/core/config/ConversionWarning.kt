@@ -14,6 +14,8 @@ package org.mihomet.app.core.config
  */
 sealed interface ConversionWarning {
 
+    data class ConversionLoss(val issue: ConversionIssue) : ConversionWarning
+
     data class XrayLoss(val issue: ConversionIssue) : ConversionWarning
 
     /** A share-link URI whose scheme is not recognized — the line was skipped. */
@@ -58,6 +60,7 @@ sealed interface ConversionWarning {
      * leave the process or be persisted; localized text never does.
      */
     fun toStableKey(): String = when (this) {
+        is ConversionLoss -> "conversion_loss|${issue.code.name}|${issue.path}"
         is XrayLoss -> "xray_loss|${issue.code.name}|${issue.path}"
         is UnrecognizedNode -> "unrecognized_node|$uri"
         is ProxyParseError -> "proxy_parse_error|$uri|${reason.orEmpty()}"
@@ -82,6 +85,9 @@ sealed interface ConversionWarning {
             val code = key.substringBefore('|')
             val body = key.substringAfter('|', "")
             return when (code) {
+                "conversion_loss" -> runCatching {
+                    ConversionLoss(ConversionIssue(ConversionIssueCode.valueOf(body.substringBefore('|')), body.substringAfter('|')))
+                }.getOrNull()
                 "xray_loss" -> runCatching {
                     XrayLoss(ConversionIssue(ConversionIssueCode.valueOf(body.substringBefore('|')), body.substringAfter('|')))
                 }.getOrNull()

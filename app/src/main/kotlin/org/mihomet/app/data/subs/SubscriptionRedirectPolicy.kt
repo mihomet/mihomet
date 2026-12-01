@@ -30,6 +30,14 @@ internal object SubscriptionRedirectPolicy {
         headers.filterKeys { it.equals("User-Agent", ignoreCase = true) }
     }
 
+    /** A persistent relocation must not turn the next refresh into a credentialed cross-origin request.
+     * Cross-origin changes require the user to edit the subscription URL explicitly.
+     */
+    fun persistentUrl(currentUrl: String, proposedUrl: String?): String {
+        val next = proposedUrl?.let { resolve(currentUrl, it) } ?: return currentUrl
+        return if (sameOrigin(currentUrl, next)) next else currentUrl
+    }
+
     private fun sameOrigin(first: String, second: String): Boolean = runCatching {
         val a = URI(first)
         val b = URI(second)

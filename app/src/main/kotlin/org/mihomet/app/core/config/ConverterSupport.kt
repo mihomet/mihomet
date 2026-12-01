@@ -12,6 +12,12 @@ import java.util.Base64
  */
 internal object ConverterSupport {
 
+    fun validReality(publicKey: String, shortId: String): Boolean {
+        val decoded = runCatching { Base64.getUrlDecoder().decode(publicKey) }.getOrNull()
+        return decoded?.size == 32 && shortId.length <= 16 && shortId.length % 2 == 0 &&
+            shortId.all { it in '0'..'9' || it.lowercaseChar() in 'a'..'f' }
+    }
+
     fun realityOptions(publicKey: String, shortId: String): Map<String, Any> = mapOf(
         "public-key" to publicKey.trimEnd('='),
         "short-id" to shortId,

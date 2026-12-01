@@ -20,25 +20,25 @@ internal object HappRoutingConverter {
     fun isHappRouting(str: String): Boolean {
         val trimmed = str.trim()
         if (trimmed.startsWith("happ://routing/", ignoreCase = true)) return true
-        if (trimmed.startsWith("{") && (
-                trimmed.contains("\"directSites\"", ignoreCase = true) ||
-                trimmed.contains("\"proxySites\"", ignoreCase = true) ||
-                trimmed.contains("\"blockSites\"", ignoreCase = true) ||
-                trimmed.contains("\"directIp\"", ignoreCase = true) ||
-                trimmed.contains("\"proxyIp\"", ignoreCase = true) ||
-                trimmed.contains("\"blockIp\"", ignoreCase = true)
-            )) {
-            return true
-        }
-        return false
+        return runCatching {
+            ConverterSupport.json.parseToJsonElement(trimmed).jsonObject.keys.any {
+                it.lowercase() in setOf("directsites", "proxysites", "blocksites", "directip", "proxyip", "blockip")
+            }
+        }.getOrDefault(false)
     }
 
-    fun convertHappRoutingToMihomoYaml(content: String): String {
+    fun convertHappRoutingToMihomoYaml(content: String): String = convert(content).yaml
+
+    fun convert(content: String): ConversionOutcome = runCatching { convertPayload(content) }.getOrElse {
+        ConversionOutcome("", listOf(ConversionWarning.ConversionLoss(ConversionIssue(ConversionIssueCode.UNSUPPORTED_RULE, "routing"))), ConversionReport(format = "happ-routing"), "happ-routing")
+    }
+
+    private fun convertPayload(content: String): ConversionOutcome {
         val trimmed = content.trim()
         val jsonPayload = if (trimmed.startsWith("happ://routing/", ignoreCase = true)) {
-            val rawPart = trimmed.substringAfter("://").substringAfter('/').substringAfter('/', "")
-                .substringBefore('#').substringBefore('?')
-            val unescaped = runCatching { URLDecoder.decode(rawPart, StandardCharsets.UTF_8.name()) }.getOrDefault(rawPart)
+            val body = trimmed.substringAfter("://").substringAfter('/').substringBefore('#').substringBefore('?')
+            val rawPart = if (body.substringBefore('/').lowercase() in setOf("add", "onadd")) body.substringAfter('/') else body
+            val unescaped = runCatching { URLDecoder.decode(rawPart.replace("+", "%2B"), StandardCharsets.UTF_8.name()) }.getOrDefault(rawPart)
             if (unescaped.startsWith("{")) unescaped else ConverterSupport.decodeBase64(unescaped)
         } else if (trimmed.startsWith("{")) {
             trimmed
@@ -48,64 +48,35 @@ internal object HappRoutingConverter {
 
         val root = runCatching {
             ConverterSupport.json.parseToJsonElement(jsonPayload).jsonObject
-        }.getOrNull() ?: return content
+        }.getOrNull() ?: error("Invalid routing payload")
 
         val fields = root.entries.associate { (k, v) -> k.lowercase() to v }
         val rules = mutableListOf<String>()
+        val issues = mutableListOf<ConversionIssue>()
+        var sourceRules = 0
+        var importedRules = 0
 
-        fun extractList(key: String): List<String> {
-            val elem = fields[key] ?: return emptyList()
-            return when {
-                elem is JsonArray -> elem.mapNotNull { if (it is JsonPrimitive) it.contentOrNull else null }
-                elem is JsonPrimitive -> elem.content.split(',').map { it.trim() }
-                else -> emptyList()
-            }.filter { it.isNotBlank() }
-        }
-
-        fun addRuleEntries(items: List<String>, target: String) {
-            for (item in items) {
-                val clean = item.trim()
-                if (clean.isBlank()) continue
-                when {
-                    clean.startsWith("geosite:", ignoreCase = true) -> {
-                        rules.add("GEOSITE,${clean.substringAfter(':').uppercase()},$target")
-                    }
-                    clean.startsWith("geoip:", ignoreCase = true) -> {
-                        rules.add("GEOIP,${clean.substringAfter(':').uppercase()},$target")
-                    }
-                    clean.startsWith("domain:", ignoreCase = true) -> {
-                        rules.add("DOMAIN,${clean.substringAfter(':')},$target")
-                    }
-                    clean.startsWith("full:", ignoreCase = true) -> {
-                        rules.add("DOMAIN,${clean.substringAfter(':')},$target")
-                    }
-                    clean.startsWith("keyword:", ignoreCase = true) -> {
-                        rules.add("DOMAIN-KEYWORD,${clean.substringAfter(':')},$target")
-                    }
-                    clean.startsWith("regexp:", ignoreCase = true) -> {
-                        rules.add("DOMAIN-REGEX,${clean.substringAfter(':')},$target")
-                    }
-                    clean.contains('/') || clean.matches(Regex("\\d+\\.\\d+\\.\\d+\\.\\d+.*")) -> {
-                        val cidr = if (!clean.contains('/')) "$clean/32" else clean
-                        rules.add("IP-CIDR,$cidr,$target,no-resolve")
-                    }
-                    clean.contains(':') && clean.contains("::") -> {
-                        val cidr = if (!clean.contains('/')) "$clean/128" else clean
-                        rules.add("IP-CIDR6,$cidr,$target,no-resolve")
-                    }
-                    else -> {
-                        rules.add("DOMAIN-SUFFIX,$clean,$target")
-                    }
-                }
+        fun addEntries(key: String, target: String) {
+            val elem = fields[key] ?: return
+            val candidates = when (elem) {
+                is JsonArray -> elem.toList()
+                is JsonPrimitive -> elem.content.split(',').map(::JsonPrimitive)
+                else -> listOf(elem)
+            }
+            sourceRules += candidates.size
+            candidates.forEachIndexed { index, item ->
+                val value = (item as? JsonPrimitive)?.contentOrNull?.trim()
+                val converted = value?.let { convertRule(it, target) }
+                if (converted == null) issues.add(ConversionIssue(ConversionIssueCode.UNSUPPORTED_RULE, "$key[$index]"))
+                else { rules.add(converted); importedRules++ }
             }
         }
-
-        addRuleEntries(extractList("directsites"), "DIRECT")
-        addRuleEntries(extractList("directip"), "DIRECT")
-        addRuleEntries(extractList("blocksites"), "REJECT")
-        addRuleEntries(extractList("blockip"), "REJECT")
-        addRuleEntries(extractList("proxysites"), "GLOBAL")
-        addRuleEntries(extractList("proxyip"), "GLOBAL")
+        addEntries("directsites", "DIRECT")
+        addEntries("directip", "DIRECT")
+        addEntries("blocksites", "REJECT")
+        addEntries("blockip", "REJECT")
+        addEntries("proxysites", "GLOBAL")
+        addEntries("proxyip", "GLOBAL")
 
         val isGlobal = fields["globalproxy"]?.jsonPrimitive?.contentOrNull?.lowercase() != "false"
         if (isGlobal) {
@@ -118,10 +89,36 @@ internal object HappRoutingConverter {
             "rules" to rules
         )
 
-        return DumperOptions().let { opt ->
+        if (fields.keys.any { it !in setOf("name", "globalproxy", "directsites", "directip", "blocksites", "blockip", "proxysites", "proxyip") }) {
+            issues.add(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "routing.options"))
+        }
+        val yaml = DumperOptions().let { opt ->
             opt.defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
             opt.isPrettyFlow = true
             Yaml(opt).dump(yamlMap)
         }
+        val report = ConversionReport("happ-routing", sourceRules = sourceRules, importedRules = importedRules, issues = issues)
+        return ConversionOutcome(yaml, issues.map { ConversionWarning.ConversionLoss(it) }, report, "happ-routing")
     }
+    private fun convertRule(value: String, target: String): String? {
+        if (value.isBlank() || value.any { it.isISOControl() }) return null
+        if (value.startsWith("regexp:", true)) {
+            return MihomoRuleSyntax.nativeRegex(value.substringAfter(':'))?.let { "DOMAIN-REGEX,$it,$target" }
+        }
+        if (value.any { it in ",()" }) return null
+        val prefix = value.substringBefore(':').lowercase()
+        val body = value.substringAfter(':', value)
+        return when (prefix) {
+            "geosite", "geoip" -> if (body.matches(Regex("[a-zA-Z0-9_@!-]+"))) "${prefix.uppercase()},${body.uppercase()},$target" else null
+            "full", "domain" -> body.takeIf(::validDomain)?.let { "DOMAIN,$it,$target" }
+            "keyword" -> body.takeIf(String::isNotBlank)?.let { "DOMAIN-KEYWORD,$it,$target" }
+            else -> if (':' in value || '/' in value || value.matches(Regex("[0-9.]+"))) {
+                MihomoRuleSyntax.ipTerm(false, value)?.let { "$it,$target,no-resolve" }
+            } else value.takeIf(::validDomain)?.let { "DOMAIN-SUFFIX,$it,$target" }
+        }
+    }
+
+    private fun validDomain(value: String): Boolean = value.isNotBlank() &&
+        value.length <= 253 && value.none { it.isWhitespace() || it in ":/?#" }
+
 }

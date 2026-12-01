@@ -54,15 +54,15 @@ class WireGuardUriTest {
         assertEquals("wireguard", proxy["type"])
         assertEquals("203.0.113.10", proxy["server"])
         // SnakeYAML round-trip may reload small longs as Integer
-        assertEquals(4, proxy["junk-packet-count"])
-        assertEquals(40, proxy["junk-packet-min-size"])
-        assertEquals(70, proxy["junk-packet-max-size"])
-        assertEquals(15, proxy["init-packet-junk-size"])
-        assertEquals(16, proxy["response-packet-junk-size"])
-        assertEquals(1234567L, (proxy["init-packet-magic-header"] as Number).toLong())
-        assertEquals(2345678L, (proxy["response-packet-magic-header"] as Number).toLong())
-        assertEquals(3456789L, (proxy["transport-packet-magic-header"] as Number).toLong())
-        assertEquals(4567890L, (proxy["under-load-packet-magic-header"] as Number).toLong())
+        assertEquals(4, (proxy["amnezia-wg-option"] as Map<String, Any>)["jc"])
+        assertEquals(40, (proxy["amnezia-wg-option"] as Map<String, Any>)["jmin"])
+        assertEquals(70, (proxy["amnezia-wg-option"] as Map<String, Any>)["jmax"])
+        assertEquals(15, (proxy["amnezia-wg-option"] as Map<String, Any>)["s1"])
+        assertEquals(16, (proxy["amnezia-wg-option"] as Map<String, Any>)["s2"])
+        assertEquals("1234567", (proxy["amnezia-wg-option"] as Map<String, Any>)["h1"])
+        assertEquals("2345678", (proxy["amnezia-wg-option"] as Map<String, Any>)["h2"])
+        assertEquals("3456789", (proxy["amnezia-wg-option"] as Map<String, Any>)["h3"])
+        assertEquals("4567890", (proxy["amnezia-wg-option"] as Map<String, Any>)["h4"])
     }
 
     @Test
@@ -78,8 +78,8 @@ class WireGuardUriTest {
         val proxies = parsed["proxies"] as List<Map<String, Any>>
         val proxy = proxies.first()
         assertEquals("wireguard", proxy["type"])
-        assertEquals(4, proxy["junk-packet-count"])
-        assertEquals(1234567L, (proxy["init-packet-magic-header"] as Number).toLong())
+        assertEquals(4, (proxy["amnezia-wg-option"] as Map<String, Any>)["jc"])
+        assertEquals("1234567", (proxy["amnezia-wg-option"] as Map<String, Any>)["h1"])
         assertNotNull(parsed["proxy-groups"])
     }
 

@@ -59,12 +59,13 @@ class WireGuardConfFileTest {
         assertEquals(1, proxies.size)
         val proxy = proxies.first()
         assertEquals("wireguard", proxy["type"])
-        assertEquals("203.0.113.10", proxy["server"])
-        assertEquals(51820, proxy["port"])
-        assertEquals("bXlQdWJsaWNLZXlGb3JUZXN0Tm9kZUFhYmJjY2RkZGU9", proxy["public-key"])
-        assertEquals(4, proxy["junk-packet-count"])
+        val peer = (proxy["peers"] as List<Map<String, Any>>).single()
+        assertEquals("203.0.113.10", peer["server"])
+        assertEquals(51820, peer["port"])
+        assertEquals("bXlQdWJsaWNLZXlGb3JUZXN0Tm9kZUFhYmJjY2RkZGU9", peer["public-key"])
+        assertEquals(4, (proxy["amnezia-wg-option"] as Map<String, Any>)["jc"])
         // SnakeYAML round-trip may reload small longs as Integer
-        assertEquals(1234567L, (proxy["init-packet-magic-header"] as Number).toLong())
+        assertEquals("1234567", (proxy["amnezia-wg-option"] as Map<String, Any>)["h1"])
     }
 
     @Test

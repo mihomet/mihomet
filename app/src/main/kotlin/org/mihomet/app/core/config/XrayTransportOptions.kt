@@ -21,6 +21,8 @@ internal object XrayTransportOptions {
         }
         val network = network(stream)
         val security = stream.text("security")
+        // Unlike Xray, the pinned Mihomo Trojan adapter always establishes TLS.
+        if (protocol == "trojan" && security in setOf("", "none")) return false
         if (protocol in setOf("shadowsocks", "wireguard") && security !in setOf("", "none")) return false
         if (protocol in setOf("http", "socks") && security !in setOf("", "none", "tls")) return false
         return (allowed == null || network in allowed) && security in setOf("", "none", "tls", "reality", "xtls") &&
@@ -31,20 +33,19 @@ internal object XrayTransportOptions {
         if (stream.text("security") != "reality") return true
         val reality = stream.obj("realitySettings")
         val key = reality.text("publicKey").ifBlank { reality.text("password") }
-        val decoded = runCatching { java.util.Base64.getUrlDecoder().decode(key) }.getOrNull()
-        val shortId = reality.text("shortId")
-        return decoded?.size == 32 && shortId.length <= 16 && shortId.length % 2 == 0 &&
-            shortId.all { it in '0'..'9' || it.lowercaseChar() in 'a'..'f' }
+        return ConverterSupport.validReality(key, reality.text("shortId"))
     }
 
     fun apply(map: MutableMap<String, Any>, protocol: String, settings: JsonObject, stream: JsonObject, omitted: (String) -> Unit) {
         val knownStream = setOf("network", "method", "security", "tlsSettings", "xtlsSettings", "realitySettings", "tcpSettings", "rawSettings", "wsSettings", "grpcSettings", "xhttpSettings", "splithttpSettings", "httpSettings", "httpupgradeSettings", "kcpSettings", "mkcpSettings", "sockopt", "allowInsecure", "hysteriaSettings")
         stream.keys.filterNot { it in knownStream }.forEach { omitted("streamSettings.${XraySourceFields.safeName(it)}") }
-        stream.obj("sockopt").keys.filterNot { it == "dialerProxy" }.forEach { omitted("streamSettings.sockopt.${XraySourceFields.safeName(it)}") }
+        XraySocketOptions.apply(map, stream.obj("sockopt"), omitted)
         val security = stream.text("security")
         val tls = if (security in setOf("tls", "xtls")) stream.obj("tlsSettings").ifEmpty { stream.obj("xtlsSettings") }
             else JsonObject(emptyMap())
-        validateTlsVerification(tls)
+        val verification = XrayTlsVerification.options(tls)
+        require(verification.isEmpty() || protocol in setOf("vless", "vmess", "trojan", "http", "socks"))
+        map.putAll(verification)
         if (security == "tls") {
             val allowInsecure = (tls["allowInsecure"] as? JsonPrimitive)?.booleanOrNull
                 ?: (stream["allowInsecure"] as? JsonPrimitive)?.booleanOrNull ?: false
@@ -77,7 +78,7 @@ internal object XrayTransportOptions {
             reality.keys.filterNot { it in setOf("publicKey", "password", "shortId", "serverName", "fingerprint", "show", "spiderX", "mldsa65Verify") }
                 .forEach { omitted("streamSettings.realitySettings.${XraySourceFields.safeName(it)}") }
         }
-        tls.keys.filterNot { it in setOf("serverName", "allowInsecure", "alpn", "fingerprint", "certificates") }
+        tls.keys.filterNot { it in setOf("serverName", "allowInsecure", "alpn", "fingerprint", "certificates") + XrayTlsVerification.mappedKeys }
             .forEach { omitted("streamSettings.tlsSettings.${XraySourceFields.safeName(it)}") }
         if (stream.text("security") == "xtls") omitted("streamSettings.security")
         settings.text("packetEncoding").takeIf { it.isNotBlank() }?.let {
@@ -98,16 +99,6 @@ internal object XrayTransportOptions {
         if (network == "grpc" && (stream.obj("grpcSettings")["multiMode"] as? JsonPrimitive)?.booleanOrNull == true) {
             map["grpc-opts"] = (map["grpc-opts"] as? Map<*, *>).orEmpty().filterKeys { it != "grpc-multi-mode" }
             omitted("streamSettings.grpcSettings.multiMode")
-        }
-    }
-
-    private fun validateTlsVerification(tls: JsonObject) {
-        val certificates = tls["certificates"]
-        require(certificates == null || certificates is JsonNull || certificates is JsonArray && certificates.isEmpty())
-        require((tls["disableSystemRoot"] as? JsonPrimitive)?.booleanOrNull != true)
-        for (key in listOf("pinnedPeerCertSha256", "pinnedPeerCertificateChainSha256", "pinnedPeerCertificateSha256", "pinnedPeerCertificatePublicKeySha256", "verifyPeerCertByName")) {
-            val value = tls[key] ?: continue
-            require(value is JsonNull || value is JsonArray && value.isEmpty() || value is JsonPrimitive && value.content.isBlank())
         }
     }
 
@@ -175,14 +166,16 @@ internal object XrayTransportOptions {
         val security = source.text("security")
         require(security in setOf("", "none", "tls", "reality"))
         val tls = if (security == "tls") source.obj("tlsSettings") else JsonObject(emptyMap())
-        validateTlsVerification(tls)
+        result["fingerprint"] = ""
+        result["name-cert-verify"] = ""
+        result.putAll(XrayTlsVerification.options(tls))
         result["tls"] = security in setOf("tls", "reality")
         result["servername"] = tls.text("serverName").ifBlank { server }
         result["skip-cert-verify"] = (tls["allowInsecure"] as? JsonPrimitive)?.booleanOrNull == true
         result["client-fingerprint"] = if (security == "tls") tls.text("fingerprint").ifBlank { "chrome" } else ""
         result["alpn"] = tls.array("alpn").map { p -> p.jsonPrimitive.content }
         result["reality-opts"] = mapOf("public-key" to "")
-        tls.keys.filterNot { it in setOf("serverName", "allowInsecure", "alpn", "fingerprint", "certificates") }
+        tls.keys.filterNot { it in setOf("serverName", "allowInsecure", "alpn", "fingerprint", "certificates") + XrayTlsVerification.mappedKeys }
             .forEach { omitted("$path.tlsSettings.${XraySourceFields.safeName(it)}") }
         val reality = if (security == "reality") source.obj("realitySettings") else JsonObject(emptyMap())
         if (security == "reality") {

@@ -545,4 +545,5 @@
     <string name="diagnostic_source_warning">Исходник может содержать ссылки подписок, учётные данные, токены доступа, адреса узлов и другие чувствительные настройки. Передавайте его только доверенному человеку.</string>
     <string name="diagnostic_source_confirm">Экспортировать исходник</string>
     <string name="diagnostic_source_cancel">Отмена</string>
+    <string name="conversion_report_unavailable">Для этого импорта нет подробного отчёта. Отсутствие потерь не подтверждено.</string>
 </resources>

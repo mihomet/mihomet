@@ -1,104 +1,88 @@
 package org.mihomet.app.core.config
 
-/**
- * WireGuard / AmneziaWG .conf file parser (INI-style format used by the official
- * WG and AmneziaWG apps, distributed by panels as local files).
- *
- * Produces a mihomo wireguard outbound map, including AmneziaWG obfuscation
- * parameters when present (Jc, Jmin, Jmax, S1, S2, H1–H4).
- */
+import org.yaml.snakeyaml.DumperOptions
+import org.yaml.snakeyaml.Yaml
+
+/** INI interfaces become one native WireGuard outbound with all representable peers. */
 object WireGuardConfParser {
+    fun isWireGuardConf(content: String): Boolean =
+        Regex("(?im)^\\s*\\[interface]\\s*(?:[#;].*)?$").containsMatchIn(content)
 
-    fun isWireGuardConf(content: String): Boolean {
-        val trimmed = content.trim()
-        return trimmed.startsWith("[Interface]") || trimmed.startsWith("[interface]") ||
-                (trimmed.contains("[Peer]") || trimmed.contains("[peer]")) &&
-                trimmed.contains("PrivateKey", ignoreCase = true)
+    fun parse(content: String, name: String): Map<String, Any> = read(content, name, mutableListOf())
+        ?: throw IllegalArgumentException("Invalid WireGuard interface")
+
+    internal fun convert(content: String): ConversionOutcome {
+        val issues = mutableListOf<ConversionIssue>()
+        val proxy = runCatching { read(content, "WireGuard", issues) }.getOrNull()
+        if (proxy == null && issues.isEmpty()) issues.add(ConversionIssue(ConversionIssueCode.INVALID_NODE, "interface"))
+        val report = ConversionReport("wireguard", 1, if (proxy == null) 0 else 1, issues = issues.distinct())
+        val yaml = if (proxy == null) "" else Yaml(DumperOptions().apply { defaultFlowStyle = DumperOptions.FlowStyle.BLOCK })
+            .dump(mapOf("proxies" to listOf(proxy)))
+        return ConversionOutcome(yaml, report.issues.map { ConversionWarning.ConversionLoss(it) }, report, "wireguard")
     }
 
-    fun parse(content: String, name: String): Map<String, Any> {
-        val interface_ = mutableMapOf<String, String>()
-        val peers = mutableListOf<Map<String, String>>()
+    private fun read(content: String, name: String, issues: MutableList<ConversionIssue>): Map<String, Any>? {
+        val iface = linkedMapOf<String, String>()
+        val peers = mutableListOf<MutableMap<String, String>>()
         var current: MutableMap<String, String>? = null
-
-        for (rawLine in content.lines()) {
-            val line = rawLine.trim()
+        content.lineSequence().forEach { raw ->
+            val line = raw.substringBefore('#').trim()
+            if (line.isBlank() || line.startsWith(';')) return@forEach
             when {
-                line.equals("[Interface]", ignoreCase = true) -> {
-                    current = interface_
-                }
-                line.equals("[Peer]", ignoreCase = true) -> {
-                    current = mutableMapOf<String, String>().also { peers.add(it) }
-                }
-                line.startsWith("[") -> { current = null }
-                else -> {
-                    val target = current ?: continue
-                    val eq = line.indexOf('=')
-                    if (eq > 0) {
-                        val key = line.substring(0, eq).trim()
-                        val value = line.substring(eq + 1).trim()
-                        if (key.isNotBlank() && value.isNotBlank()) target[key] = value
-                    }
+                line.equals("[Interface]", true) -> current = iface
+                line.equals("[Peer]", true) -> current = linkedMapOf<String, String>().also(peers::add)
+                line.startsWith('[') -> { current = null; issues.add(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "sections")) }
+                '=' in line -> current?.let { fields ->
+                    val key = line.substringBefore('=').trim().lowercase()
+                    val value = line.substringAfter('=').trim()
+                    fields[key] = if (key in setOf("address", "allowedips", "dns") && key in fields) fields[key] + "," + value else value
                 }
             }
         }
-
-        val map = mutableMapOf<String, Any>(
-            "name" to name,
-            "type" to "wireguard",
-            "server" to "",
-            "port" to 51820
-        )
-
-        // Interface fields. mihomo's wireguard outbound takes a BARE ip (the
-        // CIDR form "10.88.0.6/32" fails netip parsing) and has no `dns` field
-        // — DNS stays in the global dns section.
-        interface_["PrivateKey"]?.let { map["private-key"] = it }
-        interface_["Address"]?.let { raw ->
-            val addrs = raw.split(",").map { a -> a.trim() }.filter { it.isNotBlank() }
-            val v4 = addrs.firstOrNull { !it.contains(":") }
-            val v6 = addrs.firstOrNull { it.contains(":") }
-            v4?.let { map["ip"] = it.substringBefore('/') }
-            v6?.let { map["ipv6"] = it.substringBefore('/') }
+        val key = iface["privatekey"]?.takeIf(String::isNotBlank) ?: return null
+        val addresses = iface["address"].orEmpty().split(',').map(String::trim).filter(String::isNotBlank)
+        if (addresses.isEmpty() || addresses.any { MihomoRuleSyntax.ipTerm(false, it) == null }) return null
+        if (addresses.count { ':' in it } > 1 || addresses.count { ':' !in it } > 1) {
+            issues.add(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "interface.address"))
         }
-        interface_["MTU"]?.toIntOrNull()?.let { map["mtu"] = it }
-
-        // AmneziaWG obfuscation parameters (optional)
-        interface_["Jc"]?.toIntOrNull()?.let { map["junk-packet-count"] = it }
-        interface_["Jmin"]?.toIntOrNull()?.let { map["junk-packet-min-size"] = it }
-        interface_["Jmax"]?.toIntOrNull()?.let { map["junk-packet-max-size"] = it }
-        interface_["S1"]?.toIntOrNull()?.let { map["init-packet-junk-size"] = it }
-        interface_["S2"]?.toIntOrNull()?.let { map["response-packet-junk-size"] = it }
-        interface_["H1"]?.toLongOrNull()?.let { map["init-packet-magic-header"] = it }
-        interface_["H2"]?.toLongOrNull()?.let { map["response-packet-magic-header"] = it }
-        interface_["H3"]?.toLongOrNull()?.let { map["transport-packet-magic-header"] = it }
-        interface_["H4"]?.toLongOrNull()?.let { map["under-load-packet-magic-header"] = it }
-
-        // First peer: endpoint becomes server:port, pubkey becomes public-key
-        val peer = peers.firstOrNull()
-        if (peer != null) {
-            peer["PublicKey"]?.let { map["public-key"] = it }
-            peer["PresharedKey"]?.let { map["preshared-key"] = it }
-            peer["Endpoint"]?.let { endpoint ->
-                val (host, port) = parseEndpoint(endpoint)
-                map["server"] = host
-                map["port"] = port
-            }
-            peer["AllowedIPs"]?.let { map["allowed-ips"] = it.split(",").map { ip -> ip.trim() } }
-            // Keepalive is a PEER setting in the wg file format (often placed after
-            // AllowedIPs, as real panels do) — also accept the Interface form.
-            (peer["PersistentKeepalive"] ?: interface_["PersistentKeepalive"])
-                ?.toIntOrNull()?.let { map["persistent-keepalive"] = it }
+        val map = linkedMapOf<String, Any>("name" to name, "type" to "wireguard", "private-key" to key, "udp" to true)
+        addresses.firstOrNull { ':' !in it }?.let { map["ip"] = it.substringBefore('/') }
+        addresses.firstOrNull { ':' in it }?.let { map["ipv6"] = it.substringBefore('/') }
+        iface["mtu"]?.let { map["mtu"] = requireNotNull(it.toIntOrNull()).also { mtu -> require(mtu > 0) } }
+        iface["dns"]?.let { map["dns"] = it.split(',').map(String::trim) }
+        val awgKeys = setOf("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5", "j1", "j2", "j3", "itime")
+        val awg = iface.filterKeys { it in awgKeys }.mapValues { (k, v) ->
+            if (k in setOf("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "itime")) requireNotNull(v.toIntOrNull()) else v
         }
-
+        if (awg.isNotEmpty()) map["amnezia-wg-option"] = awg
+        iface.keys.filterNot { it in setOf("privatekey", "address", "mtu", "dns", "persistentkeepalive") + awgKeys }
+            .forEach { issues.add(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "interface.options")) }
+        val valid = peers.mapIndexedNotNull { index, peer ->
+            val node = runCatching {
+                val endpoint = requireNotNull(peer["endpoint"])
+                val host = endpoint.substringBeforeLast(':').removeSurrounding("[", "]")
+                val port = endpoint.substringAfterLast(':').toIntOrNull()
+                require(':' in endpoint && host.isNotBlank() && port in 1..65535)
+                val publicKey = requireNotNull(peer["publickey"]?.takeIf(String::isNotBlank))
+                val allowed = requireNotNull(peer["allowedips"]).split(',').map(String::trim)
+                require(allowed.isNotEmpty() && allowed.all { MihomoRuleSyntax.ipTerm(false, it) != null })
+                linkedMapOf<String, Any>("server" to host, "port" to requireNotNull(port), "public-key" to publicKey, "allowed-ips" to allowed).apply {
+                    peer["presharedkey"]?.let { put("pre-shared-key", it) }
+                }
+            }.getOrNull()
+            if (node == null) issues.add(ConversionIssue(ConversionIssueCode.INVALID_NODE, "peers[$index]"))
+            peer.keys.filterNot { it in setOf("endpoint", "publickey", "presharedkey", "allowedips", "persistentkeepalive") }
+                .forEach { issues.add(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "peers[$index].options")) }
+            node?.let { it to (peer["persistentkeepalive"] ?: iface["persistentkeepalive"] ?: "0") }
+        }
+        if (valid.isEmpty()) return null
+        // The pinned adapter has one global keepalive; differing per-peer intervals cannot be preserved.
+        val keepalive = valid.map { it.second.toIntOrNull() }.distinct()
+        if (keepalive.size != 1 || keepalive.single() !in 0..65535) {
+            issues.add(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "peers.persistentKeepalive")); return null
+        }
+        map["persistent-keepalive"] = requireNotNull(keepalive.single())
+        map["peers"] = valid.map { it.first }
         return map
-    }
-
-    private fun parseEndpoint(endpoint: String): Pair<String, Int> {
-        val lastColon = endpoint.lastIndexOf(':')
-        if (lastColon == -1) return endpoint to 51820
-        val host = endpoint.substring(0, lastColon).removeSurrounding("[", "]")
-        val port = endpoint.substring(lastColon + 1).toIntOrNull() ?: 51820
-        return host to port
     }
 }

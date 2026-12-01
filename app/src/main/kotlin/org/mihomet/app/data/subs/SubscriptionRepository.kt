@@ -213,7 +213,7 @@ class SubscriptionRepository(
                         attemptPayload = payload
                         val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(payload)
                         lastConvertedOutcome = outcome
-                        if (!ProfileValidation.isValid(outcome.yaml)) {
+                        if (!validForStorage(outcome.yaml)) {
                             throw AppException(
                                 AppErrorCode.IMPORT_NO_COMPATIBLE_CONFIG,
                                 sourcePayload = payload,
@@ -396,7 +396,7 @@ class SubscriptionRepository(
     ): ProfileRefreshResult = withContext(Dispatchers.IO) {
         importMutex.withLock {
             val outcome = enrichOutcome(download.outcome)
-            if (!ProfileValidation.isValid(outcome.yaml)) {
+            if (!validForStorage(outcome.yaml)) {
                 throw AppException(
                     AppErrorCode.REFRESH_REJECTED_INVALID_CONFIG,
                     sourcePayload = download.sourcePayload,
@@ -404,7 +404,7 @@ class SubscriptionRepository(
                     conversionWarnings = outcome.warnings
                 )
             }
-            val effectiveUrl = download.meta.redirectUrl ?: url
+            val effectiveUrl = SubscriptionRedirectPolicy.persistentUrl(url, download.meta.redirectUrl)
             val encryptedUrl: String
             val encryptedHeaders: String
             try {
@@ -458,6 +458,14 @@ class SubscriptionRepository(
         }
     }
 
+    private suspend fun validForStorage(yaml: String): Boolean {
+        if (!ProfileValidation.isValid(yaml)) return false
+        val settings = settingsRepository.settingsFlow.first()
+        return runCatching {
+            ProfileValidation.isValid(ConfigGenerator.generateRuntimeConfig(yaml, settings))
+        }.getOrDefault(false)
+    }
+
     private fun enrichOutcome(outcome: ConversionOutcome): ConversionOutcome = outcome.copy(
         warnings = (outcome.warnings + ConfigGenerator.profileKeyWarnings(outcome.yaml)).distinct()
     )
@@ -481,7 +489,7 @@ class SubscriptionRepository(
         // + `rules: []` from a broken panel) — the core would route everything
         // to DIRECT while the UI shows "connected". On rejection the profile
         // file and all metadata below are left untouched.
-        if (!ProfileValidation.isValid(download.outcome.yaml)) {
+        if (!validForStorage(download.outcome.yaml)) {
             throw AppException(
                 AppErrorCode.REFRESH_REJECTED_INVALID_CONFIG,
                 sourcePayload = download.sourcePayload,
@@ -489,9 +497,7 @@ class SubscriptionRepository(
                 conversionWarnings = download.outcome.warnings
             )
         }
-        // Panel-initiated subscription relocation (New-Url / Fallback-Url): auto-migrate.
-        val migratedUrl = download.meta.redirectUrl
-            ?.takeIf { !it.equals(url, ignoreCase = true) } ?: url
+        val migratedUrl = SubscriptionRedirectPolicy.persistentUrl(url, download.meta.redirectUrl)
         // External audit N07-2: encryption now fails closed
         // (SecretsCipher.SecretEncryptException) when the Keystore key is
         // unavailable while encrypted data exists. Encrypt BEFORE any write, so
@@ -516,7 +522,7 @@ class SubscriptionRepository(
                 // The row may have changed while HTTP was pending; never restore its old selection/settings.
                 atomicWriteText(File(current.filePath), download.outcome.yaml)
                 current.copy(
-                    url = encryptedUrl,
+                    url = if (current.url == profile.url) encryptedUrl else current.url,
                     lastUpdated = System.currentTimeMillis(),
                     uploadUsed = quota?.uploadUsed ?: current.uploadUsed,
                     downloadUsed = quota?.downloadUsed ?: current.downloadUsed,

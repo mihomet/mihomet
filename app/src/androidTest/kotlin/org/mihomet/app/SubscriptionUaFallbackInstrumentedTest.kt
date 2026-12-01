@@ -192,9 +192,9 @@ class SubscriptionUaFallbackInstrumentedTest {
         enqueueThreeChannels()
         val url = server.url("/sub/walk").toString()
         repo.downloadAndConvert(url)
-        val req1 = server.takeRequest()
-        val req2 = server.takeRequest()
-        val req3 = server.takeRequest()
+        val req1 = requireNotNull(server.takeRequest(10, TimeUnit.SECONDS))
+        val req2 = requireNotNull(server.takeRequest(10, TimeUnit.SECONDS))
+        val req3 = requireNotNull(server.takeRequest(10, TimeUnit.SECONDS))
         // APP_USER_AGENT is "Mihomet/<version>..." — case-insensitive contains
         assertTrue(req1.getHeader("User-Agent")!!.contains("mihomet", ignoreCase = true))
         assertTrue(req2.getHeader("User-Agent")!!.contains("mihomo", ignoreCase = true))
@@ -246,13 +246,14 @@ class SubscriptionUaFallbackInstrumentedTest {
             val edited = dao.getProfileById(first.id)!!.copy(
                 name = "Edited", customHeaders = SecretsCipher.encryptIfSecret("""{"X-Fixture":"new"}"""),
                 overridePatch = "log-level: warning",
-                updateIntervalHours = 24, uploadUsed = 555
+                updateIntervalHours = 24, uploadUsed = 555, url = SecretsCipher.encrypt(server.url("/sub/manually-edited").toString())
             )
             dao.updateProfile(edited)
             release.countDown()
             val updated = refresh.await().getOrThrow().profile
             assertEquals("Edited", updated.name)
             assertEquals(edited.customHeaders, updated.customHeaders)
+            assertEquals(edited.url, updated.url)
             assertEquals(edited.overridePatch, updated.overridePatch)
             assertEquals(24, updated.updateIntervalHours)
             assertEquals(555L, updated.uploadUsed)
@@ -294,4 +295,63 @@ class SubscriptionUaFallbackInstrumentedTest {
             File(profile.filePath).delete()
         }
     }
+    @Test
+    fun persistentMigrationNeverCarriesAuthenticationToAnotherOrigin() = runBlocking {
+        val otherOrigin = MockWebServer().apply { start() }
+        val files = mutableListOf<File>()
+        try {
+            for (header in listOf("New-Url", "Fallback-Url")) {
+                server.dispatcher = object : Dispatcher() {
+                    override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) =
+                        MockResponse().setBody(richXray).addHeader(header, otherOrigin.url("/must-not-receive-secrets"))
+                }
+                val original = server.url("/sub/migration-$header").toString()
+                val headers = """{"User-Agent":"fixture","Authorization":"Bearer private-test-token","X-Panel":"private-panel"}"""
+                val download = repo.downloadAndConvert(original, headers)
+                val added = repo.addProfile("Migration", ProfileType.REMOTE, download, original, headers).profile
+                files.add(File(added.filePath))
+                assertEquals(original, SecretsCipher.decrypt(added.url))
+                val updated = repo.refreshProfileWithOutcome(added).getOrThrow().profile
+                assertEquals(original, SecretsCipher.decrypt(updated.url))
+                assertEquals(headers, SecretsCipher.decrypt(updated.customHeaders))
+                assertEquals(0, otherOrigin.requestCount)
+                repeat(2) {
+                    val request = server.takeRequest(5, TimeUnit.SECONDS)!!
+                    assertEquals("Bearer private-test-token", request.getHeader("Authorization"))
+                    assertEquals("private-panel", request.getHeader("X-Panel"))
+                }
+            }
+        } finally {
+            files.forEach(File::delete)
+            otherOrigin.shutdown()
+        }
+    }
+
+    @Test
+    fun sameOriginMigrationPersistsAndFailedRefreshPreservesTheWholeProfile() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) =
+                if (request.path == "/sub/original") MockResponse().setBody(richXray).addHeader("New-Url", server.url("/sub/moved"))
+                else MockResponse().setBody("proxies: [{name: broken, type: unsupported}] ")
+                    .addHeader("Subscription-Userinfo", "download=999; total=1000")
+                    .addHeader("profile-update-interval", "48")
+        }
+        val url = server.url("/sub/original").toString()
+        val headers = """{"User-Agent":"fixture","Authorization":"private-token"}"""
+        val download = repo.downloadAndConvert(url, headers)
+        val profile = repo.addProfile("Same origin", ProfileType.REMOTE, download, url, headers).profile
+        val file = File(profile.filePath)
+        try {
+            assertEquals(server.url("/sub/moved").toString(), SecretsCipher.decrypt(profile.url))
+            val before = file.readBytes()
+            assertTrue(repo.refreshProfileWithOutcome(profile).isFailure)
+            assertEquals(profile, db.profileDao().getProfileById(profile.id))
+            assertTrue(before.contentEquals(file.readBytes()))
+            server.takeRequest(5, TimeUnit.SECONDS)
+            assertEquals("/sub/moved", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
+        } finally {
+            file.delete()
+        }
+    }
+
 }

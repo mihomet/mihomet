@@ -15,8 +15,9 @@ class XraySourceShapeTest {
 
     @Test fun `modern flat protocols preserve credentials and HTTP headers`() {
         for (protocol in listOf("http", "socks", "trojan", "shadowsocks")) {
+            val stream = if (protocol == "trojan") """, "streamSettings":{"security":"tls"}""" else ""
             val source = config("""{"protocol":"$protocol","settings":{"address":"example.com","port":443,
-                "user":"alice","pass":"secret","password":"secret","method":"aes-128-gcm","headers":{"X-Fixture":"retained"}}}""")
+                "user":"alice","pass":"secret","password":"secret","method":"aes-128-gcm","headers":{"X-Fixture":"retained"}}$stream}""")
             val proxy = proxies(source).single()
             assertEquals(protocol, "example.com", proxy["server"])
             assertEquals(protocol, "secret", proxy["password"])

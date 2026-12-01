@@ -1,5 +1,173 @@
 # Compatibility with the Happ / Incy / CMFA / FlClash ecosystem
 
+## Converter fidelity pass — 2026-12-01 (Unreleased)
+
+The converter now reports losses across URI lists, native Mihomo, sing-box,
+WireGuard/AWG and Happ as well as Xray. The old report JSON and `xray_loss` keys
+remain readable. Diagnostics contain generated paths and codes, not credentials
+or arbitrary source-field names. A missing historical report is shown as
+unavailable rather than as proof of lossless conversion.
+
+The exact contract for 33 unchanged local-panel captures is in
+`app/src/test/resources/panels/expectations.json` with review notes in the adjacent
+README. It covers complete canonical node/group/rule structures and source/rule
+accounting; counts alone are insufficient. Native profiles passing structural
+checks retain their payload and ordering. These checks do not replace the native
+core's protocol validator or certify all nested providers/sub-rules.
+
+URI names no longer merge different credentials/transports. Percent decoding is
+single-pass and preserves literal `+`. Invalid explicit ports and malformed
+Reality requirements reject the affected node. VMess share JSON no longer loses
+nested unsupported security requirements by flattening primitive fields. VLESS
+and VMess TCP HTTP camouflage selects native `network: http`; HTTPUpgrade selects
+WebSocket with `v2ray-http-upgrade`. SS2022 keys are checked against the cipher's
+key size; unsupported plugins remain explicit rejections.
+
+sing-box conversion resolves aliases, selector defaults, route.final, detours and
+cycles. Destination domain/IP alternatives and their conjunction with ports,
+sources and networks are kept; logical/inverted rules and compatible inline sets
+are translated as whole conditions. Unknown conditions/actions and external/binary
+rule sets are not guessed. WireGuard INI conversion retains multiple peers,
+AllowedIPs, PSKs and supported AWG options; extra addresses and unrepresentable
+per-peer keepalive settings are reported.
+
+### Limits found by independent source controls
+
+- sing-box HTTP without TLS uses a different transport from native h2. With TLS,
+  the source client reaches the local server, but the converted H2 node stalls on
+  the pinned Android core `.3` against sing-box 1.14.7. Both variants are explicitly
+  rejected until a core fix passes the source-control and Android wire regression.
+- sing-box `tls.certificate` is a trust anchor; Mihomo's `certificate` is client
+  certificate material. They are not copied between each other. Unsupported SPKI,
+  ECH and custom-CA verification requirements reject the affected node. Xray's
+  single DER-certificate pin has a separately tested compatible mapping; it is not
+  an SPKI hash.
+- WireGuard multi-peer+PSK passes actual requests via both peers; AWG is covered by
+  native syntax checks, not an AWG server. The harnesses do not certify every
+  QUIC protocol, panel version, real subscription or physical device.
+
+Implementation references: [sing-box route matching](https://sing-box.sagernet.org/configuration/route/rule/),
+[sing-box TLS](https://sing-box.sagernet.org/configuration/shared/tls/),
+[Mihomo v1.19.33 adapters](https://github.com/MetaCubeX/mihomo/tree/v1.19.33/adapter/outbound).
+The full work order, acceptance criteria and verification record are in
+[converter-plan.md](converter-plan.md).
+
+## Remnawave verification matrix — 2026-12-01
+
+A separate profile, internal squad, synthetic user and 12 hosts were created in
+a local Remnawave **3.4.7** lab. Existing profiles and the active phone subscription
+were preserved. The captured Xray response is
+`app/src/test/resources/xray-public/remnawave-matrix.jsonc`; its provenance and
+coverage are described in the adjacent README. This expands the existing panel
+corpus rather than treating any user's subscription as a universal format.
+
+- `sockopt.tcpFastOpen` maps to `tfo` (boolean or signed integer; zero preserves
+  the default), and `tcpMptcp` maps to `mptcp`. Xray's outbound fast-open code uses
+  the sign of the integer, not the listening-socket queue length. Per-socket
+  keepalive overrides and other unsupported socket fields remain reported losses.
+- A single `tlsSettings.pinnedPeerCertSha256` maps to Mihomo's certificate
+  `fingerprint`, independently of the browser `client-fingerprint`. A single
+  `verifyPeerCertByName` maps to `name-cert-verify`. Both cores accept a matching
+  pinned leaf, or verify the certificate chain/name against a pinned CA.
+  Multiple pins/names, obsolete chain-hash formats, custom certificate material
+  and disabled system roots remain rejected when their semantics cannot be kept.
+- Independent XHTTP download streams explicitly reset inherited pin/name
+  requirements, then apply their own verification options.
+- The matrix previously retained 9 of 12 nodes; the corrected mapping retains
+  11. The multi-pin case remains explicitly rejected. There are no extra UI
+  groups, synthetic subscription servers or new settings.
+
+Primary implementation references: [Xray TLS verification](https://github.com/XTLS/Xray-core/blob/ded8443fee25bcaf5ae30f49d661199aef625cb8/transport/internet/tls/config.go),
+[Xray outbound socket options](https://github.com/XTLS/Xray-core/blob/ded8443fee25bcaf5ae30f49d661199aef625cb8/transport/internet/sockopt_linux.go),
+[Mihomo 1.19.33 certificate verification](https://github.com/MetaCubeX/mihomo/blob/v1.19.33/component/ca/config.go),
+and [Remnawave Xray generation](https://github.com/remnawave/backend/blob/6853666801d6d1925b6aec55824106100485777a/src/modules/subscription-template/generators/xray-json.generator.service.ts).
+The Remnawave generator reference is a separately inspected upstream revision;
+the fixture provenance records the actual running 3.4.7 image.
+
+## Trojan security in Xray/Happ — 2026-12-01
+
+Xray permits Trojan without stream TLS (`security: "none"`, empty or absent
+security), whereas the pinned Mihomo Trojan adapter always establishes TLS.
+Previously these nodes were counted as imported even though the generated
+connection could not reach the original endpoint. The converter now reports
+`UNSUPPORTED_TRANSPORT` and preserves compatible siblings. A wholly
+unrepresentable result stays empty and fails profile validation; no replacement
+server or TLS setting is invented. Existing dependency resolution excludes
+chains and balancer members referring to the rejected node.
+
+This is present in the captured `panels/remnawave/subscription.xray.json`:
+two compatible VLESS nodes survive and its plaintext Trojan WebSocket node is
+reported. The separate 12-host Remnawave matrix still retains eleven nodes;
+its Trojan hosts explicitly use TLS. Valid TLS Trojan TCP, WS, gRPC and
+HTTPUpgrade remain covered, including flat and `servers[]` source shapes.
+The wire harness includes native Xray positive controls for the four plaintext
+transports, so an incompatible conversion cannot be excused by a broken source
+server. Existing legacy XTLS handling keeps its explicit loss warning; the new
+rejection is limited to the verified plaintext cases. This correction is scoped
+to Xray/Happ JSON; URI and sing-box handling are not certified by this check.
+
+Primary sources: [Xray stream security defaults](https://github.com/XTLS/Xray-core/blob/v26.10.31/infra/conf/transport_internet.go)
+and [Mihomo Trojan TLS establishment](https://github.com/MetaCubeX/mihomo/blob/v1.19.33/adapter/outbound/trojan.go).
+
+## Device and wire verification — 2026-12-01
+
+- The final source build passed all 754 JVM tests, including six Trojan security
+  regressions. Full Android instrumentation passed 50 tests on each of API 26
+  and API 35 using the final rebuilt APKs. Debug/release assembly, lint and app
+  detekt passed. The bundled core remains `core-v1.19.33-mihomet.3`; its SHA-256
+  and size match the pin inside all six debug/release ABI APKs.
+- The extended local Xray 26.10.31 wire suite has 30 cases, including certificate
+  pin/name success and rejection, MPTCP, TCP Fast Open and Trojan stream security.
+  API 35 delivered 23 expected requests and rejected three invalid TLS cases plus
+  four incompatible plaintext Trojan conversions. API 26 delivered 22 expected
+  requests and rejected those seven plus unsupported TFO. Each run additionally
+  passed four source-Xray positive controls for plaintext Trojan TCP, WS, gRPC and
+  HTTPUpgrade. No rejected case reached the destination.
+- The API 26 emulator's Linux 3.18 kernel lacks `TCP_FASTOPEN_CONNECT`. The test
+  probes the socket option and checks rejection when unavailable. The pinned
+  Mihomo TFO implementation has no fallback for that option; this kernel limit
+  is not a converter success or a newly fixed core feature.
+- Network-tracker instrumentation checks that repeated capabilities and stale
+  network callbacks do not delete live connections, whereas selecting a different
+  upstream sends `DELETE /connections`. This is not proof that a long-running
+  Telegram session on every OEM firmware no longer reconnects.
+- An initial resource-constrained API 35 cold boot produced system-process ANRs
+  and a stale System UI dialog that blocked the import UI tests. After dismissing
+  the dialog, the import tests passed unchanged. Final verification ran emulators
+  sequentially, with 3 GB RAM/four cores for API 35, and passed both full suites.
+  This is a test-environment limitation, not a production-app startup fix.
+
+## OEM firmware testing options — checked 2026-12-01
+
+| Option | What it provides | Fit for Mihomet |
+|---|---|---|
+| [Android Device Streaming](https://developer.android.com/studio/run/android-device-streaming) | Physical Google, Samsung, Xiaomi, OPPO, OnePlus and vivo devices; ADB over SSL; Android Studio or Android CLI. Requires a developer account, project permissions and available quota. | First choice for stock-firmware coverage. Check actual model, firmware and VPN permissions before relying on it. |
+| [Samsung Remote Test Lab](https://developer.samsung.com/remote-test-lab) | Physical Galaxy devices, APK upload and [Remote Debug Bridge](https://developer.samsung.com/sdp/blog/en/2021/02/18/get-started-with-remote-test-lab-for-mobile-app-testing) after signing in. | Separate One UI option; VPN/network-control restrictions still need a trial. |
+| [HyperOS-AVD](https://github.com/NEORUAA/HyperOS-AVD) / [ColorOS-AVD](https://github.com/YuKongA/ColorOS-AVD) | Community firmware ports; their READMEs target Apple Silicon Macs with ARM64 AVDs and advertise KernelSU. | Useful experimental userspace/root labs on supported hosts; neither image was downloaded or boot-tested here. |
+| Existing local AOSP AVDs | API 26/API 35 regression testing on this Linux x86_64 machine. | Keep for repeatable CI; they do not run Samsung/Xiaomi/OPPO firmware. |
+
+Local limits:
+
+- This machine is Linux x86_64. Android documents that [ARM guests cannot use VM
+  acceleration on Intel/AMD](https://developer.android.com/studio/run/emulator-acceleration).
+  The community ARM ports above are not an accelerated extension of our current
+  x86_64 AVDs. Samsung's [skin guidance](https://developer.samsung.com/galaxy-emulator-skin/guide.html)
+  explicitly says skins do not supply One UI features.
+- BrowserStack App Live [does not support VPN applications](https://www.browserstack.com/support/faq/app-live/features-app-live/why-do-vpn-applications-not-work-on-app-live):
+  the provider also documents a mandatory [device VPN/proxy](https://www.browserstack.com/support/faq/app-live/devices-and-operating-systems/why-do-browserstack-devices-have-vpn-or-proxy-enabled-and-can-it-be-disabled).
+  It is not a suitable default for full-tunnel Mihomet verification.
+- `android device remote --help` works on this host and exposes model listing,
+  reservation and connection commands. Only help/version commands were run:
+  no account was connected, device reserved, cloud charge incurred or OEM image
+  started. Pricing/quota must be checked for the selected backend before booking.
+
+First trial on any remote stock device: use a synthetic profile; grant VPN
+consent; confirm routed traffic and clean start/stop; then check lock/unlock and
+background survival. Read the actual manufacturer, model, Android/firmware build
+and ABI into the test report. Do not infer hardware Wi-Fi/mobile roaming, vendor
+power-management or root/TProxy coverage from an emulator or a cloud session.
+TProxy needs separate rooted hardware with its real kernel/firewall rules.
+
 *Russian version: [compatibility-research.ru.md](compatibility-research.ru.md)*
 
 ## Xray/Happ conversion update (2026-11-27)

@@ -1,0 +1,2876 @@
+{
+    "3x-ui/subscription.txt": {
+        "sourceSha256": "7718f33f59b602453f883a5def77f61306742ad62d7dbcf900c181ccc62a6700",
+        "nodesSha256": "4b004edd33936b8756f20dd55a667b479cb426cde4583a5dceba6be41883e509",
+        "groupsSha256": "cb212cecb0cc3a5be62787979c89e852dd64f9e3d4e0182223f41a144b0c7b46",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "uri-list",
+            "sourceNodes": 4,
+            "importedNodes": 3,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[0].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[2].options"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[3].security"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "3x-ui/subscription_clash.yaml": {
+        "sourceSha256": "9d3fd6dea4efba6cde58aed513ce1596212370f26b38704a3f989340e7a0affa",
+        "nodesSha256": "65284a2920388db07f95ae5210dc0f4e11e584edf9a7e754f562a3e54a098acb",
+        "groupsSha256": "f1b800125e7a4c79607a59f08be842ac87ebd339007d88cbe7f3ca8ac5d1b16a",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 4,
+            "importedNodes": 4,
+            "duplicateNodes": 0,
+            "sourceRules": 1,
+            "importedRules": 1,
+            "issues": [],
+            "alternativeRules": 0
+        }
+    },
+    "3x-ui/subscription_json.txt": {
+        "sourceSha256": "e664dc0d057292a4e43c2fa529cbff5e61c2aefac9929e9fdc3116a9132806b9",
+        "nodesSha256": "6042d104c023a3c0a55bb176ce8419277b67b6dbc11fe95c15b953e0d29de040",
+        "groupsSha256": "cb212cecb0cc3a5be62787979c89e852dd64f9e3d4e0182223f41a144b0c7b46",
+        "rulesSha256": "e8d7221c804f05c41dda633bb8d813d1da93cdd23ab62c7ef5af206e8d5b6cbe",
+        "report": {
+            "format": "xray",
+            "sourceNodes": 4,
+            "importedNodes": 3,
+            "duplicateNodes": 0,
+            "sourceRules": 1,
+            "importedRules": 1,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[3].inbounds"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[1].routing"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[2].routing"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[3].routing"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[0].settings[0].streamSettings.realitySettings.spiderX"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[1].settings.noises"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[1].settings.redirect"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].outbounds[1].settings.noises"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].outbounds[1].settings.redirect"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].outbounds[0].settings[0].settings.servers.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].outbounds[1].settings.noises"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].outbounds[1].settings.redirect"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[3].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[3].outbounds[1].settings.noises"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[3].outbounds[1].settings.redirect"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[3].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].dns"
+                }
+            ],
+            "alternativeRules": 3
+        }
+    },
+    "hiddify/subscription.b64.txt": {
+        "sourceSha256": "fcb20979ab5f5e91d8859a4a10021e70867f20386bd6744ff23a1050df7fe774",
+        "nodesSha256": "57566556b5ddcfa4f22ae203f883c14de4a6efef442c89318ca38076a80e7deb",
+        "groupsSha256": "9ca0ff4df915068e60e1527b3d88fc426c1295774b7c25bc687a9a4c55c4ec55",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "uri-list",
+            "sourceNodes": 92,
+            "importedNodes": 55,
+            "duplicateNodes": 7,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[5].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[6].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[7].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[8].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[9].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[10].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[11].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[12].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[13].options"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[14].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[15].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[16].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[17].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[18].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[19].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[20].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[21].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[22].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[23].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[24].options"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[25].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[26].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[27].options"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[28].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[29].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[30].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[31].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[32].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[33].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[34].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[35].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[36].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[39].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[42].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[47].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[48].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[49].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[50].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[61].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[62].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[63].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[64].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[65].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[68].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[71].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[76].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[77].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[78].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[83].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[84].options"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[87].version"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[88].version"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[89].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[90].options"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[91].scheme"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[92].scheme"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[93].scheme"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[94].scheme"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[95].scheme"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[96].scheme"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "hiddify/subscription.clash.yaml": {
+        "sourceSha256": "ba53ed29d69aae187c0a4581ff1d94661b6b8851963e2a43e4b5b1a4eec2b5cd",
+        "nodesSha256": "1dd78a7ae9cc10e0afc16fab797b23e1b22f92ce69f399cf1ef50413a38f9d3f",
+        "groupsSha256": "42088bd479917ca697f56b52b07da3a5978e75c4955d1e7fc1e9e9823d30ae92",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 85,
+            "importedNodes": 85,
+            "duplicateNodes": 0,
+            "sourceRules": 1,
+            "importedRules": 1,
+            "issues": [],
+            "alternativeRules": 0
+        }
+    },
+    "hiddify/subscription.clashmeta.yaml": {
+        "sourceSha256": "03ebdf86243cdd6307d60289a45b8f0c0b55501986256a4198ab4cb1038fe152",
+        "nodesSha256": "f65bb838a386ba927b7375922a21dec1640bbbca2e52658bd90298b04ebb498d",
+        "groupsSha256": "42088bd479917ca697f56b52b07da3a5978e75c4955d1e7fc1e9e9823d30ae92",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 85,
+            "importedNodes": 85,
+            "duplicateNodes": 0,
+            "sourceRules": 1,
+            "importedRules": 1,
+            "issues": [],
+            "alternativeRules": 0
+        }
+    },
+    "hiddify/subscription.singbox.json": {
+        "sourceSha256": "3084484296b72cbe38c9124b938f8626b49d09afb8bbeda502c64eabe44d4008",
+        "nodesSha256": "70c9618770ea011fbb0d6ebccaf2019df601ce59d05f77c7e5b32e03c8627040",
+        "groupsSha256": "b8dc02a3cedb6a7fe05f548df229a057f74b9a7af2ed0ecb290caa5f95b5df2b",
+        "rulesSha256": "e71292478f16783ddabd32e83125e9e103a301695ddb55d6c51a593ef6276c61",
+        "report": {
+            "format": "sing-box",
+            "sourceNodes": 50,
+            "importedNodes": 30,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[2].transport.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[3].transport.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[4].transport.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[5].transport.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[6].transport.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[7].transport.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[8].transport.options"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[9]"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[10].transport.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[11].transport.options"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[12]"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[13].transport.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[14].transport.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[15].transport.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[16].transport.options"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[29]"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[30]"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[31]"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[32]"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[33]"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[34]"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[38].tls"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[39].tls"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[40].tls"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[41].tls"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[42].tls"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[43].tls"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[46]"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[47]"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[48]"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[49]"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[50]"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[51]"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[54]"
+                },
+                {
+                    "code": "UNRESOLVED_REFERENCE",
+                    "path": "outbounds[0].outbounds"
+                },
+                {
+                    "code": "UNRESOLVED_REFERENCE",
+                    "path": "outbounds[1].outbounds"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "hiddify/subscription.txt": {
+        "sourceSha256": "4ae0679223ecf4d756cda5d6b7563d06846855371a1e80f7f4efa1ff05849763",
+        "nodesSha256": "56ec33bdf6d55d9a15aef88a666bb90f8ca0f3aaf706eadeda5383b27dfc7c61",
+        "groupsSha256": "b9757b5078ac834fd5ba98b55a339003bbacdbd5e61f745a944617402cd6a9c8",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "uri-list",
+            "sourceNodes": 92,
+            "importedNodes": 55,
+            "duplicateNodes": 7,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[5].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[6].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[7].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[8].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[9].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[10].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[11].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[12].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[13].options"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[14].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[15].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[16].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[17].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[18].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[19].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[20].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[21].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[22].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[23].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[24].options"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[25].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[26].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[27].options"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[28].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[29].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[30].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[31].transport"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[32].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[33].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[34].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[35].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[36].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[39].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[42].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[47].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[48].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[49].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[50].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[61].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[62].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[63].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[64].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[65].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[68].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[71].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[76].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[77].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[78].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[83].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[84].options"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[87].version"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[88].version"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[89].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[90].options"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[91].scheme"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[92].scheme"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[93].scheme"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[94].scheme"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[95].scheme"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[96].scheme"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "hiddify/subscription.xray.json": {
+        "sourceSha256": "eaa4805069bb891c85f02f24abb74f768f6f4daeb59a6e463aeae169130179d5",
+        "nodesSha256": "d4903d0b66edda6e4b1f02733b0bba910bad1561fbf377f7ee9975f50ef687d2",
+        "groupsSha256": "4bc06d4a0a2e991d5c5171326824d275b4298c690f5846335a42ee448cbf2eb9",
+        "rulesSha256": "acfaec17782442cee3d83d7bbad9e2050e1c8883169ec9284f6430a5327da3d1",
+        "report": {
+            "format": "xray",
+            "sourceNodes": 194,
+            "importedNodes": 73,
+            "duplicateNodes": 77,
+            "sourceRules": 1,
+            "importedRules": 1,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[3].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[3].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[4].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[4].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[5].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[5].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[6].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[6].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[7].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[7].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[8].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[8].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[9].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[9].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[10].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[10].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[11].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[11].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[12].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[12].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[13].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[13].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[14].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[14].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[15].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[15].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[16].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[16].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[17].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[17].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[18].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[18].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[19].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[19].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[20].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[20].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[21].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[21].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[22].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[22].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[23].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[23].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[24].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[24].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[25].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[25].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[26].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[26].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[27].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[27].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[28].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[28].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[29].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[29].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[30].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[30].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[31].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[31].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[32].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[32].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[33].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[33].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[34].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[34].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[35].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[35].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[36].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[36].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[37].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[37].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[37].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[38].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[38].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[38].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[39].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[39].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[39].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[40].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[40].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[40].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[41].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[41].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[41].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[42].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[42].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[42].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[43].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[43].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[43].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[44].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[44].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[44].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[45].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[45].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[45].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[46].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[46].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[46].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[47].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[47].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[47].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[48].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[48].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[48].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[49].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[49].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[50].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[50].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[50].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[51].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[51].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[51].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[52].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[52].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[53].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[53].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[53].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[54].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[54].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[54].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[55].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[55].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[55].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[56].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[56].outbounds[0].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[56].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[57].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[57].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[58].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[58].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[59].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[59].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[60].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[60].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[61].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[61].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[62].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[62].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[63].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[63].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[64].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[64].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[65].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[65].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[66].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[66].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[67].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[67].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[68].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[68].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[69].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[69].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[70].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[70].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[71].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[71].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[72].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[72].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[73].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[73].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[74].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[74].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[75].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[75].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[76].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[76].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[77].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[77].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[78].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[78].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[79].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[79].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[80].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[80].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[81].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[81].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[82].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[82].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[83].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[83].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[84].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[84].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[85].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[85].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[86].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[86].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[87].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[87].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[88].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[88].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[89].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[89].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[90].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[90].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[91].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[91].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[92].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[92].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[93].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[93].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[94].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[94].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[95].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[95].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[96].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[96].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[97].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[97].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[1].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[2].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[3].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[4].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[5].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[6].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[7].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[8].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[9].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[10].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[11].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[12].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[13].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[14].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[15].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[16].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[17].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[18].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[19].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[20].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[21].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[22].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[23].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[24].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[25].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[26].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[27].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[28].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[29].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[30].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[31].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[32].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[33].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[34].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[35].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[36].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[36].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[37].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[37].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[38].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[38].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[39].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[39].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[40].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[40].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[41].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[41].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[42].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[42].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[43].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[43].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[44].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[44].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[45].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[45].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[46].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[46].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[47].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[47].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[48].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[49].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[49].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[50].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[50].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[51].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[52].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[52].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[53].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[53].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[54].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[54].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[55].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[55].settings[0].streamSettings.grpcSettings.unmapped"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[56].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[57].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[58].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[59].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[60].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[61].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[62].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[63].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[64].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[65].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[66].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[67].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[68].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[69].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[70].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[71].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[72].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[73].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[74].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[75].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[76].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[77].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[78].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[79].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[80].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[81].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[82].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[83].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[84].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[85].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[86].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[87].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[88].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[89].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[90].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[0].outbounds[91].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[92].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[93].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[94].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[95].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[96].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[98].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].routing.balancers[0].fallbackTag"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "marzban/subscription.txt": {
+        "sourceSha256": "39b2f2fc05456a3b0a4e7f5b061728b5f45e26bce8ace6dbe82000df226ceab6",
+        "nodesSha256": "5bebe9019314eb0bb1f6c9ff33f75c446f0b86c03a525b05a1a43d106d5ba208",
+        "groupsSha256": "24920eb7693350c7aa9c4932e8e9670f84307f7af7a752a6c06efabb28dcf1cf",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "uri-list",
+            "sourceNodes": 4,
+            "importedNodes": 3,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[3].security"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "marzban/subscription_clash.yaml": {
+        "sourceSha256": "467812e97ad21d9b524a4824b268aedb338544c70690aee0980c423c3b396b73",
+        "nodesSha256": "ac7656913b5f9e5843b1ac3fde210f447c82a88410a7eb51576c17f5879c96c1",
+        "groupsSha256": "f9326a3679868e35dc63c758903162c294b6b72da9ded09853e16eb5eeb56695",
+        "rulesSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 3,
+            "importedNodes": 3,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [],
+            "alternativeRules": 0
+        }
+    },
+    "marzban/subscription_clashmeta.yaml": {
+        "sourceSha256": "b033f4f549b7706de25ac033a3add61756890e02fada49508a03e22ee0b0b1ec",
+        "nodesSha256": "7b4877d03ba0973689eaf3c45e864d267e7e9839ac92852d02f806e2f1552538",
+        "groupsSha256": "6a26343b6888ee774a8348da598033728bde2a5aecb29dd844f98d7521bab818",
+        "rulesSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 4,
+            "importedNodes": 4,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [],
+            "alternativeRules": 0
+        }
+    },
+    "marzban/subscription_singbox.json": {
+        "sourceSha256": "283f9a26ee7bdb540d5cbe3a01aa5d76ce1f7fd4e08139d98a49811873fb9ae7",
+        "nodesSha256": "a22ffbcff0ba05b375a2eae36963a555a87845e6b3b5b4ada19b8969b4023382",
+        "groupsSha256": "5c31fb447c969965f281062f5f064c206832331848177629546d35895b456d85",
+        "rulesSha256": "96c2b0a9faaa5f0ca020e3864e6f934c8137c770aaa7ade8443c8fe954e55f08",
+        "report": {
+            "format": "sing-box",
+            "sourceNodes": 4,
+            "importedNodes": 3,
+            "duplicateNodes": 0,
+            "sourceRules": 2,
+            "importedRules": 1,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[0].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[4]"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "outbounds[8].tls"
+                },
+                {
+                    "code": "UNRESOLVED_REFERENCE",
+                    "path": "outbounds[0].outbounds"
+                },
+                {
+                    "code": "UNRESOLVED_REFERENCE",
+                    "path": "outbounds[1].outbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_RULE",
+                    "path": "route.rules[0]"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "config.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "route.options"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "marzneshin/subscription.txt": {
+        "sourceSha256": "a1b4dbe8ce7d64dfc368ab178747260e281900cc2ac0ac60ed023be75c76b97d",
+        "nodesSha256": "f834d84a8a48a6a35d5e850be6b3b5b2b28593a5022d4329be418bc3a66528de",
+        "groupsSha256": "bdca2b54d2c37d328d1d94e3cf59a266b6d589da3265aadf73b3eb8fd5591fd5",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "uri-list",
+            "sourceNodes": 6,
+            "importedNodes": 5,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[5]"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "marzneshin/subscription_clash.yaml": {
+        "sourceSha256": "41e581b6b0aca3c22b0e2877408a54a65822283f7ab22cdd0af2369462ad76a9",
+        "nodesSha256": "0ddff3d460f92eb6735d87b09f58cc58a32da27c0c08d10147ad79e0b915726a",
+        "groupsSha256": "5ddd7c959b0c1187081e2cdba0d6330c7752eb322b8c499569d0aa21eec4c6a8",
+        "rulesSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 4,
+            "importedNodes": 3,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "INVALID_NODE",
+                    "path": "proxies[3]"
+                },
+                {
+                    "code": "UNRESOLVED_REFERENCE",
+                    "path": "proxy-groups[0]"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "marzneshin/subscription_clashmeta.yaml": {
+        "sourceSha256": "5344b43262966f4f1ad3ee94cf4425fd02927400c6a7b8b3bda2d89ae757295b",
+        "nodesSha256": "43d564146e20642acb40cb2f7b3ee73e37d520153a7e6c515e3d47008d26aa6c",
+        "groupsSha256": "f31bca4fe05a1d16e71b321c431c0a2183d9a06e3976c41717a1e1e2e67a31f0",
+        "rulesSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 6,
+            "importedNodes": 5,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "INVALID_NODE",
+                    "path": "proxies[5]"
+                },
+                {
+                    "code": "UNRESOLVED_REFERENCE",
+                    "path": "proxy-groups[0]"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "marzneshin/subscription_links.txt": {
+        "sourceSha256": "3ffcd8eb35bc9bf81f8f8d067c781affb993a671819f6da66f24c0c5085f3fc6",
+        "nodesSha256": "f834d84a8a48a6a35d5e850be6b3b5b2b28593a5022d4329be418bc3a66528de",
+        "groupsSha256": "bdca2b54d2c37d328d1d94e3cf59a266b6d589da3265aadf73b3eb8fd5591fd5",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "uri-list",
+            "sourceNodes": 6,
+            "importedNodes": 5,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "INVALID_NODE",
+                    "path": "lines[5]"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "marzneshin/subscription_singbox.json": {
+        "sourceSha256": "e8ff9e639ac4d88501f8ae6746469eefad2441f0eaa4b2d24a47642a02448cc4",
+        "nodesSha256": "94d4c28487351e847eecf467ff26d7da6882fd8bc60c9d416b5c9f475c9ce885",
+        "groupsSha256": "df1031fc417ce346af6044a04ae6972da5dba824a08c2d82da8c19912b708270",
+        "rulesSha256": "96c2b0a9faaa5f0ca020e3864e6f934c8137c770aaa7ade8443c8fe954e55f08",
+        "report": {
+            "format": "sing-box",
+            "sourceNodes": 6,
+            "importedNodes": 5,
+            "duplicateNodes": 0,
+            "sourceRules": 2,
+            "importedRules": 1,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[0].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[4]"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "outbounds[10]"
+                },
+                {
+                    "code": "UNRESOLVED_REFERENCE",
+                    "path": "outbounds[0].outbounds"
+                },
+                {
+                    "code": "UNRESOLVED_REFERENCE",
+                    "path": "outbounds[1].outbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_RULE",
+                    "path": "route.rules[0]"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "config.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "route.options"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "marzneshin/subscription_xray.json": {
+        "sourceSha256": "4ce96f24de0e403c601ad714ee01b0f59865985c79ba880c3a3a862e5356621b",
+        "nodesSha256": "cca42fe14d0ee5e1699324cabad38f1c361385bbfc2309053179df26ae6a8469",
+        "groupsSha256": "bdca2b54d2c37d328d1d94e3cf59a266b6d589da3265aadf73b3eb8fd5591fd5",
+        "rulesSha256": "8e4c8fdd6b6443a22afced06497c83647459180ad2fce3b61f557830f3499f50",
+        "report": {
+            "format": "xray",
+            "sourceNodes": 6,
+            "importedNodes": 5,
+            "duplicateNodes": 0,
+            "sourceRules": 3,
+            "importedRules": 3,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[3].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[4].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[5].inbounds"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[1].routing"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[2].routing"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[3].routing"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[4].routing"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[5].routing"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].outbounds[0].settings[0].settings.servers.unmapped"
+                },
+                {
+                    "code": "INVALID_NODE",
+                    "path": "configs[5].outbounds[0].settings[0]"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].routing.domainStrategy"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].dns"
+                }
+            ],
+            "alternativeRules": 15
+        }
+    },
+    "remnawave/subscription.clash.yaml": {
+        "sourceSha256": "f69bb87a08b7939b06942f334b61b97a66256d1936969f81a54f7cc99177ee19",
+        "nodesSha256": "5ff15d4d032f4ce3fd177a8ef0428bb63c4ac85f92c524f1c83fce69cebba42e",
+        "groupsSha256": "1370452d00df4527ce789b49b44c7a8b65c73d12dce94bf85072c001f5e3aed2",
+        "rulesSha256": "b1b9841e459042441cd16cac3b4ce4d8aa0ceadeb228567fe955996b827df575",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 1,
+            "importedNodes": 1,
+            "duplicateNodes": 0,
+            "sourceRules": 1,
+            "importedRules": 1,
+            "issues": [],
+            "alternativeRules": 0
+        }
+    },
+    "remnawave/subscription.mihomo.yaml": {
+        "sourceSha256": "573eecdee6464d43d497190b6c8022741733b08b694332004e3fe555691faa27",
+        "nodesSha256": "c6b0d627c700cf1153e956b6d05dc8f77152957e6b0358fe09468735f59db913",
+        "groupsSha256": "64a418a670ec68764a7018c2e1da8686539fdac75abe8eaf56e3d6faca14d906",
+        "rulesSha256": "b1b9841e459042441cd16cac3b4ce4d8aa0ceadeb228567fe955996b827df575",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 3,
+            "importedNodes": 3,
+            "duplicateNodes": 0,
+            "sourceRules": 1,
+            "importedRules": 1,
+            "issues": [],
+            "alternativeRules": 0
+        }
+    },
+    "remnawave/subscription.singbox.json": {
+        "sourceSha256": "61658cf158da7f1ae45fe452ca0acc6772561ba8140ec867928571b83fcee3b8",
+        "nodesSha256": "4cbd79626b29f0042dab9d2564787eb6479e785621d9bcbf94f537f0a8b99dd8",
+        "groupsSha256": "c4e86696879a136e6df1b2ae6f5bd835e4734cb20ab5ad07449d7ddc1e80b1c1",
+        "rulesSha256": "67bdb9a71fe974e48f9280d2aefb7bf442a76aa179bc949e59343bcdfdba9cb1",
+        "report": {
+            "format": "sing-box",
+            "sourceNodes": 3,
+            "importedNodes": 2,
+            "duplicateNodes": 0,
+            "sourceRules": 3,
+            "importedRules": 1,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "outbounds[0].options"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "outbounds[4].tls"
+                },
+                {
+                    "code": "UNRESOLVED_REFERENCE",
+                    "path": "outbounds[0].outbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_RULE",
+                    "path": "route.rules[0]"
+                },
+                {
+                    "code": "UNSUPPORTED_RULE",
+                    "path": "route.rules[1]"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "config.options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "route.options"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "remnawave/subscription.stash.yaml": {
+        "sourceSha256": "a5a9dbdc201b30ae6b0dfaf0ce5de77ababe89e4bee3559d1cab10c99de7639b",
+        "nodesSha256": "c6b0d627c700cf1153e956b6d05dc8f77152957e6b0358fe09468735f59db913",
+        "groupsSha256": "64a418a670ec68764a7018c2e1da8686539fdac75abe8eaf56e3d6faca14d906",
+        "rulesSha256": "9291c191136d29fe08dd1d90d7e7763323edd0108ac0aa7c2e91c9167763c281",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 3,
+            "importedNodes": 3,
+            "duplicateNodes": 0,
+            "sourceRules": 28,
+            "importedRules": 27,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_RULE",
+                    "path": "rules[0]"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "remnawave/subscription.txt": {
+        "sourceSha256": "6a2b3f963b1dc99daf15b8d504ee6d608b0dbafefe7a3e5ab60ddace89f24a9e",
+        "nodesSha256": "c25be8d5c08f1240666896f9ef192f624346e593bc9bb14ccf008c200262429e",
+        "groupsSha256": "12a885d8701438edb91d808e3e019258582e98ad5301894c4934b87c4cd668a9",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "uri-list",
+            "sourceNodes": 3,
+            "importedNodes": 2,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[2].security"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "remnawave/subscription.uris.txt": {
+        "sourceSha256": "3ba859a8fe44f6e8d583503eeb04472406ff2a8a460d27142808e8db40e24e27",
+        "nodesSha256": "c25be8d5c08f1240666896f9ef192f624346e593bc9bb14ccf008c200262429e",
+        "groupsSha256": "12a885d8701438edb91d808e3e019258582e98ad5301894c4934b87c4cd668a9",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "uri-list",
+            "sourceNodes": 3,
+            "importedNodes": 2,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "lines[2].security"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "remnawave/subscription.xray.json": {
+        "sourceSha256": "e8f6cf64109d01719c3b56a0d8df24f9e08d1cd9cfb3745c3cbcf09e1cdd1e63",
+        "nodesSha256": "6b7634b61f7788f365567ffbd2b1696124fc19d7e8e5de69e00de5972dd53301",
+        "groupsSha256": "12a885d8701438edb91d808e3e019258582e98ad5301894c4934b87c4cd668a9",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "xray",
+            "sourceNodes": 3,
+            "importedNodes": 2,
+            "duplicateNodes": 0,
+            "sourceRules": 1,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].inbounds"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[1].routing"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[2].routing"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[2].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_RULE",
+                    "path": "configs[0].routing.rules[0]"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].routing.domainStrategy"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].dns"
+                }
+            ],
+            "alternativeRules": 2
+        }
+    },
+    "s-ui/subscription.txt": {
+        "sourceSha256": "1377606585ac7d6b98fd04b38cd7cbe5090952daf6e6563dda43b48fdbb55069",
+        "nodesSha256": "4fa71a1a4f10b4679f17fc31f1f415389fcaac338c5b0716aa412ce1df485246",
+        "groupsSha256": "1078ed28cd2cb6c11e53c15f234bd30cc6086399a2c97c9d0551bea01ed46906",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "uri-list",
+            "sourceNodes": 4,
+            "importedNodes": 4,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [],
+            "alternativeRules": 0
+        }
+    },
+    "s-ui/subscription_clash.yaml": {
+        "sourceSha256": "be124269a13cffa082d713bd0807afd7e85a0a1b10076c64ee71b57ee984310e",
+        "nodesSha256": "8e03333d62b5afd1b80451db4a70eae7d460e7c7916ebd9222e427cec419ceca",
+        "groupsSha256": "9241dc649109c1b39e377c72d7873bdc71286e6d5c345d150f95d3d638bd7ac8",
+        "rulesSha256": "dfdc1a3e919f641259aa712e915beb1fca3729efdb68e0ce90fdeb80506c9545",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 4,
+            "importedNodes": 4,
+            "duplicateNodes": 0,
+            "sourceRules": 2,
+            "importedRules": 2,
+            "issues": [],
+            "alternativeRules": 0
+        }
+    },
+    "s-ui/subscription_singbox.json": {
+        "sourceSha256": "d0ece16302347405c2bc8969d4970a4944b529e2c9605899983133bf87f1c56a",
+        "nodesSha256": "c9207bc5eee237ea0d5a66472bf2bb346bb12aed97daf4f9c834c9f237274ef9",
+        "groupsSha256": "668ef8f00f12981ea652363950a6c6ded6349e00eb8a52e66644286ba0322b63",
+        "rulesSha256": "eb3c38f81ab0e6380feea994d142154a99aaf742157479fee4bc6d2e8d4d3b54",
+        "report": {
+            "format": "sing-box",
+            "sourceNodes": 4,
+            "importedNodes": 3,
+            "duplicateNodes": 0,
+            "sourceRules": 3,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "outbounds[6].tls"
+                },
+                {
+                    "code": "UNRESOLVED_REFERENCE",
+                    "path": "outbounds[0].outbounds"
+                },
+                {
+                    "code": "UNRESOLVED_REFERENCE",
+                    "path": "outbounds[1].outbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_RULE",
+                    "path": "route.rules[0]"
+                },
+                {
+                    "code": "UNSUPPORTED_RULE",
+                    "path": "route.rules[1]"
+                },
+                {
+                    "code": "UNSUPPORTED_RULE",
+                    "path": "route.rules[2]"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "config.options"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "substore/subscription.txt": {
+        "sourceSha256": "0428c9a6050408dfb8fbea08fbcca5ff5fd1b69fc46d5ca83dbe40fed59976cf",
+        "nodesSha256": "4e64714a7807021dbae149601aad2f584e737148d83ec3d19d3982c26655a73b",
+        "groupsSha256": "9b133b849557029515228828049530e06c6af7422dbeef728a57ca3dc8bb3ddf",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "uri-list",
+            "sourceNodes": 4,
+            "importedNodes": 4,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[0].options"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[2].options"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    },
+    "substore/subscription_clash.yaml": {
+        "sourceSha256": "23cbf77a7ab259c1e05258ea000557f2d201310345fa322c4a1a0dadb7000c74",
+        "nodesSha256": "946d8e3457b4312db93521c83c5d5ba240b2edce93c6593661f35fc3536f5d67",
+        "groupsSha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "rulesSha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 2,
+            "importedNodes": 2,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [],
+            "alternativeRules": 0
+        }
+    },
+    "substore/subscription_clashmeta.yaml": {
+        "sourceSha256": "434c38847272c4f1995ed489e043633a09712534e4ca34d4c8655674be196082",
+        "nodesSha256": "71ed487f9d32893fb8002c2d9012c1017c3812931df4fab623f09455ec238df2",
+        "groupsSha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "rulesSha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "report": {
+            "format": "clash-yaml",
+            "sourceNodes": 4,
+            "importedNodes": 4,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [],
+            "alternativeRules": 0
+        }
+    },
+    "substore/subscription_singbox.json": {
+        "sourceSha256": "0dbc65347374a65c26592361449e5be6e7bb5096bcc2b61a886ee5a5cc6a63d5",
+        "nodesSha256": "6cd1191e4a6d12877765958686bf60c70f048181494772012f32bc2d0c7aa944",
+        "groupsSha256": "9b133b849557029515228828049530e06c6af7422dbeef728a57ca3dc8bb3ddf",
+        "rulesSha256": "3cb3fd1fda64f168f274c69f5aa371f6a2c9d3be4cdedb37da2e83636890eb80",
+        "report": {
+            "format": "sing-box",
+            "sourceNodes": 4,
+            "importedNodes": 4,
+            "duplicateNodes": 0,
+            "sourceRules": 0,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "config.options"
+                }
+            ],
+            "alternativeRules": 0
+        }
+    }
+}

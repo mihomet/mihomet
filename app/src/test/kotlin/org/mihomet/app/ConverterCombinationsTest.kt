@@ -25,13 +25,13 @@ class ConverterCombinationsTest {
     fun `test vless reality over grpc keeps service name and fingerprint`() {
         val node = convertOne(
             "vless://uuid@g.example.com:443?security=reality&type=grpc&serviceName=GunService" +
-                "&fp=chrome&sni=www.example.com&pbk=pbk1&sid=sid1#RealityGRPC"
+                "&fp=chrome&sni=www.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd#RealityGRPC"
         )
         assertEquals("vless", node["type"])
         assertEquals("grpc", node["network"])
         assertEquals("GunService", (node["grpc-opts"] as Map<String, Any>)["grpc-service-name"])
         assertEquals("chrome", node["client-fingerprint"])
-        assertEquals("pbk1", (node["reality-opts"] as Map<String, Any>)["public-key"])
+        assertEquals("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", (node["reality-opts"] as Map<String, Any>)["public-key"])
     }
 
     @Test
@@ -88,7 +88,7 @@ class ConverterCombinationsTest {
             proxy-groups:
               - {name: FB, type: fallback, proxies: [N1, N2], url: 'http://www.gstatic.com/generate_204', interval: 300}
               - {name: LB, type: load-balance, proxies: [N1, N2], strategy: round-robin, url: 'http://www.gstatic.com/generate_204', interval: 300}
-            rules: [MATCH,FB]
+            rules: ["MATCH,FB"]
         """.trimIndent()
 
         val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(clashYaml)
@@ -129,7 +129,7 @@ class ConverterCombinationsTest {
         val parsed = Yaml().load<Map<String, Any>>(outcome.yaml)
         val proxies = parsed["proxies"] as List<Map<String, Any>>
         val wg = proxies.first { it["type"] == "wireguard" }
-        assertEquals("10.90.0.3/32", wg["ip"])
+        assertEquals("10.90.0.3", wg["ip"])
         assertEquals("pub", wg["public-key"])
     }
 

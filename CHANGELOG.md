@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Preserve distinct same-named URI nodes, decode components once, validate explicit
+  ports and Reality keys, and retain VMess/VLESS TCP HTTP camouflage. Account for
+  exact duplicates and unsupported options with safe per-format loss reports.
+- Resolve sing-box aliases, groups, defaults, final targets, detours and cycles;
+  preserve compatible route conjunctions and inline rule sets. Reject unportable
+  TLS requirements and HTTP/H2 transports instead of claiming working conversion.
+- Preserve WireGuard/AWG peers, AllowedIPs, PSKs and supported obfuscation options;
+  report unrepresentable addresses/keepalive settings. Keep valid native Mihomo
+  YAML intact and check structural references before profile writes.
+- Validate converted and runtime profiles during import/refresh, retain a working
+  profile on invalid responses, and keep selected response metadata/report together.
+- Restrict persistent panel URL migrations to the same origin and refuse new
+  plaintext secret writes when AndroidKeyStore is unavailable.
+- Report Xray/Happ Trojan without TLS as an unsupported transport instead of
+  importing it with different connection semantics. Retain compatible siblings,
+  remove broken dependencies and reject a profile with no representable nodes.
+  Add source-Xray positive controls and TLS Trojan transport regression checks.
+
 ## 1.3.9 (2026-11-30)
 
 ### Added

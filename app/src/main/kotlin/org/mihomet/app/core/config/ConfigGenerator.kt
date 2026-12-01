@@ -81,7 +81,7 @@ object ConfigGenerator {
     fun profileKeyWarnings(yaml: String): List<ConversionWarning> {
         if (yaml.isBlank()) return emptyList()
         return try {
-            val parsed = Yaml().load<Any>(yaml) ?: return emptyList()
+            val parsed = ConverterSupport.newYaml().load<Any>(yaml) ?: return emptyList()
             val map = (parsed as? Map<*, *>) ?: return emptyList()
             map.keys
                 .map { it.toString() }
@@ -132,7 +132,7 @@ object ConfigGenerator {
         if (profileYamlContent.isBlank()) {
             throw AppException(AppErrorCode.PROFILE_YAML_EMPTY)
         }
-        val yaml = Yaml()
+        val yaml = ConverterSupport.newYaml()
         val configMap: MutableMap<String, Any> = try {
             val parsed = yaml.load<Any>(profileYamlContent)
                 ?: throw AppException(AppErrorCode.PROFILE_YAML_EMPTY)
@@ -320,7 +320,7 @@ object ConfigGenerator {
             }
             ?.map {
                 val p = it.toMutableMap()
-                p["udp"] = true // Force UDP enabled for Telegram MTProto, gaming, and QUIC
+                p.putIfAbsent("udp", true)
                 // Mihomo strictly requires up and down fields for Hysteria v1.
                 // If omitted in subscription/profile, set safe defaults to prevent fatal parse crash.
                 if (p["type"]?.toString()?.equals("hysteria", ignoreCase = true) == true) {
@@ -339,7 +339,7 @@ object ConfigGenerator {
         val rawGroups = configMap["proxy-groups"] as? List<*>
         val groupsList = rawGroups?.filterIsInstance<Map<String, Any>>()?.map {
             val g = it.toMutableMap()
-            g["udp"] = true // Force UDP enabled on all proxy groups
+            g.putIfAbsent("udp", true)
             g
         }?.toMutableList() ?: mutableListOf()
 

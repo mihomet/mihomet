@@ -20,13 +20,8 @@ import javax.crypto.KeyGenerator
  * `cryptoKeysFlow` read it back through [SettingsRepository.decodeCryptoKeys]
  * ([SecretsCipher.decrypt], undecryptable entries skipped with a log).
  *
- * NOTE on the Android facade: on the JVM the AndroidKeyStore is unavailable, so
- * `SecretsCipher.encrypt/decrypt` (the object facade) degrade to their documented
- * passthrough — only that passthrough path of the facade is verifiable here
- * (same precedent as the SecretsCipher facade behavior). The REAL Keystore-backed
- * round trip (value stored as `enc1:` by the facade) is covered below with a plain
- * JVM AES key via [SecretsCipher.withKey], which exercises the identical
- * encrypt/decrypt engine the facade delegates to on a device.
+ * The Android facade refuses writes when Keystore is unavailable. A pure JVM
+ * AES key exercises the same encryption engine for successful codec round trips.
  */
 class CryptoKeyringCodecTest {
 
@@ -129,29 +124,10 @@ class CryptoKeyringCodecTest {
         assertEquals(emptyMap<String, String>(), SettingsRepository.decodeCryptoKeys(parsed, decryptFn(freshKey())))
     }
 
-    // ---------------------------------------------------------------
-    // Facade passthrough path (what actually runs on the JVM / when the
-    // Keystore is unavailable): values without the marker pass through both
-    // directions, so setCryptoKey → getCryptoKeys still round-trips.
-    // ---------------------------------------------------------------
-
     @Test
-    fun `facade passthrough round trip - setCryptoKey then getCryptoKeys mirror on JVM`() {
-        // Production wiring is SecretsCipher::encrypt / SecretsCipher::decrypt.
-        val storedJson = Json.encodeToString(SettingsRepository.encodeCryptoKeys(keyring, SecretsCipher::encrypt))
-        val restored = SettingsRepository.decodeCryptoKeys(
-            Json.decodeFromString<Map<String, String>>(storedJson),
-            SecretsCipher::decrypt
-        )
-        assertEquals(
-            "Without a Keystore key the facade degrades to passthrough; the keyring must still round-trip",
-            keyring,
-            restored
-        )
-        val atRest = Json.decodeFromString<Map<String, String>>(storedJson)
-        assertFalse(
-            "Passthrough mode never yields the marker (documented degradation)",
-            atRest.values.any { it.startsWith(SecretsCipher.MARKER) }
-        )
+    fun `production keyring encoder refuses persistence without a keystore`() {
+        val failure = runCatching { SettingsRepository.encodeCryptoKeys(keyring, SecretsCipher::encrypt) }.exceptionOrNull()
+        assertTrue(failure is SecretsCipher.SecretEncryptException)
+        assertEquals(keyring, SettingsRepository.decodeCryptoKeys(keyring, SecretsCipher::decrypt))
     }
 }

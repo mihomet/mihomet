@@ -122,7 +122,7 @@ class RootLastGoodFallbackTest {
         val proxies = parsed["proxies"] as List<Map<String, Any>>
         assertTrue("Last-good proxies must survive the regeneration", proxies.isNotEmpty())
         assertEquals("US-Node-1", proxies[0]["name"])
-        assertTrue("UDP must stay forced on the regenerated proxies", proxies[0]["udp"] == true)
+        assertEquals("Explicit UDP restriction must survive regeneration", false, proxies[0]["udp"])
 
         val groups = parsed["proxy-groups"] as List<Map<String, Any>>
         assertTrue("Last-good proxy-groups must survive the regeneration", groups.isNotEmpty())

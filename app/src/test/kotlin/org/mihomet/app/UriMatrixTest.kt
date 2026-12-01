@@ -42,25 +42,23 @@ class UriMatrixTest {
     fun `vless httpupgrade uri`() {
         val p = parse("vless://uuid-2@u.example.com:443?encryption=none&security=tls" +
                 "&type=httpupgrade&path=%2Fup&host=u.example.com#UNode")
-        assertEquals("httpupgrade", p!!["network"])
-        assertEquals("/up", (p["httpupgrade-opts"] as Map<String, Any>)["path"])
+        assertEquals("ws", p!!["network"])
+        assertEquals("/up", (p["ws-opts"] as Map<String, Any>)["path"])
+        assertEquals(true, (p["ws-opts"] as Map<String, Any>)["v2ray-http-upgrade"])
     }
 
     @Test
-    fun `vless kcp uri with seed and header`() {
-        val p = parse("vless://uuid-3@k.example.com:9000?encryption=none" +
-                "&type=kcp&seed=KcpSeed&headerType=wechat-video#KNode")
-        assertEquals("kcp", p!!["network"])
-        val opts = p["mkcp-opts"] as Map<String, Any>
-        assertEquals("KcpSeed", opts["seed"])
-        assertEquals("wechat-video", opts["header"])
+    fun `vless kcp is rejected because the pinned core has no such transport`() {
+        assertNull(parse("vless://uuid@k.example.com:443?type=kcp&seed=seed&headerType=srtp#KCP"))
+        assertTrue(warnings("vless://uuid@k.example.com:443?type=kcp").isNotEmpty())
     }
 
     @Test
     fun `vless tcp with headerType http obfs`() {
         val p = parse("vless://uuid-4@o.example.com:80?encryption=none&security=none" +
                 "&type=tcp&headerType=http&path=%2Fobfs&host=obfs.example.com#ONode")
-        val opts = p!!["http-opts"] as Map<String, Any>
+        assertEquals("http", p!!["network"])
+        val opts = p["http-opts"] as Map<String, Any>
         assertEquals(listOf("/obfs"), opts["path"])
         val headers = opts["headers"] as Map<String, List<String>>
         assertEquals(listOf("obfs.example.com"), headers["Host"])
@@ -106,12 +104,12 @@ class UriMatrixTest {
     @Test
     fun `ss2022 sip002 uri with base64 userinfo`() {
         val userinfo = java.util.Base64.getEncoder().encodeToString(
-            "2022-blake3-aes-256-gcm:PSK1:PSK2".toByteArray())
+            "2022-blake3-aes-256-gcm:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".toByteArray())
         val p = parse("ss://$userinfo@s2.example.com:8389#SS22")
         assertNotNull(p)
         assertEquals("ss", p!!["type"])
         assertEquals("2022-blake3-aes-256-gcm", p["cipher"])
-        assertEquals("PSK1:PSK2", p["password"])
+        assertEquals("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", p["password"])
     }
 
     @Test
@@ -164,7 +162,7 @@ class UriMatrixTest {
         assertNotNull(p)
         assertEquals("snell", p!!["type"])
         assertEquals("RealPsk", p["psk"])
-        assertEquals("4", p["version"])
+        assertEquals(4, p["version"])
         assertEquals(mapOf("mode" to "http", "host" to "sn.example.com"), p["obfs-opts"])
     }
 
