@@ -18,7 +18,7 @@ import java.util.Base64
  * Strict tests for the runtime core-update verification chain (audit P0 §1.2).
  *
  * The chain is pure JVM (JCA only): manifest signature (RSA-4096 SHA256withRSA
- * against the embedded public key) → manifest sanity → exact size + sha256 of the
+ * against the embedded public key) → manifest sanity → app compatibility → exact size + sha256 of the
  * downloaded binary. The updater must install NOTHING unless every step passes.
  */
 class CoreUpdateVerifierStrictTest {
@@ -149,6 +149,128 @@ class CoreUpdateVerifierStrictTest {
     }
 
     // ---------------------------------------------------------------------
+    // Signed minimum app version
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun `checkAppCompatibility preserves manifests without a minimum app version`() {
+        val manifest = CoreUpdateVerifier.parseManifest(
+            """{"schema":1,"version":"core-v1","artifacts":{"arm64-v8a":{"file":"a.so","sha256":"${"a".repeat(64)}","size":1}}}""".toByteArray()
+        ).getOrThrow()
+        assertNull(manifest.minAppVersion)
+        assertTrue(CoreUpdateVerifier.checkAppCompatibility(manifest, "1.0.0").isSuccess)
+        assertTrue(CoreUpdateVerifier.checkAppCompatibility(manifest, "legacy-build").isSuccess)
+    }
+
+    @Test
+    fun `checkAppCompatibility accepts equal and newer apps and refuses older apps`() {
+        val manifest = CoreUpdateVerifier.CoreManifest(minAppVersion = "1.3.9")
+        for (current in listOf("1.3.9", "1.3.10", "1.10.0", "2.0.0")) {
+            assertTrue(current, CoreUpdateVerifier.checkAppCompatibility(manifest, current).isSuccess)
+        }
+        for (current in listOf("1.3.8", "1.2.99", "0.99.99")) {
+            assertTrue(current, CoreUpdateVerifier.checkAppCompatibility(manifest, current).isFailure)
+        }
+        assertTrue(
+            CoreUpdateVerifier.checkAppCompatibility(manifest.copy(minAppVersion = "1.3.10"), "1.3.9").isFailure
+        )
+    }
+
+    @Test
+    fun `checkAppCompatibility permits app version prefixes whitespace and build metadata`() {
+        val manifest = CoreUpdateVerifier.CoreManifest(minAppVersion = " v1.3.9+build.001 ")
+        for (current in listOf("1.3.9", " V1.3.9+other.002 ", "v1.3.10")) {
+            assertTrue(current, CoreUpdateVerifier.checkAppCompatibility(manifest, current).isSuccess)
+        }
+    }
+
+    @Test
+    fun `checkAppCompatibility follows semantic prerelease precedence`() {
+        val versions = listOf(
+            "1.3.9-alpha", "1.3.9-alpha.1", "1.3.9-alpha.beta", "1.3.9-beta",
+            "1.3.9-beta.2", "1.3.9-beta.11", "1.3.9-rc.1", "1.3.9"
+        )
+        for ((requiredIndex, minimum) in versions.withIndex()) {
+            val manifest = CoreUpdateVerifier.CoreManifest(minAppVersion = minimum)
+            for ((currentIndex, current) in versions.withIndex()) {
+                assertEquals(
+                    "$current compared with $minimum", currentIndex >= requiredIndex,
+                    CoreUpdateVerifier.checkAppCompatibility(manifest, current).isSuccess
+                )
+            }
+        }
+        assertTrue(
+            CoreUpdateVerifier.checkAppCompatibility(
+                CoreUpdateVerifier.CoreManifest(minAppVersion = "1.3.9"), "1.3.10-alpha.1"
+            ).isSuccess
+        )
+    }
+
+    @Test
+    fun `checkAppCompatibility compares numeric identifiers without overflow`() {
+        val older = "9".repeat(40)
+        val newer = "1" + "0".repeat(40)
+        for ((minimum, current) in listOf(
+            "$older.0.0" to "$newer.0.0",
+            "1.$older.0" to "1.$newer.0",
+            "1.3.$older" to "1.3.$newer",
+            "1.3.9-rc.$older" to "1.3.9-rc.$newer",
+            "1.3.9-$newer" to "1.3.9-alpha"
+        )) {
+            assertTrue(
+                "$current must meet $minimum",
+                CoreUpdateVerifier.checkAppCompatibility(
+                    CoreUpdateVerifier.CoreManifest(minAppVersion = minimum), current
+                ).isSuccess
+            )
+            assertTrue(
+                "$minimum must not meet $current",
+                CoreUpdateVerifier.checkAppCompatibility(
+                    CoreUpdateVerifier.CoreManifest(minAppVersion = current), minimum
+                ).isFailure
+            )
+        }
+    }
+
+    @Test
+    fun `checkAppCompatibility permits valid hyphenated and alphanumeric identifiers`() {
+        for (version in listOf("1.3.9-0", "1.3.9-01a", "1.3.9--1", "1.3.9-a-b+build-001.00")) {
+            assertTrue(
+                version,
+                CoreUpdateVerifier.checkAppCompatibility(
+                    CoreUpdateVerifier.CoreManifest(minAppVersion = version), version
+                ).isSuccess
+            )
+        }
+        assertTrue(
+            CoreUpdateVerifier.checkAppCompatibility(
+                CoreUpdateVerifier.CoreManifest(minAppVersion = "1.3.9-0"), "1.3.9--1"
+            ).isSuccess
+        )
+    }
+
+    @Test
+    fun `checkAppCompatibility refuses malformed declared limits and installed versions`() {
+        val manifest = CoreUpdateVerifier.CoreManifest(minAppVersion = "1.3.9")
+        val malformed = listOf(
+            "", " ", "latest", "v", "1", "1.3", "1.3.9.0", "1.3.9 (Bundled)",
+            "01.3.9", "1.03.9", "1.3.09", "1.3.9-", "1.3.9-01", "1.3.9-rc.01",
+            "1.3.9-rc..1", "1.3.9-rc.", "1.3.9-rc_1", "1.3.9+", "1.3.9+build..1",
+            "1.3.9+build.", "1.3.9+build_1", "1.3.9+build+1", "1.3.9\n1.3.10", "١.3.9"
+        )
+        for (version in malformed) {
+            assertTrue(
+                "declared minimum '$version' must fail closed",
+                CoreUpdateVerifier.checkAppCompatibility(manifest.copy(minAppVersion = version), "1.3.9").isFailure
+            )
+            assertTrue(
+                "installed version '$version' must fail closed",
+                CoreUpdateVerifier.checkAppCompatibility(manifest, version).isFailure
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // Artifact selection + binary integrity
     // ---------------------------------------------------------------------
 
@@ -157,8 +279,18 @@ class CoreUpdateVerifierStrictTest {
         assertEquals("arm64-v8a", CoreUpdateVerifier.deviceArtifactKey("arm64-v8a"))
         assertEquals("armeabi-v7a", CoreUpdateVerifier.deviceArtifactKey("armeabi-v7a"))
         assertEquals("x86_64", CoreUpdateVerifier.deviceArtifactKey("x86_64"))
-        assertNull(CoreUpdateVerifier.deviceArtifactKey("mips"))
         assertNull(CoreUpdateVerifier.deviceArtifactKey(null))
+    }
+
+    @Test
+    fun `deviceArtifactKey rejects 32-bit x86 aliases and unknown ABI names`() {
+        for (abi in listOf(
+            "x86", "i386", "i686", "amd64", "x64", "aarch64", "arm64", "arm64-v9a",
+            "armeabi", "v7a", "armv7", "mips", "mips64", "riscv64", "", " ",
+            "ARM64-V8A", " arm64-v8a", "x86_64 ", "not-x86_64", "unknown-armeabi-v7a"
+        )) {
+            assertNull(abi, CoreUpdateVerifier.deviceArtifactKey(abi))
+        }
     }
 
     @Test
@@ -221,7 +353,14 @@ class CoreUpdateVerifierStrictTest {
         val manifest = CoreUpdateVerifier.parseManifest(manifestBytes).getOrThrow()
         // 3. tag
         CoreUpdateVerifier.checkManifestVersion(manifest, "core-v1.19.33-mihomet.4").getOrThrow()
-        // 4. integrity
+        // 4. signed app-version compatibility
+        CoreUpdateVerifier.checkAppCompatibility(manifest, "1.3.9").getOrThrow()
+        assertTrue(CoreUpdateVerifier.checkAppCompatibility(manifest, "1.1.9").isFailure)
+        val loweredMinimum = manifestBytes.toString(Charsets.UTF_8)
+            .replace("\"minAppVersion\": \"1.2.0\"", "\"minAppVersion\": \"1.0.0\"")
+            .toByteArray(Charsets.UTF_8)
+        assertTrue(CoreUpdateVerifier.verifySignature(loweredMinimum, signature, testPublicKeyBase64).isFailure)
+        // 5. integrity
         val artifact = CoreUpdateVerifier.verifyBinary(manifest, "arm64-v8a", binary).getOrThrow()
         assertEquals("libmihomo-arm64-v8a.so", artifact.file)
 

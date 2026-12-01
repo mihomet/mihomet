@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.mihomet.app.R
+import org.mihomet.app.core.appExceptionOrNull
+import org.mihomet.app.core.stringRes
 import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.GitHubRelease
 import org.mihomet.app.core.HappCrypto
@@ -161,8 +163,10 @@ class SettingsViewModel(
                     _uiState.update {
                         it.copy(
                             isDownloadingUpdate = false,
-                            updateMessageRes = R.string.settings_update_error,
-                            updateMessageArgs = listOf(error.message ?: "")
+                            updateMessageRes = error.appExceptionOrNull()?.code?.stringRes()
+                                ?: R.string.settings_update_error,
+                            updateMessageArgs = error.appExceptionOrNull()?.args?.toList()
+                                ?: listOf(error.message ?: "")
                         )
                     }
                 }

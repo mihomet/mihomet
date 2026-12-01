@@ -15,7 +15,7 @@
 # {
 #   "schema": 1,
 #   "version": "core-v1.19.33-mihomet.4",        // must equal the release tag
-#   "minAppVersion": "1.2.0",                    // optional, informational
+#   "minAppVersion": "1.2.0",                    // optional, enforced by newer clients; legacy clients may ignore
 #   "artifacts": {
 #     "arm64-v8a":   { "file": "libmihomo-arm64-v8a.so",   "sha256": "<64 hex>", "size": 64465432 },
 #     "armeabi-v7a": { "file": "libmihomo-armeabi-v7a.so", "sha256": "<64 hex>", "size": 58458504 },

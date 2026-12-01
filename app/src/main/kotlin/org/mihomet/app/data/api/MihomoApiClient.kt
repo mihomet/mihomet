@@ -12,14 +12,17 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.put
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
@@ -50,6 +53,8 @@ class MihomoApiClient(
         ignoreUnknownKeys = true
         isLenient = true
         encodeDefaults = true
+        // Mihomo emits null for empty collections (for example, connections).
+        coerceInputValues = true
     }
 
     @Volatile
@@ -159,9 +164,13 @@ class MihomoApiClient(
         httpClient.get("$baseUrl/connections") { applyAuth() }.requireSuccessful().body()
     }
 
-    /** Live memory usage of the mihomo core: `{"inuse":123,"oslimit":0}`. */
+    /** Read one sample from Mihomo's ongoing NDJSON memory stream, then close it. */
     suspend fun getMemory(): Result<MemoryInfo> = apiCall {
-        httpClient.get("$baseUrl/memory") { applyAuth() }.requireSuccessful().body()
+        httpClient.prepareGet("$baseUrl/memory") { applyAuth() }.execute { response ->
+            val sample = response.requireSuccessful().bodyAsChannel().readUTF8Line(65_536)
+                ?: error("Mihomo memory stream ended without a sample")
+            json.decodeFromString<MemoryInfo>(sample)
+        }
     }
 
     suspend fun closeConnection(id: String): Result<Unit> = apiCall {

@@ -12,11 +12,18 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.mihomet.app.core.config.ConfigGenerator
+import org.mihomet.app.BuildConfig
 import org.mihomet.app.core.update.CoreUpdateVerifier
+import org.mihomet.app.core.update.CoreCompatibilityProbe
+import org.mihomet.app.core.update.RootCoreProbe
 import org.mihomet.app.data.api.MihomoApiClient
 import org.mihomet.app.data.preferences.AppSettings
 import java.io.File
@@ -71,6 +78,11 @@ internal fun shouldCopyBundledCore(
 }
 
 class CoreManager(private val context: Context) {
+
+    private companion object {
+        // Staging and atomic install share one path, including across CoreManager instances.
+        val coreUpdateMutex = Mutex()
+    }
 
     private val httpClient = HttpClient {
         followRedirects = true
@@ -128,65 +140,67 @@ class CoreManager(private val context: Context) {
         }.getOrNull()
     }
 
-    suspend fun bootstrapRootBinary(): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val bundledPath = getBundledLibraryPath()
-            val installedSize = Shell.cmd("stat -c %s ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null").exec()
-                .out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
-            val bundledSize = Shell.cmd("stat -c %s \"$bundledPath\" 2>/dev/null").exec()
-                .out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+    suspend fun bootstrapRootBinary(): Result<String> = coreUpdateMutex.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val bundledPath = getBundledLibraryPath()
+                val installedSize = Shell.cmd("stat -c %s ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null").exec()
+                    .out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+                val bundledSize = Shell.cmd("stat -c %s \"$bundledPath\" 2>/dev/null").exec()
+                    .out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
 
-            val copyNeeded = if (installedSize <= 0L) {
-                // First bootstrap (or a broken install): the bundled binary is the
-                // only guaranteed-working core.
-                true
-            } else {
-                // Version-aware check (audit P2 §8): an in-app-updated core must
-                // survive app restarts instead of being rolled back by the old
-                // size-only comparison.
-                val installedVersion = readInstalledCoreVersion()
-                // Only pay the cost of querying the bundled version when version
-                // metadata exists; without metadata the decision is size-based.
-                val bundledVersion = if (installedVersion != null) getBundledCoreVersion() else null
-                val copy = shouldCopyBundledCore(installedVersion, bundledVersion, installedSize, bundledSize)
-                if (!copy) {
-                    android.util.Log.i(
-                        "CoreManager",
-                        "Keeping updated core at ${CoreConstants.ROOT_BIN_PATH} " +
-                                "(installed=$installedVersion, bundled=${bundledVersion ?: "unknown"})"
+                val copyNeeded = if (installedSize <= 0L) {
+                    // First bootstrap (or a broken install): the bundled binary is the
+                    // only guaranteed-working core.
+                    true
+                } else {
+                    // Version-aware check (audit P2 §8): an in-app-updated core must
+                    // survive app restarts instead of being rolled back by the old
+                    // size-only comparison.
+                    val installedVersion = readInstalledCoreVersion()
+                    // Only pay the cost of querying the bundled version when version
+                    // metadata exists; without metadata the decision is size-based.
+                    val bundledVersion = if (installedVersion != null) getBundledCoreVersion() else null
+                    val copy = shouldCopyBundledCore(installedVersion, bundledVersion, installedSize, bundledSize)
+                    if (!copy) {
+                        android.util.Log.i(
+                            "CoreManager",
+                            "Keeping updated core at ${CoreConstants.ROOT_BIN_PATH} " +
+                                    "(installed=$installedVersion, bundled=${bundledVersion ?: "unknown"})"
+                        )
+                    }
+                    copy
+                }
+
+                if (copyNeeded) {
+                    val setupCmds = listOf(
+                        "mkdir -p ${CoreConstants.ROOT_BIN_DIR}",
+                        "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
+                        "cp \"$bundledPath\" ${CoreConstants.ROOT_BIN_PATH}",
+                        "chmod 755 ${CoreConstants.ROOT_BIN_PATH}",
+                        "chcon u:object_r:system_file:s0 ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null || true"
                     )
+                    val res = Shell.cmd(*setupCmds.toTypedArray()).exec()
+                    if (!res.isSuccess) {
+                        throw RuntimeException("Failed to bootstrap root binary: ${res.err.joinToString("\n")}")
+                    }
                 }
-                copy
-            }
 
-            if (copyNeeded) {
-                val setupCmds = listOf(
-                    "mkdir -p ${CoreConstants.ROOT_BIN_DIR}",
-                    "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
-                    "cp \"$bundledPath\" ${CoreConstants.ROOT_BIN_PATH}",
-                    "chmod 755 ${CoreConstants.ROOT_BIN_PATH}",
-                    "chcon u:object_r:system_file:s0 ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null || true"
-                )
-                val res = Shell.cmd(*setupCmds.toTypedArray()).exec()
-                if (!res.isSuccess) {
-                    throw RuntimeException("Failed to bootstrap root binary: ${res.err.joinToString("\n")}")
+                // Also ensure geo databases are deployed for root mode
+                ensureGeoDatabases(context.filesDir)
+                val appGeoip = File(context.filesDir, "geoip.metadb")
+                val appGeosite = File(context.filesDir, "geosite.dat")
+                if (appGeoip.exists() && appGeosite.exists()) {
+                    Shell.cmd(
+                        "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
+                        "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ]; then cp \"${appGeoip.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb; fi",
+                        "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ]; then cp \"${appGeosite.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geosite.dat; fi",
+                        "chmod 644 ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ${CoreConstants.ROOT_RUN_DIR}/geosite.dat 2>/dev/null || true"
+                    ).exec()
                 }
-            }
 
-            // Also ensure geo databases are deployed for root mode
-            ensureGeoDatabases(context.filesDir)
-            val appGeoip = File(context.filesDir, "geoip.metadb")
-            val appGeosite = File(context.filesDir, "geosite.dat")
-            if (appGeoip.exists() && appGeosite.exists()) {
-                Shell.cmd(
-                    "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
-                    "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ]; then cp \"${appGeoip.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb; fi",
-                    "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ]; then cp \"${appGeosite.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geosite.dat; fi",
-                    "chmod 644 ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ${CoreConstants.ROOT_RUN_DIR}/geosite.dat 2>/dev/null || true"
-                ).exec()
+                CoreConstants.ROOT_BIN_PATH
             }
-
-            CoreConstants.ROOT_BIN_PATH
         }
     }
 
@@ -230,119 +244,147 @@ class CoreManager(private val context: Context) {
      *  2. the manifest signature must verify against the embedded RSA-4096 public key;
      *  3. the manifest version must match the release tag; the device ABI must be listed;
      *  4. the downloaded .so must match the manifest sha256 AND exact byte size;
-     *  5. the NEW binary must execute under the root shell (`mihomo -v` from
-     *     run/mihomo.new) BEFORE the installed binary is touched;
+     *  5. the signed minimum client version and an isolated on-device API/data-path
+     *     compatibility probe must pass BEFORE the installed binary is touched;
      *  6. install is an atomic rename with the previous binary kept as
      *     bin/mihomo.bak and restored on any failure.
      */
     suspend fun downloadAndUpdateCore(release: GitHubRelease, onProgress: (Float) -> Unit = {}): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val tag = release.tag_name.trim()
-            val abi = CoreUpdateVerifier.deviceArtifactKey(Build.SUPPORTED_ABIS.firstOrNull())
-                ?: throw IllegalStateException("Unsupported device ABI: ${Build.SUPPORTED_ABIS.firstOrNull()}")
+        coreUpdateMutex.withLock {
+            runCatching {
+                val tag = release.tag_name.trim()
+                val abi = CoreUpdateVerifier.deviceArtifactKey(Build.SUPPORTED_ABIS.firstOrNull())
+                    ?: throw IllegalStateException("Unsupported device ABI: ${Build.SUPPORTED_ABIS.firstOrNull()}")
 
-            // --- 1. manifest + signature assets must exist ---
-            val manifestAsset = release.assets.find { it.name == CoreConstants.CORE_MANIFEST_ASSET }
-                ?: throw IllegalStateException(
-                    "Core update refused: ${CoreConstants.CORE_MANIFEST_ASSET} is missing from release $tag"
-                )
-            val signatureAsset = release.assets.find { it.name == CoreConstants.CORE_MANIFEST_SIGNATURE_ASSET }
-                ?: throw IllegalStateException(
-                    "Core update refused: ${CoreConstants.CORE_MANIFEST_SIGNATURE_ASSET} is missing from release $tag"
-                )
-
-            onProgress(0.1f)
-            val manifestBytes = downloadBytes(manifestAsset.browser_download_url)
-            val signatureBytes = downloadBytes(signatureAsset.browser_download_url)
-
-            // --- 2. signature over the exact manifest bytes (embedded public key) ---
-            CoreUpdateVerifier.verifySignature(
-                manifestBytes, signatureBytes, CoreConstants.CORE_UPDATE_PUBLIC_KEY_B64
-            ).getOrElse {
-                android.util.Log.w("CoreManager", "Core update refused: signature verification failed for $tag")
-                throw IllegalStateException("Core update refused: manifest signature verification failed")
-            }
-
-            // --- 3. manifest sanity: schema, tag match, ABI artifact ---
-            val manifest = CoreUpdateVerifier.parseManifest(manifestBytes).getOrElse {
-                throw IllegalStateException("Core update refused: invalid ${CoreConstants.CORE_MANIFEST_ASSET} (${it.message})")
-            }
-            CoreUpdateVerifier.checkManifestVersion(manifest, tag).getOrElse {
-                throw IllegalStateException("Core update refused: ${it.message}")
-            }
-            val artifact = CoreUpdateVerifier.selectArtifact(manifest, abi).getOrElse {
-                throw IllegalStateException("Core update refused: ${it.message}")
-            }
-
-            val binaryAsset = release.assets.find { it.name == artifact.file }
-                ?: throw IllegalStateException(
-                    "Core update refused: ${artifact.file} is missing from release $tag"
-                )
-
-            onProgress(0.3f)
-            val binaryBytes = downloadBytes(binaryAsset.browser_download_url)
-            onProgress(0.6f)
-
-            // --- 4. integrity: exact size + sha256 from the signed manifest ---
-            CoreUpdateVerifier.verifyBinary(manifest, abi, binaryBytes).getOrElse {
-                android.util.Log.w("CoreManager", "Core update refused: integrity check failed for $tag")
-                throw IllegalStateException("Core update refused: downloaded core failed integrity verification")
-            }
-
-            // Stage the verified binary in the app cache (never executed from here —
-            // app data is noexec; the root shell runs it from run/mihomo.new below).
-            val tempBinFile = File(context.cacheDir, "mihomo_update.so")
-            try {
-                tempBinFile.writeBytes(binaryBytes)
-
-                val upload = Shell.cmd(
-                    "mkdir -p ${CoreConstants.ROOT_BIN_DIR} ${CoreConstants.ROOT_RUN_DIR}",
-                    "rm -f ${CoreConstants.ROOT_RUN_NEW_BIN}",
-                    "cp \"${tempBinFile.absolutePath}\" ${CoreConstants.ROOT_RUN_NEW_BIN}",
-                    "chmod 755 ${CoreConstants.ROOT_RUN_NEW_BIN}"
-                ).exec()
-                if (!upload.isSuccess) {
-                    throw RuntimeException(
-                        "Core update failed: could not stage the new binary (${upload.err.joinToString("\n")})"
+                // --- 1. manifest + signature assets must exist ---
+                val manifestAsset = release.assets.find { it.name == CoreConstants.CORE_MANIFEST_ASSET }
+                    ?: throw IllegalStateException(
+                        "Core update refused: ${CoreConstants.CORE_MANIFEST_ASSET} is missing from release $tag"
                     )
-                }
-
-                // --- 5. validate the NEW binary BEFORE touching the installed one ---
-                val probe = Shell.cmd("\"${CoreConstants.ROOT_RUN_NEW_BIN}\" -v").exec()
-                val probeOutput = (probe.out + probe.err).joinToString("\n")
-                val expectedVersionToken = manifest.version.removePrefix("core-")
-                if (!probe.isSuccess || !probeOutput.contains(expectedVersionToken)) {
-                    throw IllegalStateException(
-                        "Core update refused: new binary failed 'mihomo -v' validation for $expectedVersionToken"
+                val signatureAsset = release.assets.find { it.name == CoreConstants.CORE_MANIFEST_SIGNATURE_ASSET }
+                    ?: throw IllegalStateException(
+                        "Core update refused: ${CoreConstants.CORE_MANIFEST_SIGNATURE_ASSET} is missing from release $tag"
                     )
+
+                onProgress(0.1f)
+                val manifestBytes = downloadBytes(manifestAsset.browser_download_url)
+                val signatureBytes = downloadBytes(signatureAsset.browser_download_url)
+
+                // --- 2. signature over the exact manifest bytes (embedded public key) ---
+                CoreUpdateVerifier.verifySignature(
+                    manifestBytes, signatureBytes, CoreConstants.CORE_UPDATE_PUBLIC_KEY_B64
+                ).getOrElse {
+                    android.util.Log.w("CoreManager", "Core update refused: signature verification failed for $tag")
+                    throw IllegalStateException("Core update refused: manifest signature verification failed")
                 }
 
-                // --- 6. atomic replace with backup + rollback on failure ---
-                installVerifiedBinary()
+                // --- 3. manifest sanity: schema, tag match, ABI artifact ---
+                val manifest = CoreUpdateVerifier.parseManifest(manifestBytes).getOrElse {
+                    throw IllegalStateException("Core update refused: invalid ${CoreConstants.CORE_MANIFEST_ASSET} (${it.message})")
+                }
+                CoreUpdateVerifier.checkManifestVersion(manifest, tag).getOrElse {
+                    throw IllegalStateException("Core update refused: ${it.message}")
+                }
+                CoreUpdateVerifier.checkAppCompatibility(manifest, BuildConfig.VERSION_NAME).getOrElse {
+                    throw AppException(AppErrorCode.CORE_UPDATE_INCOMPATIBLE, cause = it)
+                }
+                val artifact = CoreUpdateVerifier.selectArtifact(manifest, abi).getOrElse {
+                    throw IllegalStateException("Core update refused: ${it.message}")
+                }
 
-                // Record the installed core version so bootstrapRootBinary does not
-                // roll the update back on the next start (sanitized for the shell).
-                val installedVersion = tag.filter {
-                    it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' || it == '+'
-                }
-                if (installedVersion.isNotEmpty()) {
-                    Shell.cmd(
-                        "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
-                        "echo '$installedVersion' > ${CoreConstants.ROOT_CORE_VERSION_FILE}"
-                    ).exec()
+                val binaryAsset = release.assets.find { it.name == artifact.file }
+                    ?: throw IllegalStateException(
+                        "Core update refused: ${artifact.file} is missing from release $tag"
+                    )
+
+                onProgress(0.3f)
+                val binaryBytes = downloadBytes(binaryAsset.browser_download_url)
+                onProgress(0.6f)
+
+                // --- 4. integrity: exact size + sha256 from the signed manifest ---
+                CoreUpdateVerifier.verifyBinary(manifest, abi, binaryBytes).getOrElse {
+                    android.util.Log.w("CoreManager", "Core update refused: integrity check failed for $tag")
+                    throw IllegalStateException("Core update refused: downloaded core failed integrity verification")
                 }
 
-                onProgress(1.0f)
-                // If root daemon is currently running, restart it with updated binary
-                if (org.mihomet.app.core.root.RootShellManager.isDaemonRunning()) {
-                    org.mihomet.app.core.root.RootTProxyService.restart(context)
+                // Stage the verified binary in the app cache (never executed from here —
+                // app data is noexec; the root shell runs it from run/mihomo.new below).
+                val tempBinFile = File(context.cacheDir, "mihomo_update.so")
+                try {
+                    tempBinFile.writeBytes(binaryBytes)
+
+                    val upload = Shell.cmd(listOf(
+                        "mkdir -p ${CoreConstants.ROOT_BIN_DIR} ${CoreConstants.ROOT_RUN_DIR}",
+                        "rm -f ${CoreConstants.ROOT_RUN_NEW_BIN}",
+                        "cp \"${tempBinFile.absolutePath}\" ${CoreConstants.ROOT_RUN_NEW_BIN}",
+                        "chmod 755 ${CoreConstants.ROOT_RUN_NEW_BIN}",
+                        "(chcon u:object_r:system_file:s0 ${CoreConstants.ROOT_RUN_NEW_BIN} 2>/dev/null || true)"
+                    ).joinToString(" && ")).exec()
+                    if (!upload.isSuccess) {
+                        throw RuntimeException(
+                            "Core update failed: could not stage the new binary (${upload.err.joinToString("\n")})"
+                        )
+                    }
+
+                    // The candidate must parse this client's config and serve its real API,
+                    // with a local 204 request proving forwarding, before replacement is allowed.
+                    runCatching { verifyStagedCore(manifest.version) }.getOrElse { error ->
+                        if (error is CancellationException) throw error
+                        throw AppException(AppErrorCode.CORE_UPDATE_INCOMPATIBLE, cause = error)
+                    }
+                    onProgress(0.9f)
+
+                    // Capture session ownership before renaming changes the daemon's /proc/<pid>/exe.
+                    val rootConnectionStartTime = ServiceState.connectionStartTime.value?.takeIf {
+                        ServiceState.runningService.value == RunningService.ROOT &&
+                            org.mihomet.app.core.root.RootShellManager.isDaemonRunning()
+                    }
+                    // --- 6. atomic replace with backup + rollback on failure ---
+                    currentCoroutineContext().ensureActive()
+                    installVerifiedBinary()
+
+                    // Record the installed core version so bootstrapRootBinary does not
+                    // roll the update back on the next start (sanitized for the shell).
+                    val installedVersion = tag.filter {
+                        it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' || it == '+'
+                    }
+                    if (installedVersion.isNotEmpty()) {
+                        Shell.cmd(
+                            "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
+                            "echo '$installedVersion' > ${CoreConstants.ROOT_CORE_VERSION_FILE}"
+                        ).exec()
+                    }
+
+                    onProgress(1.0f)
+                    if (rootConnectionStartTime != null) {
+                        org.mihomet.app.core.root.RootTProxyService.restartAfterCoreUpdate(rootConnectionStartTime)
+                    }
+                } finally {
+                    tempBinFile.delete()
+                    // The staged copy was consumed by the atomic rename; remove any
+                    // leftover from a failed attempt so run/ never keeps stale binaries.
+                    Shell.cmd("rm -f ${CoreConstants.ROOT_RUN_NEW_BIN}").exec()
                 }
-            } finally {
-                tempBinFile.delete()
-                // The staged copy was consumed by the atomic rename; remove any
-                // leftover from a failed attempt so run/ never keeps stale binaries.
-                Shell.cmd("rm -f ${CoreConstants.ROOT_RUN_NEW_BIN}").exec()
-            }
+            }.onFailure { if (it is CancellationException) throw it }
+        }
+    }
+
+    private suspend fun verifyStagedCore(expectedVersion: String) {
+        val directory = File(context.cacheDir, "core_compatibility_${java.util.UUID.randomUUID()}")
+        check(directory.mkdirs()) { "Could not create compatibility probe directory" }
+        try {
+            val port = CoreConstants.findFreePort()
+            val secret = CoreConstants.generateRandomHexSecret()
+            ensureGeoDatabases(directory)
+            File(directory, "config.yaml").writeText(
+                ConfigGenerator.generateProbeConfig(
+                    CoreCompatibilityProbe.profileYaml,
+                    AppSettings(controllerPort = port, controllerSecret = secret)
+                )
+            )
+            RootCoreProbe.verify(directory, port, secret, expectedVersion)
+        } finally {
+            directory.deleteRecursively()
         }
     }
 
@@ -354,7 +396,7 @@ class CoreManager(private val context: Context) {
      */
     private fun installVerifiedBinary() {
         fun shellOk(vararg cmds: String): Boolean =
-            Shell.cmd(*cmds).exec().isSuccess
+            Shell.cmd(cmds.joinToString(" && ")).exec().isSuccess
 
         val backupCmds = arrayOf(
             "if [ -s ${CoreConstants.ROOT_BIN_PATH} ]; then cp -f ${CoreConstants.ROOT_BIN_PATH} ${CoreConstants.ROOT_BIN_BACKUP_PATH}; fi"
@@ -366,7 +408,7 @@ class CoreManager(private val context: Context) {
         val installCmds = arrayOf(
             "mv -f ${CoreConstants.ROOT_RUN_NEW_BIN} ${CoreConstants.ROOT_BIN_PATH}",
             "chmod 755 ${CoreConstants.ROOT_BIN_PATH}",
-            "chcon u:object_r:system_file:s0 ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null || true"
+            "(chcon u:object_r:system_file:s0 ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null || true)"
         )
         if (!shellOk(*installCmds)) {
             android.util.Log.w("CoreManager", "Install failed — restoring the previous binary")

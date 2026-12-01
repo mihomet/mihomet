@@ -40,6 +40,7 @@ import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.network.NetworkEligibility
 import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.ServiceState
+import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.firewall.FirewallManager
 import org.mihomet.app.data.db.ProfileDao
@@ -48,12 +49,23 @@ import org.mihomet.app.data.subs.ProfileValidation
 import org.mihomet.app.service.MihometWidgetProvider
 import org.mihomet.app.ui.MainActivity
 import java.io.File
+import java.lang.ref.WeakReference
+
+internal fun shouldRestartRootAfterCoreUpdate(
+    isStopping: Boolean,
+    runningService: RunningService,
+    connectionStartTime: Long?,
+    expectedConnectionStartTime: Long
+): Boolean = !isStopping && runningService == RunningService.ROOT &&
+    connectionStartTime == expectedConnectionStartTime
 
 class RootTProxyService : Service(), KoinComponent {
 
     companion object {
         const val ACTION_START = "org.mihomet.app.action.ROOT_START"
         const val ACTION_STOP = "org.mihomet.app.action.ROOT_STOP"
+        @Volatile
+        private var currentInstance: WeakReference<RootTProxyService>? = null
         private const val CHANNEL_ID = "mihomet_root_tproxy_channel"
         private const val NOTIFICATION_ID = 1001
 
@@ -111,9 +123,23 @@ class RootTProxyService : Service(), KoinComponent {
             context.startService(intent)
         }
 
-        fun restart(context: Context) {
-            stop(context)
-            start(context)
+        internal fun restartAfterCoreUpdate(expectedConnectionStartTime: Long): Job? {
+            val service = currentInstance?.get() ?: return null
+            return service.serviceScope.launch {
+                service.rootMutex.withLock {
+                    if (currentInstance?.get() !== service) return@withLock
+                    if (!shouldRestartRootAfterCoreUpdate(
+                            isStopping = service.isStopping,
+                            runningService = ServiceState.runningService.value,
+                            connectionStartTime = ServiceState.connectionStartTime.value,
+                            expectedConnectionStartTime = expectedConnectionStartTime
+                        )
+                    ) return@withLock
+                    // Updates may restart only the session they observed; STOP keeps ownership.
+                    service.stopProxyLocked(completion = null)
+                    if (!service.isStopping) service.startProxyLocked()
+                }
+            }
         }
     }
 
@@ -151,6 +177,7 @@ class RootTProxyService : Service(), KoinComponent {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        currentInstance = WeakReference(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -168,7 +195,9 @@ class RootTProxyService : Service(), KoinComponent {
                 }
                 isStopping = false
                 serviceScope.launch {
-                    startProxy()
+                    rootMutex.withLock {
+                        if (!isStopping) startProxyLocked()
+                    }
                 }
             }
             ACTION_STOP -> {
@@ -587,40 +616,43 @@ class RootTProxyService : Service(), KoinComponent {
         // teardown would leave a zombie session). A start in its readiness gate
         // sees [isStopping] — set synchronously by ACTION_STOP, outside this
         // mutex — and aborts promptly, so the wait here is short.
-        rootMutex.withLock {
-            // Teardown must never skip ServiceState.stopService: a failing root shell
-            // (e.g. firewallManager.teardown throwing) would otherwise leave the UI
-            // stuck on "connected" until the app is restarted.
-            daemonMonitorJob?.cancel()
-            daemonMonitorJob = null
-            speedJob?.cancel()
-            speedJob = null
-            unregisterScreenStateReceiver()
-            unregisterNetworkTracker()
+        rootMutex.withLock { stopProxyLocked(completion) }
+    }
+
+    private suspend fun stopProxyLocked(completion: CompletableDeferred<Unit>?) {
+        // Teardown must never skip ServiceState.stopService: a failing root shell
+        // (e.g. firewallManager.teardown throwing) would otherwise leave the UI
+        // stuck on "connected" until the app is restarted.
+        daemonMonitorJob?.cancel()
+        daemonMonitorJob = null
+        speedJob?.cancel()
+        speedJob = null
+        unregisterScreenStateReceiver()
+        unregisterNetworkTracker()
+        try {
             try {
-                try {
-                    val settings = settingsRepository.settingsFlow.first()
-                    firewallManager.teardown(settings.ipv6Enabled)
-                } finally {
-                    // Stop the daemon even if the firewall teardown failed
-                    RootShellManager.stopDaemon()
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("RootTProxyService", "Root proxy teardown failed", e)
+                val settings = settingsRepository.settingsFlow.first()
+                firewallManager.teardown(settings.ipv6Enabled)
             } finally {
-                ServiceState.stopService(org.mihomet.app.core.RunningService.ROOT)
-                // Refresh home screen widgets after the state flip.
-                MihometWidgetProvider.updateAll(this@RootTProxyService)
-                // Release awaiters even when the teardown failed: they proceed with a
-                // best-effort torn-down state instead of blocking until a timeout.
-                completion?.complete(Unit)
+                // Stop the daemon even if the firewall teardown failed
+                RootShellManager.stopDaemon()
             }
+        } catch (e: Exception) {
+            android.util.Log.e("RootTProxyService", "Root proxy teardown failed", e)
+        } finally {
+            ServiceState.stopService(org.mihomet.app.core.RunningService.ROOT)
+            // Refresh home screen widgets after the state flip.
+            MihometWidgetProvider.updateAll(this@RootTProxyService)
+            // Release awaiters even when the teardown failed: they proceed with a
+            // best-effort torn-down state instead of blocking until a timeout.
+            completion?.complete(Unit)
         }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         isStopping = true
+        if (currentInstance?.get() === this) currentInstance = null
         serviceScope.launch {
             try {
                 stopProxy()

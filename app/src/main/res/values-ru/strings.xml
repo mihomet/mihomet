@@ -546,4 +546,5 @@
     <string name="diagnostic_source_confirm">Экспортировать исходник</string>
     <string name="diagnostic_source_cancel">Отмена</string>
     <string name="conversion_report_unavailable">Для этого импорта нет подробного отчёта. Отсутствие потерь не подтверждено.</string>
+    <string name="settings_core_incompatible">Ядро несовместимо с этой версией клиента или не прошло изолированную проверку совместимости. Установленное ядро не заменено.</string>
 </resources>

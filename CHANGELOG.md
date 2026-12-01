@@ -2,7 +2,18 @@
 
 ## Unreleased
 
+### Added
+- Before replacing a root-mode core, enforce its signed minimum client version
+  and run an isolated compatibility check with this client's generated config,
+  authenticated REST API, server selection, WebSocket traffic and local HTTP
+  forwarding. A failed or cancelled check leaves the installed core untouched.
+
 ### Fixed
+- Decode an idle core's `connections: null` as an empty connection list and read
+  one memory sample from Mihomo's ongoing stream without waiting for it to end.
+- Reject unsupported 32-bit x86 artifacts instead of treating them as x86_64.
+  Serialize core update staging and preserve cancellation. Remember the running
+  daemon before renaming its executable so a successful update restarts it.
 - Preserve distinct same-named URI nodes, decode components once, validate explicit
   ports and Reality keys, and retain VMess/VLESS TCP HTTP camouflage. Account for
   exact duplicates and unsupported options with safe per-format loss reports.

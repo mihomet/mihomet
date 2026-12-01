@@ -15,6 +15,7 @@ enum class AppErrorCode(
     /** strings.xml key backing this code — asserted to exist in BOTH locales by AppErrorResourcesTest. */
     val resKeyName: String
 ) {
+    CORE_UPDATE_INCOMPATIBLE("settings_core_incompatible"),
     IMPORT_NO_COMPATIBLE_CONFIG("profiles_invalid_result"),
     IMPORT_FAILED("conversion_report_failed"),
     SUBSCRIPTION_TOO_LARGE("profiles_too_large"),
@@ -92,6 +93,7 @@ fun AppException.withConversionContext(
 
 /** Resource id for a code; args are formatted by the caller via Context.getString(res, *args). */
 fun AppErrorCode.stringRes(): Int = when (this) {
+    AppErrorCode.CORE_UPDATE_INCOMPATIBLE -> R.string.settings_core_incompatible
     AppErrorCode.IMPORT_NO_COMPATIBLE_CONFIG -> R.string.profiles_invalid_result
     AppErrorCode.IMPORT_FAILED -> R.string.conversion_report_failed
     AppErrorCode.SUBSCRIPTION_TOO_LARGE -> R.string.profiles_too_large

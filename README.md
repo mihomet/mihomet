@@ -63,6 +63,10 @@
   - LAN access disabled; subscription URLs and headers are encrypted (AndroidKeyStore). New secret writes fail when encryption is unavailable; existing legacy data remains readable for migration. Panel URL migrations stay on the same scheme/host/effective port; changing origin requires an explicit URL edit.
   - External-link imports require explicit confirmation; panel hints (auto-select profile, per-app routing, mode switch) apply only after user consent.
   - The core binary is a patched build from [mihomet/core](https://github.com/mihomet/core), verified by sha256. In-app root-daemon updates additionally require a signed manifest and roll back on failure; VPN mode uses the core bundled in the APK.
+  - Development (not in the tagged 1.3.9 APK): root-core updates also enforce the
+    signed minimum app version and run an isolated config/API/WebSocket/local
+    forwarding check before replacing the installed binary. This checks client
+    integration, not every transport or physical-device VPN/TProxy behavior.
   - In-app self-update with a fail-closed verifier: semver, version-info.json binding, versionCode monotonicity and signing-certificate equality before anything is installed.
   - [Optional usage analytics](docs/analytics.md) is off by default and only available
     in builds made with a supported Aptabase cloud key plus user opt-in. The tagged

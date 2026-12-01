@@ -96,6 +96,12 @@ object CoreConstants {
     // (another listener wins it → probe never comes up) and a static secret in the APK
     // would let any on-device app talk to the probe's controller API.
 
+    const val COMPATIBILITY_PROBE_GROUP = "mihomet-compatibility"
+    const val COMPATIBILITY_PROBE_TIMEOUT_MS = 30_000L
+    const val COMPATIBILITY_PROCESS_TIMEOUT_SECONDS = 45
+    const val COMPATIBILITY_READY_TIMEOUT_MS = 10_000L
+    const val COMPATIBILITY_LOOPBACK_TIMEOUT_MS = 3_000
+
     private val secureRandom = SecureRandom()
 
     /**
@@ -127,6 +133,7 @@ object CoreConstants {
     const val ROOT_BIN_DIR = "$ROOT_BASE_DIR/bin"
     const val ROOT_BIN_PATH = "$ROOT_BIN_DIR/mihomo"
     const val ROOT_RUN_DIR = "$ROOT_BASE_DIR/run"
+    const val ROOT_COMPATIBILITY_PROBE_PREFIX = "$ROOT_RUN_DIR/compatibility-"
     const val ROOT_PID_FILE = "$ROOT_BASE_DIR/mihomo.pid"
     const val ROOT_LOG_FILE = "$ROOT_RUN_DIR/mihomo.log"
     const val ROOT_CONFIG_PATH = "$ROOT_RUN_DIR/config.yaml"

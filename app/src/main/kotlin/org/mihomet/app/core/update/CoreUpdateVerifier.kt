@@ -2,6 +2,7 @@ package org.mihomet.app.core.update
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.math.BigInteger
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.PublicKey
@@ -20,7 +21,9 @@ import java.util.Base64
  *     embedded in [org.mihomet.app.core.CoreConstants.CORE_UPDATE_PUBLIC_KEY_B64].
  *  2. **Manifest sanity** — schema understood, `version` matches the GitHub
  *     release tag, and the device ABI has an artifact entry.
- *  3. **Integrity** — the downloaded `.so` must match the manifest's `sha256`
+ *  3. **Compatibility** — the installed app must meet the signed
+ *     `minAppVersion` when the manifest declares one.
+ *  4. **Integrity** — the downloaded `.so` must match the manifest's `sha256`
  *     AND its exact byte `size`.
  *
  * Fail-closed: every step returns [Result]; the updater installs nothing unless
@@ -55,13 +58,65 @@ object CoreUpdateVerifier {
     /** Standard JCA algorithm — available on every supported API level, no new dependency. */
     private const val SIGNATURE_ALGORITHM = "SHA256withRSA"
 
-    /** Maps the device's primary ABI to the manifest artifact key, or null for unsupported devices. */
-    fun deviceArtifactKey(primaryAbi: String?): String? = when {
-        primaryAbi == null -> null
-        primaryAbi.contains("arm64") -> "arm64-v8a"
-        primaryAbi.contains("armeabi") || primaryAbi.contains("v7a") -> "armeabi-v7a"
-        primaryAbi.contains("x86_64") || primaryAbi.contains("x86") -> "x86_64"
-        else -> null
+    /** Only exact APK ABI names are supported; 32-bit x86 cannot use the x86_64 binary. */
+    fun deviceArtifactKey(primaryAbi: String?): String? = primaryAbi?.takeIf { it in SUPPORTED_ABIS }
+
+    private val APP_VERSION = Regex(
+        """[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"""
+    )
+
+    private data class CompatibilityVersion(
+        val components: List<BigInteger>,
+        val preRelease: List<String>
+    ) : Comparable<CompatibilityVersion> {
+        override fun compareTo(other: CompatibilityVersion): Int {
+            for (i in components.indices) {
+                val comparison = components[i].compareTo(other.components[i])
+                if (comparison != 0) return comparison
+            }
+            if (preRelease.isEmpty() && other.preRelease.isEmpty()) return 0
+            if (preRelease.isEmpty()) return 1
+            if (other.preRelease.isEmpty()) return -1
+            for (i in 0 until minOf(preRelease.size, other.preRelease.size)) {
+                val a = preRelease[i]
+                val b = other.preRelease[i]
+                val aNumber = a.takeIf { it.all { char -> char in '0'..'9' } }?.toBigInteger()
+                val bNumber = b.takeIf { it.all { char -> char in '0'..'9' } }?.toBigInteger()
+                val comparison = when {
+                    aNumber != null && bNumber != null -> aNumber.compareTo(bNumber)
+                    aNumber != null -> -1
+                    bNumber != null -> 1
+                    else -> a.compareTo(b)
+                }
+                if (comparison != 0) return comparison
+            }
+            return preRelease.size.compareTo(other.preRelease.size)
+        }
+    }
+
+    // AppVersion's lenient parser/comparator accepts malformed identifiers and bounded numbers.
+    private fun parseAppVersion(raw: String): CompatibilityVersion? {
+        val match = APP_VERSION.matchEntire(raw.trim()) ?: return null
+        val preRelease = match.groupValues[4].takeIf { it.isNotEmpty() }?.split('.') ?: emptyList()
+        if (preRelease.any { part -> part.length > 1 && part[0] == '0' && part.all { it in '0'..'9' } }) {
+            return null
+        }
+        return CompatibilityVersion(match.groupValues.slice(1..3).map { it.toBigInteger() }, preRelease)
+    }
+
+    /**
+     * Enforces the signed minimum app version before downloading or installing a core.
+     * An absent limit preserves legacy behavior; a declared but malformed limit fails closed.
+     */
+    fun checkAppCompatibility(manifest: CoreManifest, appVersionName: String): Result<Unit> = runCatching {
+        val minimum = manifest.minAppVersion ?: return@runCatching
+        val required = parseAppVersion(minimum)
+            ?: throw IllegalArgumentException("Manifest minAppVersion '$minimum' is not a valid semantic version")
+        val current = parseAppVersion(appVersionName)
+            ?: throw IllegalArgumentException("App version '$appVersionName' is not a valid semantic version")
+        check(current >= required) {
+            "Core requires app version $minimum or newer (installed $appVersionName)"
+        }
     }
 
     /** Parses manifest bytes; refuses unknown/missing schema versions. */

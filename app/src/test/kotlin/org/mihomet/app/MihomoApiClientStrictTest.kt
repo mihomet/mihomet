@@ -264,6 +264,18 @@ class MihomoApiClientStrictTest {
     }
 
     @Test
+    fun `getConnections treats explicit null from an idle core as an empty list`() = runTest {
+        server.enqueue(jsonOk("""{"downloadTotal":12,"uploadTotal":34,"connections":null,"memory":0}"""))
+
+        client().use { client ->
+            val response = client.getConnections().getOrThrow()
+            assertTrue(response.connections.isEmpty())
+            assertEquals(12L, response.downloadTotal)
+            assertEquals(34L, response.uploadTotal)
+        }
+    }
+
+    @Test
     fun `closeConnection sends DELETE to the encoded connection path`() = runTest {
         server.enqueue(MockResponse().setResponseCode(200))
         val id = "9b7a3f2e-1c4d-4e8f-a2b3-5d6c7e8f9a0b"
@@ -303,6 +315,17 @@ class MihomoApiClientStrictTest {
         assertEquals("GET", recorded?.method)
         assertEquals("/memory", recorded?.path)
         assertEquals("Bearer $SECRET", recorded?.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `getMemory reads the first zero sample without waiting for the stream to finish`() = runTest {
+        server.enqueue(jsonOk("""{"inuse":0,"oslimit":0}""" + "\n").setHeader("Content-Length", "1000000"))
+
+        client().use { client ->
+            val sample = withContext(Dispatchers.IO) { withTimeout(3_000) { client.getMemory().getOrThrow() } }
+            assertEquals(0L, sample.inuse)
+            assertEquals(0L, sample.oslimit)
+        }
     }
 
     @Test
