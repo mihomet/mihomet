@@ -2,9 +2,12 @@ package org.mihomet.app
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -33,6 +36,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
+import java.net.SocketException
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
@@ -278,6 +282,60 @@ class CoreCompatibilityProbeTest {
             assertLoopbackClosed(checkNotNull(it.delayUrl.get()))
             assertFalse(it.routes.contains("GET /traffic"))
         }
+
+    @Test
+    fun `caller cancellation with a connected slow-drip peer closes the socket and finishes promptly`() = withController(
+        StubController(responses = mapOf("GET /proxies/$GROUP/delay" to MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)))
+    ) { controller ->
+        coroutineScope {
+            val connected = CompletableDeferred<Unit>()
+            val peer = Socket().apply { soTimeout = 1_000 }
+            val probe = launch { controller.verify() }
+            val drip = launch(Dispatchers.IO) {
+                controller.delayRequested.await()
+                val url = checkNotNull(controller.delayUrl.get())
+                peer.connect(InetSocketAddress(url.host, url.port), 500)
+                val output = peer.getOutputStream()
+                repeat(2) {
+                    output.write('H'.code)
+                    output.flush()
+                    delay(100)
+                }
+                connected.complete(Unit)
+                try {
+                    while (true) {
+                        output.write('H'.code)
+                        output.flush()
+                        delay(100)
+                    }
+                } catch (_: IOException) {
+                    // Closing the accepted socket may reset the peer connection.
+                }
+            }
+            try {
+                withTimeout(3_000) { connected.await() }
+                assertTrue("Probe must still be waiting on the connected peer", probe.isActive)
+                probe.cancel()
+                withTimeout(2_000) {
+                    probe.join()
+                    val disconnected = withContext(Dispatchers.IO) {
+                        try {
+                            peer.getInputStream().read() == -1
+                        } catch (_: SocketException) {
+                            true
+                        }
+                    }
+                    assertTrue("Cancellation must close the accepted socket", disconnected)
+                }
+                assertTrue(probe.isCancelled)
+            } finally {
+                // Unblock even the broken reader before coroutineScope waits for its children.
+                peer.close()
+                drip.cancel()
+                probe.cancel()
+            }
+        }
+    }
 
     @Test
     fun `caller cancellation while traffic waits propagates and leaves provided client usable`() =

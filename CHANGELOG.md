@@ -9,6 +9,8 @@
   forwarding. A failed or cancelled check leaves the installed core untouched.
 
 ### Fixed
+- Close the accepted loopback socket when a candidate compatibility check is
+  cancelled, so a slow local peer cannot hold the update mutex past the deadline.
 - Wait for the initial proxy map before probe callbacks, candidate compatibility
   checks and root readiness; a reachable version endpoint alone can precede
   profile installation and return transient HTTP 404 on server selection.

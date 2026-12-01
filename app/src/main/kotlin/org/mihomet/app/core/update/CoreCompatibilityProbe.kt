@@ -2,6 +2,8 @@ package org.mihomet.app.core.update
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -10,6 +12,8 @@ import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.data.api.MihomoApiClient
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.atomic.AtomicReference
 
 /** Exercises the real client against an isolated candidate, without a subscription or external traffic. */
 internal object CoreCompatibilityProbe {
@@ -61,9 +65,12 @@ internal object CoreCompatibilityProbe {
         val server = ServerSocket(0, 1, InetAddress.getByName(CoreConstants.DEFAULT_CONTROLLER_HOST))
         val path = "/${CoreConstants.generateRandomHexSecret()}"
         val url = "http://${CoreConstants.DEFAULT_CONTROLLER_HOST}:${server.localPort}$path"
+        val acceptedSocket = AtomicReference<Socket?>()
         val response = async(Dispatchers.IO) {
             server.soTimeout = CoreConstants.COMPATIBILITY_LOOPBACK_TIMEOUT_MS
             server.accept().use { socket ->
+                acceptedSocket.set(socket)
+                currentCoroutineContext().ensureActive()
                 socket.soTimeout = CoreConstants.COMPATIBILITY_LOOPBACK_TIMEOUT_MS
                 val input = socket.getInputStream()
                 val request = StringBuilder()
@@ -88,8 +95,13 @@ internal object CoreCompatibilityProbe {
             }
             response.await()
         } finally {
-            server.close()
+            // Cancel before closing so a socket accepted concurrently is closed by use.
             response.cancel()
+            try {
+                server.close()
+            } finally {
+                acceptedSocket.getAndSet(null)?.close()
+            }
         }
     }
 }
