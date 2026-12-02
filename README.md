@@ -67,6 +67,9 @@
     signed minimum app version and run an isolated config/API/WebSocket/local
     forwarding check before replacing the installed binary. This checks client
     integration, not every transport or physical-device VPN/TProxy behavior.
+  - The 1.3.10-beta1 test build trusts a new RSA-4096 core-manifest key. Install
+    the new APK before updating to new-key cores; the APK certificate is unchanged.
+    Stable 1.3.9 remains a separate release and cannot verify the new signatures.
   - In-app self-update with a fail-closed verifier: semver, version-info.json binding, versionCode monotonicity and signing-certificate equality before anything is installed.
   - [Optional usage analytics](docs/analytics.md) is off by default and only available
     in builds made with a supported Aptabase cloud key plus user opt-in. The tagged
@@ -113,7 +116,7 @@ Grab a prebuilt APK from the [Releases](../../releases) page or build it yoursel
 
 ### Mihomo core
 
-Core binaries are **not stored in git** — they are a patched mihomo build (non-root TUN, idea by Tropa) published at [mihomet/core](https://github.com/mihomet/core) releases. The `downloadMihomoCore` task downloads the pinned release and verifies it by sha256+size (`gradle/mihomo-core.properties`) on the first build. The `.mihomo-core-cache/` directory makes subsequent builds offline-friendly.
+Core binaries are **not stored in git** — they are a patched mihomo build (non-root TUN, idea by Tropa) published at [mihomet/core](https://github.com/mihomet/core) releases. The current pin is `core-v1.19.34-mihomet.1` (Android API 26; arm64-v8a, armeabi-v7a and x86_64). The `downloadMihomoCore` task downloads the pinned release and verifies it by sha256+size (`gradle/mihomo-core.properties`) on the first build. The `.mihomo-core-cache/` directory makes subsequent builds offline-friendly.
 
 ### Commands
 

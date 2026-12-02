@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import org.mihomet.app.BuildConfig
 import org.mihomet.app.R
 import org.mihomet.app.core.appExceptionOrNull
 import org.mihomet.app.core.stringRes
@@ -32,7 +33,7 @@ data class KeyringEvent(
 
 data class SettingsUiState(
     val settings: AppSettings = AppSettings(),
-    val coreVersion: String = "v1.19.33 (Bundled)",
+    val coreVersion: String = BuildConfig.MIHOMO_CORE_VERSION,
     val isCheckingUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
     val latestRelease: GitHubRelease? = null,
@@ -111,10 +112,7 @@ class SettingsViewModel(
             _uiState.update { it.copy(isCheckingUpdate = true, updateMessageRes = null, updateMessageArgs = emptyList()) }
             coreManager.checkLatestRelease()
                 .onSuccess { release ->
-                    // Compare semantic versions strictly: "isNewer" only when the release
-                    // is actually GREATER than the installed core. Plain string inequality
-                    // misfires because the current version can carry decorations like
-                    // "1.19.33 (Bundled)" before the real version is fetched from the core.
+                    // Compare versions, not the decorated tag and controller strings.
                     val latest = parseSemanticVersion(release.tag_name)
                     val current = parseSemanticVersion(_uiState.value.coreVersion)
                     val isNewer = latest != null && current != null && isStrictlyNewer(latest, current)

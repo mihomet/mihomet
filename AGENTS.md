@@ -81,7 +81,7 @@ fixtures), `SECURITY.md`, `CONTRIBUTING.md`.
    (TProxy rules and root fallback).
 4. **Security defaults**: `allow-lan: false`, DNS/`bind-address` on `127.0.0.1`, `allowBackup="false"`.
    Do not relax them without an explicit user-visible toggle.
-5. **The bundled core is NOT stock MetaCubeX mihomo.** It is mihomo v1.19.33 patched for non-root TUN
+5. **The bundled core is NOT stock MetaCubeX mihomo.** It is mihomo v1.19.34 patched for non-root TUN
    (stock core dies reading `/data/system/packages.xml`; patch idea: Tropa, GPL-3.0), built by the
    separate **`mihomet/core`** repo (docker golang + Android NDK, `-tags with_gvisor`,
    `ANDROID_PLATFORM=android-26` — targeting newer silently breaks Android 8–13) and published as raw

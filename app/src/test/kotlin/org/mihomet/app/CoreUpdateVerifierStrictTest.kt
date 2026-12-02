@@ -69,12 +69,22 @@ class CoreUpdateVerifierStrictTest {
     }
 
     @Test
-    fun `embedded public key verifies the release signing key confirmation`() {
-        val proof = requireNotNull(javaClass.getResourceAsStream("/core-update/signing-key-check.txt"))
+    fun `embedded public key verifies the published pinned core manifest`() {
+        val proof = requireNotNull(javaClass.getResourceAsStream("/core-update/manifest.json"))
             .use { it.readBytes() }
-        val signature = requireNotNull(javaClass.getResourceAsStream("/core-update/signing-key-check.txt.sig"))
+        val signature = requireNotNull(javaClass.getResourceAsStream("/core-update/manifest.json.sig"))
             .use { it.readBytes() }
         CoreUpdateVerifier.verifySignature(proof, signature, CoreConstants.CORE_UPDATE_PUBLIC_KEY_B64).getOrThrow()
+        val manifest = CoreUpdateVerifier.parseManifest(proof).getOrThrow()
+        CoreUpdateVerifier.checkManifestVersion(manifest, "core-${BuildConfig.MIHOMO_CORE_VERSION}").getOrThrow()
+        assertEquals("1.3.10-beta1", manifest.minAppVersion)
+        assertEquals(CoreUpdateVerifier.SUPPORTED_ABIS, manifest.artifacts.keys)
+        for (abi in CoreUpdateVerifier.SUPPORTED_ABIS) {
+            assertEquals("libmihomo-$abi.so", CoreUpdateVerifier.selectArtifact(manifest, abi).getOrThrow().file)
+        }
+        CoreUpdateVerifier.checkAppCompatibility(manifest, BuildConfig.VERSION_NAME).getOrThrow()
+        assertTrue(CoreUpdateVerifier.checkAppCompatibility(manifest, "1.3.9").isFailure)
+        assertEquals(BuildConfig.MIHOMO_CORE_VERSION, org.mihomet.app.ui.screens.settings.SettingsUiState().coreVersion)
         assertTrue(
             CoreUpdateVerifier.verifySignature(
                 proof + byteArrayOf(0), signature, CoreConstants.CORE_UPDATE_PUBLIC_KEY_B64

@@ -27,7 +27,7 @@ against devices you do not own.
 - Mihomet does **not** ship the stock [MetaCubeX mihomo](https://github.com/MetaCubeX/mihomo)
   binary. It bundles the **patched build published at
   [github.com/mihomet/core](https://github.com/mihomet/core/releases)**: mihomo
-  v1.19.33 with a non-root TUN fix (patch idea: [Tropa](https://github.com/Tropa-App), GPL-3.0 —
+  v1.19.34 with a non-root TUN fix (patch idea: [Tropa](https://github.com/Tropa-App), GPL-3.0 —
   stock core fails reading `/data/system/packages.xml` without root).
 - **GPL-3.0 source offer:** the complete corresponding source of the bundled GPL
   core is the `mihomet/core` repository (patch + reproducible build script).
@@ -39,9 +39,10 @@ against devices you do not own.
   `github.com/mihomet/core/releases` (never MetaCubeX) and installs a release
   only when the full chain passes: RSA-4096 `SHA256withRSA` signature over
   `manifest.json` (public key embedded in the app) → manifest version/tag/ABI
-  sanity → sha256 + exact byte size of the downloaded `.so` → the new binary is
+  sanity → signed minimum app version → sha256 + exact byte size of the downloaded `.so` → the new binary is
   executed (`mihomo -v`) under the root shell **before** the installed one is
-  touched → atomic replace with the previous binary kept as backup and restored
+  touched → isolated config/API/WebSocket/local forwarding compatibility check →
+  atomic replace with the previous binary kept as backup and restored
   on any failure. Releases without a valid signed manifest are refused.
 - The temporary probe core (offline node delay testing) uses a **per-run random
   controller secret** and a **free ephemeral port** — no static credentials are

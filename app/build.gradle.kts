@@ -18,7 +18,8 @@ val coreProperties = Properties().apply {
     val file = rootProject.file("gradle/mihomo-core.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-val coreVersion = coreProperties.getProperty("version") ?: "core-v1.19.33-mihomet.3"
+val coreVersion = coreProperties.getProperty("version")
+    ?: throw GradleException("gradle/mihomo-core.properties is missing version")
 val coreCacheDir = rootProject.layout.projectDirectory.dir(".mihomo-core-cache")
 val aptabaseAppKey = (project.findProperty("APTABASE_APP_KEY") as String?)
     ?: System.getenv("APTABASE_APP_KEY").orEmpty()
@@ -61,7 +62,7 @@ val downloadMihomoCore by tasks.registering {
             }
         }
 
-        // Core binary: Mihomet patched core (mihomo v1.19.33 + non-root TUN fix,
+        // Core binary: Mihomet patched core (non-root TUN fix,
         // see the mihomet/core repository: patch + reproducible build script).
         // Published as raw (non-gzip) libmihomo-<abi>.so on the mihomet GitHub release,
         // verified by sha256 of the .so itself.
@@ -135,6 +136,7 @@ android {
         // Empty by default: analytics stays disabled until the user opts in and
         // the build supplies an Aptabase app key.
         buildConfigField("String", "APTABASE_APP_KEY", aptabaseAppKey.asBuildConfigString())
+        buildConfigField("String", "MIHOMO_CORE_VERSION", coreVersion.removePrefix("core-").asBuildConfigString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -146,7 +146,7 @@ object CoreConstants {
     // Runtime core updater (audit P0 §1.2). The ONLY permitted source is our own
     // patched-core repository — the same artifacts the build-time downloadMihomoCore
     // task pins (gradle/mihomo-core.properties). Never MetaCubeX: the bundled core
-    // is mihomo v1.19.33 patched for non-root TUN, stock upstream builds lack the
+    // is patched for non-root TUN, stock upstream builds lack the
     // patch and are not validated against the app.
     const val CORE_RELEASES_API_LATEST = "https://api.github.com/repos/mihomet/core/releases/latest"
     const val CORE_RELEASES_DOWNLOAD_BASE = "https://github.com/mihomet/core/releases/download"

@@ -1,0 +1,409 @@
+{
+  "schema": 1,
+  "version": "core-v1.19.34-mihomet.1",
+  "minAppVersion": "1.3.10-beta1",
+  "artifacts": {
+    "arm64-v8a": {
+      "file": "libmihomo-arm64-v8a.so",
+      "sha256": "13871d04f1da0d35632e91edad211b296d21dabc327c31266d9b6a796b0cb6ca",
+      "size": 63826840
+    },
+    "armeabi-v7a": {
+      "file": "libmihomo-armeabi-v7a.so",
+      "sha256": "df99071899b886d4eb1c05009cf27c8c53a084d102d665893ad06b3e1eb5d496",
+      "size": 59339972
+    },
+    "x86_64": {
+      "file": "libmihomo-x86_64.so",
+      "sha256": "16034559c83daa187d3452c3ab03ff7f705a092b449ad529b160c3069e29a600",
+      "size": 68550232
+    }
+  },
+  "source": {
+    "upstreamTag": "v1.19.34",
+    "upstreamCommit": "0455d0d28c4526937380505153e65a843d8612e8",
+    "patchSha256": "7d100ac9efcff30a82d92c8814204143ab0a0aca22becd34e9b6c4cbe7b15d06",
+    "buildCommit": "33d32fb5c2e88ad55a64e33bb0ca2d739906a0f0",
+    "androidApi": 26,
+    "testClients": {
+      "stable": {
+        "repository": "mihomet/mihomet",
+        "tag": "v1.3.9",
+        "version": "1.3.9",
+        "tagObject": "5b9aefde515a737ad1ca1e6ff384a80c919b211f",
+        "commit": "d83b8e771e80c032a7e91430af0aeacb38f0c399"
+      },
+      "regression": {
+        "repository": "mihomet/mihomet",
+        "version": "1.3.10-beta1",
+        "commit": "49334e43cbf448f7686949c3930b82a7298f8989"
+      }
+    },
+    "coreUpdateTrust": {
+      "publicKeySha256": "6f4de98730d61dd7246be54164643019149516f0f94b016d9bbf4b82c62ed0d2",
+      "runtimeOnlyClients": {
+        "stable": "7fe2440999bbd08b90f5d4e2bd90dc1c2090a5124c4f980d8fd2c28cb2d9a8a1"
+      }
+    }
+  },
+  "compatibility": {
+    "android": [
+      {
+        "schema": 1,
+        "clientRole": "stable",
+        "client": {
+          "repository": "mihomet/mihomet",
+          "tag": "v1.3.9",
+          "version": "1.3.9",
+          "tagObject": "5b9aefde515a737ad1ca1e6ff384a80c919b211f",
+          "commit": "d83b8e771e80c032a7e91430af0aeacb38f0c399"
+        },
+        "candidateManifestSha256": "23935c803d942d2f00142bc115e083bf7e6fe1e00eddb088e0bd4102584fccf8",
+        "api": 26,
+        "abi": "x86_64",
+        "tests": {
+          "run": 49,
+          "passed": 48,
+          "skipped": 1,
+          "suites": {
+            "org.mihomet.app.CompactLayoutInstrumentedTest": {
+              "passed": 7,
+              "skipped": 0
+            },
+            "org.mihomet.app.ConfigGeneratorOnDeviceSmokeTest": {
+              "passed": 3,
+              "skipped": 0
+            },
+            "org.mihomet.app.ConversionSourceExportInstrumentedTest": {
+              "passed": 6,
+              "skipped": 0
+            },
+            "org.mihomet.app.CoreProbeInstrumentedTest": {
+              "passed": 2,
+              "skipped": 0
+            },
+            "org.mihomet.app.DeepLinkManifestInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.FollowupUiInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.ImportFlowInstrumentedTest": {
+              "passed": 3,
+              "skipped": 0
+            },
+            "org.mihomet.app.RoomMigrationInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.ServersUiInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.SubscriptionScheduleInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.SubscriptionUaFallbackInstrumentedTest": {
+              "passed": 8,
+              "skipped": 0
+            },
+            "org.mihomet.app.VpnServiceManifestInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.XrayCoreValidationInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.XrayLoopbackInstrumentedTest": {
+              "passed": 0,
+              "skipped": 1
+            }
+          }
+        },
+        "logSha256": "ab2580c1d412ebfb10b1d8315666ee0e8b6d86d41157229f27ff25a1a925fff7",
+        "apks": {
+          "app-x86_64-debug.apk": "dc65867210fb10cbeccef36305a6c0a06db861821a064f7dfe6cd0ca8522e259",
+          "app-debug-androidTest.apk": "65057874d5c54bc7d6f9a2a200aa102784a39076a87c18b6c17ae88a17db864c"
+        }
+      },
+      {
+        "schema": 1,
+        "clientRole": "stable",
+        "client": {
+          "repository": "mihomet/mihomet",
+          "tag": "v1.3.9",
+          "version": "1.3.9",
+          "tagObject": "5b9aefde515a737ad1ca1e6ff384a80c919b211f",
+          "commit": "d83b8e771e80c032a7e91430af0aeacb38f0c399"
+        },
+        "candidateManifestSha256": "23935c803d942d2f00142bc115e083bf7e6fe1e00eddb088e0bd4102584fccf8",
+        "api": 35,
+        "abi": "x86_64",
+        "tests": {
+          "run": 49,
+          "passed": 48,
+          "skipped": 1,
+          "suites": {
+            "org.mihomet.app.CompactLayoutInstrumentedTest": {
+              "passed": 7,
+              "skipped": 0
+            },
+            "org.mihomet.app.ConfigGeneratorOnDeviceSmokeTest": {
+              "passed": 3,
+              "skipped": 0
+            },
+            "org.mihomet.app.ConversionSourceExportInstrumentedTest": {
+              "passed": 6,
+              "skipped": 0
+            },
+            "org.mihomet.app.CoreProbeInstrumentedTest": {
+              "passed": 2,
+              "skipped": 0
+            },
+            "org.mihomet.app.DeepLinkManifestInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.FollowupUiInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.ImportFlowInstrumentedTest": {
+              "passed": 3,
+              "skipped": 0
+            },
+            "org.mihomet.app.RoomMigrationInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.ServersUiInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.SubscriptionScheduleInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.SubscriptionUaFallbackInstrumentedTest": {
+              "passed": 8,
+              "skipped": 0
+            },
+            "org.mihomet.app.VpnServiceManifestInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.XrayCoreValidationInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.XrayLoopbackInstrumentedTest": {
+              "passed": 0,
+              "skipped": 1
+            }
+          }
+        },
+        "logSha256": "7334f4615d89c7757d9bee12314efe58862713bec4dbedc1aac1480665e6fd28",
+        "apks": {
+          "app-x86_64-debug.apk": "dc65867210fb10cbeccef36305a6c0a06db861821a064f7dfe6cd0ca8522e259",
+          "app-debug-androidTest.apk": "65057874d5c54bc7d6f9a2a200aa102784a39076a87c18b6c17ae88a17db864c"
+        }
+      },
+      {
+        "schema": 1,
+        "clientRole": "regression",
+        "client": {
+          "repository": "mihomet/mihomet",
+          "version": "1.3.10-beta1",
+          "commit": "49334e43cbf448f7686949c3930b82a7298f8989"
+        },
+        "candidateManifestSha256": "23935c803d942d2f00142bc115e083bf7e6fe1e00eddb088e0bd4102584fccf8",
+        "api": 26,
+        "abi": "x86_64",
+        "tests": {
+          "run": 58,
+          "passed": 57,
+          "skipped": 1,
+          "suites": {
+            "org.mihomet.app.CompactLayoutInstrumentedTest": {
+              "passed": 7,
+              "skipped": 0
+            },
+            "org.mihomet.app.ConfigGeneratorOnDeviceSmokeTest": {
+              "passed": 3,
+              "skipped": 0
+            },
+            "org.mihomet.app.ConversionSourceExportInstrumentedTest": {
+              "passed": 6,
+              "skipped": 0
+            },
+            "org.mihomet.app.ConverterCoreValidationInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.CoreCompatibilityInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.CoreProbeInstrumentedTest": {
+              "passed": 2,
+              "skipped": 0
+            },
+            "org.mihomet.app.DeepLinkManifestInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.FollowupUiInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.ImportFlowInstrumentedTest": {
+              "passed": 3,
+              "skipped": 0
+            },
+            "org.mihomet.app.RoomMigrationInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.SecureStorageInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.ServersUiInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.SubscriptionScheduleInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.SubscriptionUaFallbackInstrumentedTest": {
+              "passed": 10,
+              "skipped": 0
+            },
+            "org.mihomet.app.UnderlyingNetworkTrackerInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.VpnServiceManifestInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.XrayCoreValidationInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.XrayLoopbackInstrumentedTest": {
+              "passed": 0,
+              "skipped": 1
+            }
+          }
+        },
+        "logSha256": "b7ae28d5bd06d35882da788149640c851330473a05444f188f3129887a58d5bf",
+        "apks": {
+          "app-x86_64-debug.apk": "2deb5469c2a3473cb1a886f5af3bbfc2e061dfcb93f434811f0f49cf69b383dc",
+          "app-debug-androidTest.apk": "7e0296e0303033c65e4455b47b46c63e6e8b8956ffa6f8516416a78e0542f8a3"
+        }
+      },
+      {
+        "schema": 1,
+        "clientRole": "regression",
+        "client": {
+          "repository": "mihomet/mihomet",
+          "version": "1.3.10-beta1",
+          "commit": "49334e43cbf448f7686949c3930b82a7298f8989"
+        },
+        "candidateManifestSha256": "23935c803d942d2f00142bc115e083bf7e6fe1e00eddb088e0bd4102584fccf8",
+        "api": 35,
+        "abi": "x86_64",
+        "tests": {
+          "run": 58,
+          "passed": 57,
+          "skipped": 1,
+          "suites": {
+            "org.mihomet.app.CompactLayoutInstrumentedTest": {
+              "passed": 7,
+              "skipped": 0
+            },
+            "org.mihomet.app.ConfigGeneratorOnDeviceSmokeTest": {
+              "passed": 3,
+              "skipped": 0
+            },
+            "org.mihomet.app.ConversionSourceExportInstrumentedTest": {
+              "passed": 6,
+              "skipped": 0
+            },
+            "org.mihomet.app.ConverterCoreValidationInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.CoreCompatibilityInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.CoreProbeInstrumentedTest": {
+              "passed": 2,
+              "skipped": 0
+            },
+            "org.mihomet.app.DeepLinkManifestInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.FollowupUiInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.ImportFlowInstrumentedTest": {
+              "passed": 3,
+              "skipped": 0
+            },
+            "org.mihomet.app.RoomMigrationInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.SecureStorageInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.ServersUiInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.SubscriptionScheduleInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.SubscriptionUaFallbackInstrumentedTest": {
+              "passed": 10,
+              "skipped": 0
+            },
+            "org.mihomet.app.UnderlyingNetworkTrackerInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.VpnServiceManifestInstrumentedTest": {
+              "passed": 4,
+              "skipped": 0
+            },
+            "org.mihomet.app.XrayCoreValidationInstrumentedTest": {
+              "passed": 1,
+              "skipped": 0
+            },
+            "org.mihomet.app.XrayLoopbackInstrumentedTest": {
+              "passed": 0,
+              "skipped": 1
+            }
+          }
+        },
+        "logSha256": "7b0132d01483b5e380627a7db208efea9cb302d2c7bb19a28be550ddb61f53d8",
+        "apks": {
+          "app-x86_64-debug.apk": "2deb5469c2a3473cb1a886f5af3bbfc2e061dfcb93f434811f0f49cf69b383dc",
+          "app-debug-androidTest.apk": "7e0296e0303033c65e4455b47b46c63e6e8b8956ffa6f8516416a78e0542f8a3"
+        }
+      }
+    ]
+  }
+}

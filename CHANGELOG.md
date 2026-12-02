@@ -5,6 +5,12 @@
 ## 1.3.10-beta1 (2026-12-02)
 
 ### Core update migration
+- Bundle verified `core-v1.19.34-mihomet.1`, based on upstream v1.19.34, for all
+  three ABIs at Android API 26. The release passed both stable 1.3.9 and the
+  regression client on API 26/35; signature, binary hashes/sizes and raw test
+  evidence were independently rechecked after publication.
+- Derive the initial core version shown in settings from the build-time pin
+  instead of displaying an outdated fixed bundled version.
 - Rotate the core-manifest RSA-4096 verification key after the original private
   key could not be recovered. New core releases require this client or newer;
   the APK signing certificate and application data are unchanged.
