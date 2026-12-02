@@ -1,0 +1,2 @@
+Mihomet core manifest signing key confirmation, 2026-12-02.
+This text is not a core release manifest.

@@ -47,6 +47,19 @@ against devices you do not own.
   controller secret** and a **free ephemeral port** — no static credentials are
   baked into the APK.
 
+### Core manifest signing-key migration (1.3.10-beta1)
+
+- The core manifest verification key is rotated because the original private
+  key could not be recovered. This does not rotate the Android APK signing key.
+- The new RSA-4096 SPKI SHA-256 is
+  `6f4de98730d61dd7246be54164643019149516f0f94b016d9bbf4b82c62ed0d2`.
+- Clients older than 1.3.10-beta1 must update the APK before installing new-key
+  core releases. They retain their bundled or installed core; rejecting a new
+  signature must not replace a working binary. Existing release assets remain
+  unchanged. New releases declare a signed minimum client version.
+- Private signing material and its recovery copy are outside the repositories;
+  private keys and passphrases are never release artifacts or diagnostic output.
+
 ### Runtime surface
 
 - The controller REST API listens on `127.0.0.1` with a **per-install random
@@ -63,7 +76,7 @@ against devices you do not own.
   reaches the core: panel-supplied `listeners`, `tunnels`, `external-ui`,
   `geox-url`, etc. are dropped with a user-visible warning.
 
-### Subscription migration and secret writes (Unreleased)
+### Subscription migration and secret writes (1.3.10-beta1)
 
 - Persistent `New-Url`/`Fallback-Url` changes are accepted only within the original
   scheme, host and effective port. Cross-origin hints are ignored; the user can
@@ -81,7 +94,8 @@ against devices you do not own.
 
 ### Diagnostics and optional analytics
 
-These additions are in `Unreleased` and are not included in the published v1.3.8.
+Source export and optional analytics shipped in v1.3.9; the subscription and
+secret-write hardening above is included starting with 1.3.10-beta1.
 
 - Ordinary conversion-report saves and shares omit original source payloads.
   Exporting a report with the original input requires a separate confirmation and

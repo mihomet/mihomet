@@ -12,6 +12,7 @@ import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.update.CoreUpdateVerifier
 import java.security.KeyPairGenerator
 import java.security.Signature
+import java.security.interfaces.RSAPublicKey
 import java.util.Base64
 
 /**
@@ -64,10 +65,29 @@ class CoreUpdateVerifierStrictTest {
     fun `embedded public key parses as RSA-4096`() {
         val key = CoreUpdateVerifier.parsePublicKey(CoreConstants.CORE_UPDATE_PUBLIC_KEY_B64).getOrThrow()
         assertEquals("RSA", key.algorithm)
-        val encoded = key.encoded
-        // RSA-4096 SPKI DER is ~550 bytes (512-byte modulus + headers); anything
-        // smaller means the embedded key was swapped for a weaker one.
-        assertTrue("embedded key must be RSA-4096 SPKI", encoded.size > 500)
+        assertEquals(4096, (key as RSAPublicKey).modulus.bitLength())
+    }
+
+    @Test
+    fun `embedded public key verifies the release signing key confirmation`() {
+        val proof = requireNotNull(javaClass.getResourceAsStream("/core-update/signing-key-check.txt"))
+            .use { it.readBytes() }
+        val signature = requireNotNull(javaClass.getResourceAsStream("/core-update/signing-key-check.txt.sig"))
+            .use { it.readBytes() }
+        CoreUpdateVerifier.verifySignature(proof, signature, CoreConstants.CORE_UPDATE_PUBLIC_KEY_B64).getOrThrow()
+        assertTrue(
+            CoreUpdateVerifier.verifySignature(
+                proof + byteArrayOf(0), signature, CoreConstants.CORE_UPDATE_PUBLIC_KEY_B64
+            ).isFailure
+        )
+    }
+
+    @Test
+    fun `rotated core minimum requires the new client`() {
+        val manifest = CoreUpdateVerifier.CoreManifest(minAppVersion = "1.3.10-beta1")
+        assertTrue(CoreUpdateVerifier.checkAppCompatibility(manifest, "1.3.9").isFailure)
+        CoreUpdateVerifier.checkAppCompatibility(manifest, "1.3.10-beta1").getOrThrow()
+        CoreUpdateVerifier.checkAppCompatibility(manifest, "1.3.10").getOrThrow()
     }
 
     @Test

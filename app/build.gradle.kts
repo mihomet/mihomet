@@ -68,18 +68,25 @@ val downloadMihomoCore by tasks.registering {
         listOf("arm64-v8a", "armeabi-v7a", "x86_64").forEach { abi ->
             val target = layout.projectDirectory.file("src/main/jniLibs/$abi/libmihomo.so").asFile
             val expectedSize = coreProperties.getProperty("size.$abi")?.toLongOrNull()
-            if (target.isFile && expectedSize != null && target.length() == expectedSize) {
+                ?.takeIf { it > 0L }
+                ?: throw GradleException("gradle/mihomo-core.properties is missing a valid size.$abi")
+            val expectedSha = coreProperties.getProperty("checksum.$abi")
+                ?: throw GradleException("gradle/mihomo-core.properties is missing checksum.$abi")
+            if (target.isFile && target.length() == expectedSize &&
+                sha256(target).equals(expectedSha, ignoreCase = true)) {
                 return@forEach
             }
             val so = coreCacheDir.file("libmihomo-$abi-$coreVersion.so").asFile
-            val expectedSha = coreProperties.getProperty("checksum.$abi")
-                ?: throw GradleException("gradle/mihomo-core.properties is missing checksum.$abi")
-            if (!so.isFile || !sha256(so).equals(expectedSha, ignoreCase = true)) {
+            if (!so.isFile || so.length() != expectedSize || !sha256(so).equals(expectedSha, ignoreCase = true)) {
                 download(
                     "https://github.com/mihomet/core/releases/download/$coreVersion/libmihomo-$abi.so",
                     so,
                     expectedSha
                 )
+            }
+            if (so.length() != expectedSize) {
+                so.delete()
+                throw GradleException("Core size mismatch for $abi (expected $expectedSize bytes).")
             }
             target.parentFile.mkdirs()
             so.copyTo(target, overwrite = true)
@@ -122,8 +129,8 @@ android {
         applicationId = "org.mihomet.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.3.9"
+        versionCode = 21
+        versionName = "1.3.10-beta1"
 
         // Empty by default: analytics stays disabled until the user opts in and
         // the build supplies an Aptabase app key.

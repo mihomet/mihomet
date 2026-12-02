@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 1.3.10-beta1 (2026-12-02)
+
+### Core update migration
+- Rotate the core-manifest RSA-4096 verification key after the original private
+  key could not be recovered. New core releases require this client or newer;
+  the APK signing certificate and application data are unchanged.
+- Verify the exact size and SHA-256 of an already installed build-time core,
+  including cached files, instead of trusting a same-sized local binary.
+
 ### Added
 - Before replacing a root-mode core, enforce its signed minimum client version
   and run an isolated compatibility check with this client's generated config,
