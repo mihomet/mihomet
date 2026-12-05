@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## 1.3.10-beta2 (2026-12-06, test build)
+
+### Converter fixes
+- Preserve supported VLESS Encryption URI parameters, Gecko packet-size ranges
+  and Snell 6 modes from public exporter fixtures. Reject mandatory Reality PQV
+  and Snell ClientID requirements that the pinned core cannot enforce.
+- Preserve single-value sing-box WebSocket/HTTPUpgrade header arrays and valid
+  Hysteria2 port-hopping ranges, including configurations without `server_port`.
+- Keep selected Xray balancer members inside their group instead of adding them
+  as separate top-level choices. Map roundRobin to round-robin and explicitly
+  report the unrepresented leastLoad cost and filtering settings.
+- Require actual JSON booleans for sing-box TLS/Reality/uTLS flags, retain the
+  rejection of unknown active uTLS options, and reject malformed explicit Gecko
+  sizes instead of silently applying core defaults. Keep compatible siblings.
+- Redact arbitrary Xray balancer setting names in saved conversion diagnostics
+  while retaining known schema paths. Cost-match values are never report data.
+- Keep Xray-style Hysteria v1 Base64 `auth` separate from text `auth_str`, and
+  use the legacy password alias only when neither standard field is present.
+
+
 ## 1.3.10-beta1 (2026-12-02)
 
 ### Core update migration

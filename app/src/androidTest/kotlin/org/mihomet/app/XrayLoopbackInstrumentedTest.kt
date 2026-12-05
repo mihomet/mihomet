@@ -6,6 +6,8 @@ import android.system.Os
 import android.system.OsConstants
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -60,15 +62,35 @@ class XrayLoopbackInstrumentedTest {
                 val expectSuccess = (client["expectSuccess"]?.jsonPrimitive?.booleanOrNull ?: true) && tfoAvailable
                 val config = client.getValue("config")
                 val source = if (config is JsonPrimitive) config.content else config.toString()
-                val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
-                if (client["expectImport"]?.jsonPrimitive?.booleanOrNull == false) {
-                    val report = requireNotNull(outcome.report)
-                    assertTrue("$name: incompatible transport was imported", outcome.yaml.isBlank() && report.importedNodes == 0 && report.skippedNodes == 1)
-                    assertTrue("$name: conversion loss was hidden", report.issues.any { it.code == ConversionIssueCode.UNSUPPORTED_TRANSPORT })
-                    continue
+                val nativeSubscription = client["nativeSubscription"]?.jsonPrimitive?.content
+                val yaml = if (nativeSubscription != null) {
+                    // This provider invokes common/convert in the actual bundled binary, bypassing our parser.
+                    """
+                        proxy-providers:
+                          fixture: {type: http, url: ${JsonPrimitive(nativeSubscription)}, path: ./native-provider.txt}
+                        proxy-groups:
+                          - {name: ${JsonPrimitive(name)}, type: select, use: [fixture]}
+                        rules: ['MATCH,$name']
+                    """.trimIndent()
+                } else {
+                    val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
+                    if (client["expectImport"]?.jsonPrimitive?.booleanOrNull == false) {
+                        val report = requireNotNull(outcome.report)
+                        assertTrue("$name: incompatible node was imported", outcome.yaml.isBlank() && report.importedNodes == 0 && report.skippedNodes == 1)
+                        val expectedIssue = client["expectedIssue"]?.jsonPrimitive?.content ?: ConversionIssueCode.UNSUPPORTED_TRANSPORT.name
+                        assertTrue("$name: conversion loss was hidden", report.issues.any { it.code.name == expectedIssue })
+                        continue
+                    }
+                    assertTrue("$name: ${outcome.warnings}", outcome.yaml.isNotBlank() && (outcome.report?.importedNodes ?: 1) == 1)
+                    outcome.yaml
                 }
-                assertTrue("$name: ${outcome.warnings}", outcome.yaml.isNotBlank() && (outcome.report?.importedNodes ?: 1) == 1)
-                val result = CoreManager(context).runTemporaryCoreProbe(outcome.yaml) { api ->
+                val result = CoreManager(context).runTemporaryCoreProbe(yaml) { api ->
+                    if (nativeSubscription != null) {
+                        val member = client.getValue("providerNode").jsonPrimitive.content
+                        withTimeout(5000) {
+                            while (api.getProxies().getOrThrow().proxies[name]?.all?.contains(member) != true) delay(50)
+                        }
+                    }
                     val delay = api.testNodeDelay(client["node"]?.jsonPrimitive?.content ?: name, "${client["destination"]?.jsonPrimitive?.content ?: destination}/$name", 7000).getOrThrow()
                     if (expectSuccess && delay < 0) {
                         val logs = context.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("core_probe_") }

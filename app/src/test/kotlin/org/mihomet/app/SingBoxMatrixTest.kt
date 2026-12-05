@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mihomet.app.core.config.ConversionIssueCode
 import org.mihomet.app.core.config.UniversalConfigConverter
 import org.yaml.snakeyaml.Yaml
 
@@ -116,6 +117,134 @@ class SingBoxMatrixTest {
     }
 
     // ---- Hysteria ----
+
+    @Test
+    fun `malformed TLS blocks reject only the affected outbound`() {
+        val bad = outbound("vless", """
+            "server":"bad.example.com","server_port":443,"uuid":"bad",
+            "tls":[]
+        """, "bad")
+        val result = UniversalConfigConverter.convertToMihomoYamlWithOutcome(wrapper(
+            outbound("vless", "\"server\":\"good.example.com\",\"server_port\":443,\"uuid\":\"good\""), bad
+        ))
+        assertEquals(1, result.report!!.importedNodes)
+        assertEquals(1, result.report!!.skippedNodes)
+        assertTrue(result.report!!.issues.any { it.path == "outbounds[1].tls" })
+    }
+
+    @Test
+    fun `quoted TLS flags cannot silently disable requested security`() {
+        val invalid = listOf(
+            """{"enabled":"true"}""" to "tls.enabled",
+            """{"enabled":true,"insecure":"true"}""" to "tls.insecure",
+            """{"enabled":true,"disable_sni":"true"}""" to "tls.disable_sni",
+            """{"enabled":true,"utls":{"enabled":"true","fingerprint":"chrome"}}""" to "tls.utls.enabled",
+            """{"enabled":true,"reality":{"enabled":"true"}}""" to "tls.reality.enabled"
+        )
+        for ((tls, field) in invalid) {
+            val result = UniversalConfigConverter.convertToMihomoYamlWithOutcome(wrapper(
+                outbound("vless", "\"server\":\"good.example.com\",\"server_port\":443,\"uuid\":\"good\"", "good"),
+                outbound("vless", """"server":"bad.example.com","server_port":443,"uuid":"bad","tls":$tls""", "bad")
+            ))
+            val report = requireNotNull(result.report)
+            assertEquals(tls, 1, report.importedNodes)
+            assertEquals(tls, 1, report.skippedNodes)
+            assertTrue(tls, report.issues.any { it.path == "outbounds[1].$field" })
+        }
+    }
+
+    @Test
+    fun `unknown active uTLS options cannot be discarded without a report`() {
+        val result = UniversalConfigConverter.convertToMihomoYamlWithOutcome(wrapper(
+            outbound("vless", "\"server\":\"good.example.com\",\"server_port\":443,\"uuid\":\"good\"", "good"),
+            outbound("vless", """"server":"bad.example.com","server_port":443,"uuid":"bad",
+                "tls":{"enabled":true,"utls":{"enabled":true,"fingerprint":"chrome","unmapped_requirement":true}}""", "bad")
+        ))
+        val report = requireNotNull(result.report)
+        assertEquals(1, report.importedNodes)
+        assertEquals(1, report.skippedNodes)
+        assertTrue(report.issues.any { it.path == "outbounds[1].tls.utls" })
+    }
+
+    @Test
+    fun `malformed explicit Gecko sizes cannot silently become core defaults`() {
+        for (size in listOf("\"invalid\"", "null", "[]", "{}", "true", "\"512\"")) {
+            val result = UniversalConfigConverter.convertToMihomoYamlWithOutcome(wrapper(
+                outbound("hysteria2", "\"server\":\"good.example.com\",\"server_port\":443,\"password\":\"good\"", "good"),
+                outbound("hysteria2", """"server":"bad.example.com","server_port":443,"password":"bad",
+                    "obfs":{"type":"gecko","password":"mask","min_packet_size":$size,"max_packet_size":$size}""", "bad")
+            ))
+            val report = requireNotNull(result.report)
+            assertEquals(size, 1, report.importedNodes)
+            assertEquals(size, 1, report.skippedNodes)
+            assertTrue(size, report.issues.any { it.path == "outbounds[1].obfs" })
+        }
+    }
+
+    @Test
+    fun `sing-box websocket and httpupgrade accept one-value header arrays`() {
+        val parsed = convert(wrapper(
+            outbound("vless", """
+                "server":"ws.example.com","server_port":443,"uuid":"ws",
+                "transport":{"type":"ws","path":"/ws","headers":{"Host":["front.invalid"],"User-Agent":["UA/1"]}}
+            """, "ws"),
+            outbound("vless", """
+                "server":"up.example.com","server_port":443,"uuid":"up",
+                "transport":{"type":"httpupgrade","path":"/up","headers":{"Host":["front.invalid"]}}
+            """, "up")
+        ))
+        assertEquals(mapOf("Host" to "front.invalid", "User-Agent" to "UA/1"), (byName(parsed, "ws")["ws-opts"] as Map<*, *>) ["headers"])
+        assertEquals(mapOf("Host" to "front.invalid"), (byName(parsed, "up")["ws-opts"] as Map<*, *>) ["headers"])
+    }
+
+    @Test
+    fun `hysteria2 derives port from server ports and preserves gecko sizes`() {
+        val parsed = convert(wrapper(outbound("hysteria2", """
+            "server":"h2.example.com","server_ports":["20000:30000"],"password":"H2Pass",
+            "obfs":{"type":"gecko","password":"ObfsPass","min_packet_size":512,"max_packet_size":1200},
+            "tls":{"enabled":true,"server_name":"h2.example.com"}
+        """)))
+        val p = byName(parsed, "proxy")
+        assertEquals(20000, p["port"])
+        assertEquals("20000-30000", p["ports"])
+        assertEquals(512, p["obfs-min-packet-size"])
+        assertEquals(1200, p["obfs-max-packet-size"])
+
+        val scalarPorts = convert(wrapper(outbound("hysteria2", """            "server":"scalar.example.com","server_ports":"31000:32000","password":"H2Pass",
+            "tls":{"enabled":true}
+        """)))
+        assertEquals(31000, byName(scalarPorts, "proxy")["port"])
+        assertEquals("31000-32000", byName(scalarPorts, "proxy")["ports"])
+    }
+
+    @Test
+    fun `invalid hysteria2 server ports reject only the affected outbound with a precise issue`() {
+        val good = outbound("hysteria2", "\"server\":\"good.example.com\",\"server_port\":443,\"password\":\"good\",\"tls\":{\"enabled\":true}", "good")
+        val invalid = listOf("[\"70000\"]", "[\"20000:10000\"]", "[20000]", "[\"20000\",30000]")
+        invalid.forEach { ports ->
+            val bad = outbound("hysteria2", "\"server\":\"bad.example.com\",\"server_ports\":$ports,\"password\":\"bad\",\"tls\":{\"enabled\":true}")
+            val result = UniversalConfigConverter.convertToMihomoYamlWithOutcome(wrapper(good, bad))
+            assertEquals("$ports report=${result.report!!.toJson()}", 1, result.report!!.importedNodes)
+            assertEquals(1, result.report!!.skippedNodes)
+            assertTrue(ports, result.report!!.issues.any {
+                it.code == ConversionIssueCode.INVALID_NODE && it.path == "outbounds[1].server_ports"
+            })
+        }
+    }
+
+    @Test
+    fun `invalid gecko size range rejects only the affected outbound`() {
+        val bad = outbound("hysteria2", """
+            "server":"bad.example.com","server_port":443,"password":"bad",
+            "obfs":{"type":"gecko","password":"mask","min_packet_size":1200,"max_packet_size":512}
+        """, "bad")
+        val result = UniversalConfigConverter.convertToMihomoYamlWithOutcome(wrapper(
+            outbound("hysteria2", "\"server\":\"good.example.com\",\"server_port\":443,\"password\":\"good\""), bad
+        ))
+        assertEquals(1, result.report!!.importedNodes)
+        assertEquals(1, result.report!!.skippedNodes)
+        assertTrue(result.report!!.issues.any { it.path == "outbounds[1].obfs" })
+    }
 
     @Test
     fun `hysteria2 with obfs up down and ports hopping`() {

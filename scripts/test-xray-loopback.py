@@ -12,6 +12,7 @@ import http.client
 import http.server
 import hashlib
 import json
+import copy
 from pathlib import Path
 import re
 import shlex
@@ -22,6 +23,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.parse
 
 
 def main():
@@ -38,6 +40,7 @@ def main():
         return subprocess.run(adb + ["shell", command], check=True, **kwargs)
 
     observed = set()
+    subscriptions = {}
 
     class Target(http.server.BaseHTTPRequestHandler):
         def do_HEAD(self):
@@ -45,7 +48,16 @@ def main():
             self.send_response(204)
             self.end_headers()
 
-        do_GET = do_HEAD
+        def do_GET(self):
+            if self.path in subscriptions:
+                body = subscriptions[self.path].encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.do_HEAD()
 
         def log_message(self, *_):
             pass
@@ -128,7 +140,32 @@ def main():
                             "settings": settings, "streamSettings": stream}]}})
             return port
 
+        def native_reference(name, uri, member):
+            path = f"/subscription/{name}"
+            subscriptions[path] = uri
+            clients.append({"name": name, "config": uri, "providerNode": member,
+                "nativeSubscription": f"http://10.0.2.2:{target.server_port}{path}"})
+
         add("vless-tcp", "vless", {"network": "tcp", "security": "none"})
+        encryption_keys = subprocess.check_output([args.xray, "vlessenc"], text=True)
+        decryptions = re.findall(r'^"decryption": "([^"]+)"', encryption_keys, re.MULTILINE)
+        encryptions = re.findall(r'^"encryption": "([^"]+)"', encryption_keys, re.MULTILINE)
+        if len(decryptions) != 2 or len(encryptions) != 2:
+            raise RuntimeError("Xray vlessenc must provide X25519 and ML-KEM-768 authentication pairs")
+        for auth, private, public in zip(("x25519", "mlkem768"), decryptions, encryptions):
+            for appearance in ("native", "xorpub", "random"):
+                for rtt in ("0rtt", "1rtt"):
+                    name = f"vless-encryption-{auth}-{appearance}-{rtt}"
+                    listen = add(name, "vless", {"network": "tcp", "security": "none"})
+                    inbound[-1]["settings"]["decryption"] = f"mlkem768x25519plus.{appearance}.600s.{private.rsplit('.', 1)[1]}"
+                    encryption = f"mlkem768x25519plus.{appearance}.{rtt}.{public.rsplit('.', 1)[1]}"
+                    original = clients[-1]["config"]
+                    original["outbounds"][0]["settings"]["vnext"][0]["users"][0]["encryption"] = encryption
+                    clients[-1]["sourceControl"] = copy.deepcopy(original)
+                    uri = f"vless://{uuid}@10.0.2.2:{listen}?encryption={urllib.parse.quote(encryption, safe='')}&security=none&type=tcp#{name}"
+                    clients[-1]["config"] = uri
+                    clients.append({"name": name + "-json", "node": name, "config": original})
+                    native_reference(name + "-native", uri, name)
         add("vless-ws", "vless", {"network": "ws", "wsSettings": {"path": "/fixture"}})
         add("vmess-ws", "vmess", {"network": "ws", "wsSettings": {"path": "/fixture"}})
         add("vless-grpc", "vless", {"network": "grpc", "grpcSettings": {"serviceName": "fixture"}})
@@ -194,6 +231,15 @@ def main():
         clients.append({"name": "vless-reality-uri", "config":
             f"vless://{uuid}@10.0.2.2:{ports[-1]}?security=reality&sni=fixture.invalid&pbk={public}&sid=aabbccdd#vless-reality-uri"})
 
+        # Native common/convert currently discards pqv. This explicit differential case
+        # proves why it must not be used as a fallback for a rejected client import.
+        reality_uri = clients[-1]["config"].replace("#vless-reality-uri", "&support-x25519mlkem768=true#vless-reality-uri")
+        native_reference("native-reality-control", reality_uri, "vless-reality-uri")
+        pqv_uri = reality_uri.replace("#vless-reality-uri", "&pqv=fixture-required-verification#vless-reality-pqv")
+        clients.append({"name": "vless-reality-pqv", "config": pqv_uri, "expectImport": False,
+                        "expectSuccess": False, "expectedIssue": "UNSUPPORTED_FIELD"})
+        native_reference("native-discards-pqv", pqv_uri, "vless-reality-pqv")
+
         add("socket-mptcp", "vless", {"network": "tcp", "sockopt": {"tcpMptcp": True}}, {"network": "tcp"})
         add("socket-tfo", "vless", {"network": "tcp", "sockopt": {"tcpFastOpen": True}}, {"network": "tcp"}, requires_tfo=True)
 
@@ -206,6 +252,8 @@ def main():
         controls, control_outbounds, control_rules = {}, [], []
         for client in clients:
             if client.get("expectImport", True) and "sourceControl" not in client:
+                continue
+            if isinstance(client["config"], str) and "sourceControl" not in client:
                 continue
             name = "source-" + client["name"]
             port = free_port()

@@ -375,12 +375,12 @@
                     "path": "lines[84].options"
                 },
                 {
-                    "code": "UNSUPPORTED_TRANSPORT",
-                    "path": "lines[87].version"
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[87].security"
                 },
                 {
-                    "code": "UNSUPPORTED_TRANSPORT",
-                    "path": "lines[88].version"
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[88].security"
                 },
                 {
                     "code": "UNSUPPORTED_FIELD",
@@ -825,12 +825,12 @@
                     "path": "lines[84].options"
                 },
                 {
-                    "code": "UNSUPPORTED_TRANSPORT",
-                    "path": "lines[87].version"
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[87].security"
                 },
                 {
-                    "code": "UNSUPPORTED_TRANSPORT",
-                    "path": "lines[88].version"
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "lines[88].security"
                 },
                 {
                     "code": "UNSUPPORTED_FIELD",
@@ -871,7 +871,7 @@
     "hiddify/subscription.xray.json": {
         "sourceSha256": "eaa4805069bb891c85f02f24abb74f768f6f4daeb59a6e463aeae169130179d5",
         "nodesSha256": "d4903d0b66edda6e4b1f02733b0bba910bad1561fbf377f7ee9975f50ef687d2",
-        "groupsSha256": "4bc06d4a0a2e991d5c5171326824d275b4298c690f5846335a42ee448cbf2eb9",
+        "groupsSha256": "867150c1c5c37198fb350aa8ad57e8245e13c9e78cf302c25059b25b3afff0d6",
         "rulesSha256": "acfaec17782442cee3d83d7bbad9e2050e1c8883169ec9284f6430a5327da3d1",
         "report": {
             "format": "xray",

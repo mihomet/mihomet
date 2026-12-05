@@ -47,17 +47,20 @@ internal object XrayOutboundParser {
             }
             "hysteria" -> {
                 // mihomo supports hysteria v1 natively — do NOT mislabel it as hysteria2.
+                val serverSettings = (settings["servers"] as? JsonArray)?.firstOrNull()?.jsonObject
+                fun nonBlank(source: JsonObject?, key: String): String? =
+                    (source?.get(key) as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+                fun first(key: String): String? = nonBlank(settings, key) ?: nonBlank(serverSettings, key)
+
                 val address = settings["address"]?.jsonPrimitive?.contentOrNull
-                    ?: (settings["servers"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("address")?.jsonPrimitive?.contentOrNull
+                    ?: serverSettings?.get("address")?.jsonPrimitive?.contentOrNull
                     ?: return null
                 val port = settings["port"]?.jsonPrimitive?.intOrNull
-                    ?: (settings["servers"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("port")?.jsonPrimitive?.intOrNull
+                    ?: serverSettings?.get("port")?.jsonPrimitive?.intOrNull
                     ?: 443
-                val auth = settings["auth"]?.jsonPrimitive?.contentOrNull
-                    ?: settings["auth_str"]?.jsonPrimitive?.contentOrNull
-                    ?: settings["password"]?.jsonPrimitive?.contentOrNull
-                    ?: (settings["servers"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("password")?.jsonPrimitive?.contentOrNull
-                    ?: ""
+                val auth = first("auth")
+                val authString = first("auth_str")
+                val passwordAlias = first("password")
                 val up = settings["up"]?.jsonPrimitive?.contentOrNull
                     ?: settings["up_mbps"]?.jsonPrimitive?.intOrNull?.let { "$it Mbps" }
                     ?: "50 Mbps"
@@ -75,7 +78,11 @@ internal object XrayOutboundParser {
                     "up" to up,
                     "down" to down
                 )
-                if (auth.isNotBlank()) map["password"] = auth
+                // Mihomo decodes auth as Base64 and uses it before auth-str when both exist.
+                // Keep both fields when supplied; password is a legacy text alias only.
+                auth?.let { map["auth"] = it }
+                authString?.let { map["auth-str"] = it }
+                if (auth == null && authString == null) passwordAlias?.let { map["auth-str"] = it }
                 val sni = tlsSettings["serverName"]?.jsonPrimitive?.contentOrNull ?: address
                 if (sni.isNotBlank() && !sni.matches(Regex("^[0-9.]+$"))) map["sni"] = sni
                 map["alpn"] = listOf("h3")

@@ -8,7 +8,8 @@ import org.mihomet.app.core.config.XrayJsonConverter.text
 internal object XraySourceFields {
     fun safeName(key: String): String = key.takeIf { it in setOf("redirect", "domainStrategy", "userLevel", "fragment", "noises",
         "enableSessionResumption", "minVersion", "maxVersion", "cipherSuites", "masterKeyLog", "echConfigList", "echServerKeys",
-        "tcpFastOpen", "tcpMptcp", "tcpKeepAliveIdle", "tcpKeepAliveInterval", "mark", "interface", "sendThrough", "finalmask") } ?: "unmapped"
+        "tcpFastOpen", "tcpMptcp", "tcpKeepAliveIdle", "tcpKeepAliveInterval", "mark", "interface", "sendThrough", "finalmask",
+        "costs", "baselines", "expected", "maxRTT", "tolerance") } ?: "unmapped"
 
     private fun objectOrAbsent(value: JsonElement?): Boolean = value == null || value is JsonNull || value is JsonObject
 

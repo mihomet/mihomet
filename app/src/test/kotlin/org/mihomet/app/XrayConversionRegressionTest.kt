@@ -79,9 +79,9 @@ class XrayConversionRegressionTest {
 
         assertEquals(1, result.report!!.importedNodes)
         assertEquals(1, result.report.duplicateNodes)
-        assertEquals(listOf("Profile A"), groups.first { it["name"] == "TIER1-1" }["proxies"])
-        assertEquals(listOf("TIER1-1"), groups.first { it["name"] == "pool" }["proxies"])
-        assertTrue((root["proxies"] as List<*>).containsAll(listOf("Profile A", "TIER1-1", "pool")))
+        assertFalse(groups.any { it["name"] == "TIER1-1" })
+        assertEquals(listOf("Profile A"), groups.first { it["name"] == "pool" }["proxies"])
+        assertEquals(listOf("pool"), root["proxies"])
     }
 
     @Test fun `duplicate tags in different Happ items resolve in their own namespace`() {
@@ -158,7 +158,77 @@ class XrayConversionRegressionTest {
         assertTrue((output["rules"] as List<String>).first().endsWith(",fast"))
     }
 
-    @Test fun `only the first tier member stays at root as the configured default`() {
+    @Test fun `leastPing does not add a latency hysteresis absent from Xray`() {
+        val source = config(
+            node("node-a") + "," + node("node-b", "b"),
+            """, "routing":{"balancers":[{"tag":"fast","selector":["node-"],"strategy":{"type":"leastPing"}}]}"""
+        )
+        val group = (map(source)["proxy-groups"] as List<Map<String, Any>>).first { it["name"] == "fast" }
+
+        assertEquals("url-test", group["type"])
+        assertEquals(0, group["tolerance"])
+    }
+
+    @Test fun `roundRobin maps exactly and leastLoad keeps selected tier tags while reporting losses`() {
+        val roundRobin = config(
+            node("node-a") + "," + node("node-b", "b"),
+            """, "routing":{"balancers":[{"tag":"rr","selector":["node-"],"strategy":{"type":"roundRobin"}}]}"""
+        )
+        val roundRobinResult = outcome(roundRobin)
+        val roundRobinGroup = (map(roundRobin)["proxy-groups"] as List<Map<String, Any>>).first { it["name"] == "rr" }
+
+        assertEquals("load-balance", roundRobinGroup["type"])
+        assertEquals("round-robin", roundRobinGroup["strategy"])
+        assertFalse(roundRobinResult.report!!.issues.any { it.code == ConversionIssueCode.BALANCER_APPROXIMATION })
+
+        val leastLoad = config(
+            listOf(
+                node("TIER1-11", "a"), node("TIER1-12", "b"), node("TIER1-13", "c"), node("TIER2-node", "d")
+            ).joinToString(","),
+            """, "routing":{"balancers":[{"tag":"tiers","selector":["TIER1","TIER2"],"strategy":{"type":"leastLoad","settings":{"costs":[{"match":"^TIER1","value":1,"regexp":true},{"match":"^TIER2","value":1000000000,"regexp":true}],"maxRTT":"4s","expected":1}}}]}"""
+        )
+        val result = outcome(leastLoad)
+        val group = (map(leastLoad)["proxy-groups"] as List<Map<String, Any>>).first { it["name"] == "tiers" }
+
+        assertEquals(listOf("TIER1-11", "TIER1-12", "TIER1-13", "TIER2-node"), group["proxies"])
+        val root = (map(leastLoad)["proxy-groups"] as List<Map<String, Any>>).first { it["name"] == "PROXY" }
+        assertEquals(listOf("tiers"), root["proxies"])
+        assertTrue(result.report!!.issues.any {
+            it.code == ConversionIssueCode.BALANCER_APPROXIMATION && it.path == "configs[0].routing.balancers[0].strategy"
+        })
+        assertTrue(result.report.issues.any {
+            it.code == ConversionIssueCode.UNSUPPORTED_FIELD && it.path == "configs[0].routing.balancers[0].strategy.settings.costs"
+        })
+        assertTrue(result.report.issues.any {
+            it.code == ConversionIssueCode.UNSUPPORTED_FIELD && it.path == "configs[0].routing.balancers[0].strategy.settings.expected"
+        })
+        assertTrue(result.report.issues.any {
+            it.code == ConversionIssueCode.UNSUPPORTED_FIELD && it.path == "configs[0].routing.balancers[0].strategy.settings.maxRTT"
+        })
+    }
+
+    @Test fun `balancer setting diagnostics never retain unknown keys or cost values`() {
+        val secretKey = "SECRET_FIELD_MUST_NOT_BE_PERSISTED"
+        val secretValue = "SECRET_VALUE_MUST_NOT_BE_PERSISTED"
+        val source = config(
+            node("node-a") + "," + node("node-b", "b"),
+            """, "routing":{"balancers":[{"tag":"fast","selector":["node-"],"strategy":{"type":"leastLoad","settings":{"costs":[{"match":"$secretValue","value":10}],"maxRTT":"4s","$secretKey":"$secretValue"}}}]}"""
+        )
+        val report = requireNotNull(outcome(source).report)
+        val persisted = report.toJson()
+
+        assertFalse(persisted.contains(secretKey))
+        assertFalse(persisted.contains(secretValue))
+        assertEquals(2, report.importedNodes)
+        for (field in listOf("costs", "maxRTT", "unmapped")) {
+            assertTrue(report.issues.any {
+                it.code == ConversionIssueCode.UNSUPPORTED_FIELD &&
+                    it.path == "configs[0].routing.balancers[0].strategy.settings.$field"
+            })
+        }
+    }
+
+    @Test fun `balancer members and duplicate aliases stay inside the balancer`() {
         val tiers = (9..11).joinToString(",") { index ->
             node("TIER1-$index", "credential-$index").replace("example.com", "node-$index.example.com")
         }
@@ -172,7 +242,7 @@ class XrayConversionRegressionTest {
         val root = groups.first { it["name"] == "PROXY" }
 
         assertEquals(listOf("TIER1-9", "TIER1-10", "TIER1-11"), tierGroup["proxies"])
-        assertEquals(listOf("TIER1-9", "tier1", "standalone"), root["proxies"])
+        assertEquals(listOf("tier1", "standalone"), root["proxies"])
         assertEquals(setOf("TIER1-9", "TIER1-10", "TIER1-11", "standalone"), proxies(output).map { it["name"] }.toSet())
     }
 
@@ -185,7 +255,7 @@ class XrayConversionRegressionTest {
         val groups = output["proxy-groups"] as List<Map<String, Any>>
         val root = groups.first { it["name"] == "PROXY" }
 
-        assertEquals("node-a", (root["proxies"] as List<String>).first())
+        assertEquals(listOf("fast"), root["proxies"])
         assertEquals(listOf("node-a", "node-b"), groups.first { it["name"] == "fast" }["proxies"])
     }
 

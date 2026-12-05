@@ -1,5 +1,164 @@
 # Compatibility with the Happ / Incy / CMFA / FlClash ecosystem
 
+## Pre-release parser review — 2026-12-06 (Unreleased)
+
+Four focused regressions failed before the fixes and now pass:
+
+- Xray balancer diagnostics preserve known schema names (`costs`, `baselines`,
+  `expected`, `maxRTT`, `tolerance`) but replace arbitrary setting names with
+  `unmapped`. Unknown keys and cost-match values never enter the saved report.
+- sing-box TLS, Reality and uTLS flags must be JSON booleans. A quoted `"true"`
+  cannot pass validation and then be ignored while generating TLS settings.
+- Unknown active uTLS fields are rejected for that outbound with a safe
+  `tls.utls` issue instead of disappearing without a report.
+- Explicit Gecko packet sizes must be JSON integers with a complete, valid
+  range. Nulls, strings, arrays and objects cannot silently select core defaults.
+
+Each rejection retains a compatible sibling. The complete local JVM suite
+passed **884 tests with no failures, errors or skips**. These guards do not
+change the core, certify live Gecko servers or resolve the separately reported
+Telegram/TUN reconnections. Native and loopback evidence below remains scoped
+to the configurations and revisions recorded for those runs.
+
+## sing-box parsing edge cases — 2026-12-05 (Unreleased)
+
+A follow-up added loss-aware handling for malformed outbound blocks and port-hopping inputs:
+
+- Hysteria2 `server_ports` accepts only strings (one value or a string list) that are valid ports or ordered port ranges in `1..65535`. If a Hysteria2 block omits `server_port` but provides a valid range, the converter uses its first port as the required base `port` and retains the full range in `ports`. Invalid types, bounds, and reversed ranges reject only that outbound and point at `server_ports`.
+- WebSocket and HTTPUpgrade headers with a single string value are mapped to Mihomo headers. Multi-value arrays are rejected because Mihomo cannot represent them without choosing or combining values.
+- Malformed sing-box TLS, Reality, uTLS, and transport object shapes are rejected per outbound, so a broken security block cannot silently become a node without the requested TLS settings.
+- Xray Hysteria v1 keeps `auth` and `auth_str` in their distinct Mihomo fields; the old `password` alias is used as `auth-str` only when neither explicit field exists.
+
+The Hysteria2 range behavior is exercised with valid and malformed input, including numeric and mixed-type arrays. These parser tests do not claim a live connection to a Hysteria2 server. Upstream references: [sing-box Hysteria2 outbound documentation](https://sing-box.sagernet.org/configuration/outbound/hysteria2/), [pinned Mihomo v1.19.34 Hysteria2 adapter](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/adapter/outbound/hysteria2.go), and [pinned sing-box v1.14.7 outbound options](https://github.com/SagerNet/sing-box/blob/v1.14.7/option/hysteria2.go).
+
+## Xray balancers, tiers and costs — 2026-12-05 (Unreleased)
+
+Xray has no `tier` or `fake-node` field in its balancer schema. `selector`
+matches outbound tags by prefix, so names such as `TIER1-11`, `TIER1-12` and
+`TIER1-13` are ordinary outbound candidates when they match the selector and
+pass the observatory filters. Xray does not infer that they are placeholders
+from their names; a converter must not drop them by name alone. In the supplied
+Xray report, `TIER1-11` is selected and represented as a VLESS outbound.
+
+`costs` belongs to `leastLoad`: its ordered rules match outbound tags (substring
+by default, or regex when `regexp` is true), and only the first match is used.
+A positive `value` is the weight; otherwise Xray derives it from a number in
+the matched text or uses 1. It multiplies the measured RTT deviation by the
+square root of that weight when health-ping statistics exist; without those
+statistics, it weights the measured delay instead. Larger weights worsen the
+rank. Xray filters dead nodes, nodes above `maxRTT`, and—when configured—nodes
+above the failure-rate `tolerance`. It orders the remaining candidates, applies
+`baselines` and `expected` to determine the eligible top set, then randomly
+chooses from that set. Thus `costs` is a selection weight, not a declaration
+that a tag is a marker, nor a strict “tier 1 always wins” rule or a measure of
+CPU utilization or traffic load.
+
+Mihomo has no equivalent `leastLoad` cost table, baselines, expected-candidate
+selection, or the same `maxRTT` and failure-rate filters. The converter keeps
+the prefix-selected members, represents `leastLoad` with `url-test`, and reports
+each unrepresented `strategy.settings` field at its own path, including
+`costs`. This means tag weights on fake/placeholder outbounds are not recreated
+as weights in Mihomo; whether a selected placeholder is usable depends on its
+outbound data and the target core's health checks. Xray's
+`settings.tolerance` is an observatory failure-rate threshold; Mihomo's
+`url-test.tolerance` is a latency difference in milliseconds, so the values
+must not be copied across. `leastPing` uses zero Mihomo tolerance to avoid adding
+the previous fixed 50 ms hysteresis. Xray `roundRobin` now maps to Mihomo
+`load-balance` / `round-robin`; `random` remains an explicitly reported
+approximation because the target does not provide Xray's random strategy.
+
+Regression tests cover prefix-selected tier-like tags, loss reporting for
+`costs` and other `leastLoad` settings, exact `roundRobin` mapping, and the
+`leastPing` tolerance. These are
+conversion checks, not live balancing or failover tests. Sources: [Xray routing
+documentation](https://xtls.github.io/en/config/routing.html), [Xray balancer
+schema](https://github.com/XTLS/Xray-core/blob/main/infra/conf/router.go),
+[Xray leastLoad strategy](https://github.com/XTLS/Xray-core/blob/main/app/router/strategy_leastload.go),
+[Xray cost weighting](https://github.com/XTLS/Xray-core/blob/main/app/router/weight.go),
+[Mihomo group documentation](https://wiki.metacubex.one/en/config/proxies/groups/),
+and [pinned Mihomo URL-test selection](https://github.com/MetaCubeX/mihomo/blob/v1.19.34/adapter/outboundgroup/urltest.go).
+
+
+## Public exporter follow-up — 2026-12-02 (Unreleased)
+
+This pass compares official Xray documentation, the **pinned Mihomo v1.19.34
+implementation**, and public Remnawave, 3x-ui and Hiddify exporters. New inputs in
+`app/src/test/resources/exporters/` are anonymized template-derived examples, not
+production captures. Their README records fixed source revisions and protocol
+references. The existing 33 local-panel captures remain unchanged.
+
+- Remnawave VLESS `encryption` is preserved in URI conversion, as it already is
+  for Xray JSON and by the core converter. Non-`none` encryption stays part of
+  connection identity. Native validation remains authoritative for the detailed
+  cryptographic parameter grammar; it must never fall back to plain VLESS.
+  Shared structural checks reject malformed algorithm/mode/RTT, key encoding/size
+  and padding in URI, JSON and native input while retaining compatible siblings.
+  Import-time validation is structural; native `-t` is a separate verification
+  step, not an automatic check performed on every profile import.
+- Active Reality `pqv` means Xray's `mldsa65Verify`. The pin cannot enforce that
+  verification. URI import now rejects the affected node with a safe, indexed
+  `UNSUPPORTED_FIELD` security issue, matching the existing JSON restriction.
+  Compatible siblings remain; inactive unsupported fields remain reported.
+- 3x-ui Gecko `minPacketSize` / `maxPacketSize` map to native
+  `obfs-min-packet-size` / `obfs-max-packet-size`. Incomplete, malformed and
+  out-of-bounds explicit ranges are rejected, not replaced with defaults. The
+  exporter range is `1 <= min <= max <= 2048`. Explicit non-TLS Hysteria2 settings
+  are rejected; ordinary salamander stays unchanged.
+- Snell 6 without a user identifier passes the old version gate, retaining its
+  `default` / `unshaped` / `unsafe-raw` mode. Validation follows the pin's UTF-8
+  PSK byte limits (12–255), v6 simple-obfs restrictions and version/mode coupling.
+  Absent Snell version means v1 in the core, so URI conversion no longer requests
+  unsupported UDP for that default.
+- Hiddify Snell 6 includes a separate per-user ClientID in userinfo. Current
+  documentation lists `userkey`, but the pinned adapter has no such field.
+  These nodes remain explicitly rejected; accepting v6 alone would silently drop
+  authentication. Native `userkey` configurations are rejected for the same
+  reason. Only the reasons for two existing Hiddify rejections changed; every
+  old node/group/rule digest and source/accounting value is identical.
+
+The built-in `common/convert` is **not a lossless fallback**: it preserves VLESS
+Encryption, but ignores PQV and Gecko packet-size query parameters and has no
+Snell URI case. The Android wire harness now exercises this actual converter
+through a local HTTP proxy-provider, separately from app URI and JSON import.
+It checks provider membership before probing, preventing an empty provider's
+DIRECT fallback from producing a false pass. Reality native controls explicitly
+set the hybrid-key flag used by the app, isolating PQV from handshake defaults.
+
+Gecko and Snell additions have field/negative and native syntax coverage;
+this pass does not claim live Gecko/Snell server certification. Mandatory PQV
+and Hiddify ClientID support need an audited core update, not an app-side
+verification downgrade. Previously rejected sing-box H2 remains gated pending
+its own successful native wire regression.
+
+### Verification completed on 2026-12-02
+
+- JDK 21: `compileDebugKotlin`, all **872 JVM tests** (including 14 new exporter
+  regressions), `assembleDebug`, `assembleDebugAndroidTest`, `assembleRelease`,
+  `detekt` and `lintDebug` passed. Lint retains 49 warnings and 3 hints, including
+  two baseline notices; no lint errors. Release APKs are local unsigned outputs.
+- On both API 26 and API 35, the full instrumentation runner returned
+  `OK (58 tests)`; opt-in wire fixtures were supplied in separate runs below.
+  The converter/core test includes **44 inputs × converted/runtime = 88 native
+  `-t` checks per API**: 33 unchanged panel captures, 4 exporter inputs and
+  7 Snell/WireGuard/AWG/native controls.
+- Xray 26.10.31 loopback: API 26 reached 62 successful requests plus 8 expected
+  refusals and one explicitly unavailable TFO case; API 35 reached 63 successes
+  and 8 expected refusals. Each run also passed 18 source-core positive controls.
+  VLESS Encryption covers X25519 and ML-KEM-768 authentication, all three
+  appearances and both RTT modes, through app URI, app JSON and the actual native
+  provider converter. The native Reality control and the bogus mandatory PQV
+  case both connected, confirming that the pin ignores PQV; app import rejects it.
+- sing-box 1.14.7 loopback, on each API: 14 successful Android requests, 2 expected
+  TLS failures, 1 explicit H2 import rejection and 17 source-client controls.
+- All six debug/release ABI APKs contain exactly the pinned core SHA-256 and
+  byte size. Core pin, source and binary are unchanged by this converter pass.
+
+The initial overlapping build/emulator run was invalidated by a host OOM.
+Final checks were rerun sequentially: one Gradle invocation at a time with
+`--no-daemon --max-workers=1`, 2 GiB heap and 512 MiB metaspace, then one emulator
+at a time after Gradle exited. Both owned emulators were stopped. No physical
+phone, retired root smoke harness, release publication or version bump was used.
+
 ## Converter fidelity pass — 2026-12-01 (Unreleased)
 
 The converter now reports losses across URI lists, native Mihomo, sing-box,

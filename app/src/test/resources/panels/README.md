@@ -19,7 +19,7 @@ semantics; do not regenerate the manifest just to make a failing test pass.
 Reviewed non-lossless cases:
 
 - Hiddify's URI responses retain 55/92 candidate entries, with 7 exact duplicates.
-  VMess XHTTP/Reality, Snell v6 and unknown naive/mieru URI schemes are rejected;
+  VMess XHTTP/Reality, Snell v6 with unsupported user authentication, and unknown naive/mieru URI schemes are rejected;
   supported TCP HTTP camouflage is distinct from plain TCP and must not dedupe
   into it. Other unrepresented options remain in indexed reports.
 - Hiddify's sing-box response retains 30/50 proxy outbounds. Unsupported TLS SPKI
@@ -40,3 +40,12 @@ Reviewed non-lossless cases:
 These are synthetic parser regression captures, not working subscriptions or a
 claim that every panel version/protocol has passed a live network test. Android
 native syntax/runtime checks and local Xray/sing-box wire harnesses are separate.
+
+## Reviewed snapshot update — 2026-12-02
+
+Only the two Hiddify URI reports (`subscription.txt` and `subscription.b64.txt`)
+changed: `lines[87]` and `lines[88]` now report `UNSUPPORTED_FIELD` at `.security`
+instead of `UNSUPPORTED_TRANSPORT` at `.version`. The new pin supports Snell 6,
+but not the Hiddify user identifier in these links. All 33 source hashes and all
+node/group/rule digests and accounting values are unchanged. The source captures
+were not rewritten. Additional current exporter examples live in `../exporters`.

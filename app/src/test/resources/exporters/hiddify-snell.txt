@@ -1,0 +1,2 @@
+snell://11111111-2222-4333-8444-555555555555@203.0.113.10:19708?psk=fixture-shared-secret&version=6&mode=default#Snell-user
+vless://11111111-2222-4333-8444-555555555555@203.0.113.10:443?security=none#Compatible

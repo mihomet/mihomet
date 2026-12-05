@@ -59,6 +59,10 @@ internal object XrayJsonConverter {
         val balancers = item.obj("routing").array("balancers").filterIsInstance<JsonObject>()
         var defaultTarget: String? = null
 
+        fun isBalancerMember(tag: String): Boolean = balancers.any { balancer ->
+            balancer.array("selector").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.any(tag::startsWith)
+        }
+
         fun registerTarget(index: Int, tag: String, target: String) {
             if (index == 0) defaultTarget = target
             if (tag.isNotBlank()) targets[tag] = target
@@ -71,6 +75,7 @@ internal object XrayJsonConverter {
         private val usedNames = mutableSetOf("DIRECT", "REJECT", "GLOBAL", "COMPATIBLE", "dns-out")
         private val equivalent = hashMapOf<Map<String, Any>, String>()
         private val aliasGroups = mutableSetOf<String>()
+        private val balancerGroups = mutableSetOf<String>()
         private val chains = mutableListOf<Triple<Scope, String, String>>()
         private val issues = invalidConfigs.map { ConversionIssue(ConversionIssueCode.INVALID_NODE, "configs[$it]") }.toMutableList()
         private var sourceNodes = invalidConfigs.size
@@ -116,11 +121,23 @@ internal object XrayJsonConverter {
                 .mapTo(mutableSetOf()) { it.toString() }
             val firstScope = scopes.firstOrNull()
             val firstTarget = firstScope?.defaultTarget
-            val defaultTarget = firstTarget?.takeIf { scopes.size == 1 && exists(it) }
+            val balancerMembers = balancerGroups.flatMap { groupName ->
+                (groups[groupName]?.get("proxies") as? List<*>).orEmpty().map { it.toString() }
+            }.toSet()
+            val balancedNodes = balancerMembers.flatMap(::leafNodes).toSet()
+            fun isBalancedTarget(target: String): Boolean {
+                if (target in balancerGroups) return false
+                if (target in balancerMembers || target in balancedNodes) return true
+                val leaves = leafNodes(target)
+                return leaves.isNotEmpty() && leaves.all { it in balancedNodes }
+            }
+            val defaultTarget = firstTarget?.takeIf {
+                scopes.size == 1 && exists(it) && !isBalancedTarget(it)
+            }
             val mainMembers = (
                 listOfNotNull(defaultTarget) +
-                    groups.values.map { it["name"].toString() } +
-                    nodes.keys.filterNot { it in childProxies }
+                    groups.values.map { it["name"].toString() }.filterNot(::isBalancedTarget) +
+                    nodes.keys.filterNot { it in childProxies || it in balancedNodes }
                 ).distinct()
             groups[mainName] = linkedMapOf("name" to mainName, "type" to "select", "proxies" to mainMembers)
 
@@ -225,7 +242,7 @@ internal object XrayJsonConverter {
                     if (existing != null) {
                         duplicates++
                         val existingName = nodes[existing]?.get("name")?.toString()
-                        if (label.isNotBlank() && label != existingName) {
+                        if (label.isNotBlank() && label != existingName && !scope.isBalancerMember(tag)) {
                             val alias = name(label)
                             groups[alias] = linkedMapOf("name" to alias, "type" to "select", "proxies" to listOf(existing))
                             aliasGroups.add(alias)
@@ -324,24 +341,35 @@ internal object XrayJsonConverter {
                 }
                 val selected = members.ifEmpty { if (fallback != null && exists(fallback)) listOf(fallback) else emptyList() }
                 if (selected.isEmpty()) { issue(ConversionIssueCode.UNRESOLVED_REFERENCE, path); return@forEachIndexed }
-                val strategy = balancer.obj("strategy").text("type").ifBlank { "random" }
-                if (strategy !in setOf("leastPing", "leastLoad", "random")) {
+                val strategyObject = balancer.obj("strategy")
+                val strategy = strategyObject.text("type").ifBlank { "random" }
+                if (strategy !in setOf("leastPing", "leastLoad", "random", "roundRobin")) {
                     issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.strategy"); return@forEachIndexed
                 }
                 val tag = balancer.text("tag").ifBlank { "balancer-${index + 1}" }
                 val groupName = name(scope.item.text("remarks").takeIf { scope.balancers.size == 1 }.orEmpty().ifBlank { tag })
                 val observatory = scope.item.obj("burstObservatory").ifEmpty { scope.item.obj("observatory") }
                 val ping = observatory.obj("pingConfig")
+                val usesLoadBalance = strategy == "random" || strategy == "roundRobin"
                 val group = linkedMapOf<String, Any>(
-                    "name" to groupName, "type" to if (strategy == "random") "load-balance" else "url-test",
+                    "name" to groupName, "type" to if (usesLoadBalance) "load-balance" else "url-test",
                     "proxies" to selected,
                     "url" to ping.text("destination").ifBlank { observatory.text("probeURL").ifBlank { CoreConstants.AUTO_PROBE_URL } },
                     "interval" to ConverterSupport.parseSeconds(ping.text("interval").ifBlank { observatory.text("probeInterval") }, 300).coerceAtLeast(1)
                 )
-                if (strategy == "random") group["strategy"] = "round-robin" else group["tolerance"] = 50
-                if (strategy != "leastPing") issue(ConversionIssueCode.BALANCER_APPROXIMATION, "$path.strategy")
-                if (balancer.obj("strategy").obj("settings").isNotEmpty()) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.strategy.settings")
+                if (usesLoadBalance) group["strategy"] = "round-robin" else group["tolerance"] = if (strategy == "leastPing") 0 else 50
+                if (strategy == "random" || strategy == "leastLoad") issue(ConversionIssueCode.BALANCER_APPROXIMATION, "$path.strategy")
+                val rawSettings = strategyObject["settings"]
+                val settings = rawSettings as? JsonObject
+                if (rawSettings != null && settings == null) {
+                    issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.strategy.settings")
+                } else {
+                    settings?.keys?.forEach { key ->
+                        issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.strategy.settings.${XraySourceFields.safeName(key)}")
+                    }
+                }
                 groups[groupName] = group
+                balancerGroups.add(groupName)
                 scope.targets["balancer:$tag"] = groupName
             }
         }
@@ -358,6 +386,13 @@ internal object XrayJsonConverter {
                     }
                 }
             }
+        }
+
+        private fun leafNodes(target: String, path: Set<String> = emptySet()): Set<String> {
+            if (target in nodes) return setOf(target)
+            if (target in path) return emptySet()
+            val children = (groups[target]?.get("proxies") as? List<*>).orEmpty().map { it.toString() }
+            return children.flatMap { leafNodes(it, path + target) }.toSet()
         }
 
         private fun exists(target: String): Boolean = target == "DIRECT" || target == "REJECT" || target in nodes || target in groups

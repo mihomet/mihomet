@@ -27,6 +27,16 @@ class ConverterCoreValidationInstrumentedTest {
             }
         }
         assertEquals(33, fixtures.size)
+        val exporters = assets.list("exporters").orEmpty().filter { it.endsWith(".txt") }.sorted()
+        assertEquals(4, exporters.size)
+        exporters.forEach { name ->
+            fixtures["exporters/$name"] = assets.open("exporters/$name").bufferedReader().use { it.readText() }
+        }
+        for (mode in listOf("default", "unshaped", "unsafe-raw")) {
+            fixtures["snell6-$mode"] = "snell://203.0.113.10:19708?psk=fixture-shared-secret&version=6&mode=$mode#Snell"
+        }
+        fixtures["snell-default"] = "snell://203.0.113.10:19708?psk=fixture-shared-secret#Snell"
+
         // Synthetic 32-byte key material; the endpoints are documentation addresses, never dialed by -t.
         fixtures["wireguard-multiple-peers"] = """
             [Interface]

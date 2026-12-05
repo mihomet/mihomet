@@ -1,6 +1,7 @@
 package org.mihomet.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mihomet.app.core.config.UniversalConfigConverter
@@ -237,11 +238,33 @@ class XrayMatrixTest {
                  "tlsSettings":{"serverName":"h.example.com","alpn":["h3"]}}}"""))
         val p = first(parsed)
         assertEquals("hysteria", p["type"])
-        assertEquals("AuthStr", p["password"])
+        assertEquals("AuthStr", p["auth-str"])
+        assertNull(p["auth"])
+        assertNull(p["password"])
         assertEquals("50 Mbps", p["up"])
         assertEquals("200 Mbps", p["down"])
         assertEquals(true, p["udp"])
         assertEquals("h.example.com", p["sni"])
+    }
+
+    @Test
+    fun `hysteria v1 preserves base64 auth and auth-str precedence without dropping sibling`() {
+        val parsed = convert("""{
+            "outbounds": [
+              {"tag":"hy","protocol":"hysteria",
+               "settings":{"address":"h.example.com","port":36712,
+                 "auth":"QmFzZTY0QXV0aA==","auth_str":"TextAuth"},
+               "streamSettings":{"network":"udp","security":"tls"}},
+              {"tag":"sibling","protocol":"vless",
+               "settings":{"address":"sibling.example.com","port":443,"id":"sibling-uuid"}}
+            ]
+        }""")
+        val nodes = proxies(parsed)
+        val hysteria = nodes.first { it["name"] == "hy" }
+        assertEquals("QmFzZTY0QXV0aA==", hysteria["auth"])
+        assertEquals("TextAuth", hysteria["auth-str"])
+        assertNull(hysteria["password"])
+        assertEquals(setOf("hy", "sibling"), nodes.map { it["name"] }.toSet())
     }
 
     @Test

@@ -71,7 +71,7 @@ Bring your own subscription or configuration; Mihomet does not provide VPN serve
     signed minimum app version and run an isolated config/API/WebSocket/local
     forwarding check before replacing the installed binary. This checks client
     integration, not every transport or physical-device VPN/TProxy behavior.
-  - The 1.3.10-beta1 test build trusts a new RSA-4096 core-manifest key. Install
+  - Starting with test build 1.3.10-beta1, the client trusts a new RSA-4096 core-manifest key. Install
     the new APK before updating to new-key cores; the APK certificate is unchanged.
     Stable 1.3.9 remains a separate release and cannot verify the new signatures.
   - In-app self-update with a fail-closed verifier: semver, version-info.json binding, versionCode monotonicity and signing-certificate equality before anything is installed.

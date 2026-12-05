@@ -97,11 +97,11 @@ internal object UriListParser {
             "trojan" -> tls + transport
             "vmess" -> emptySet()
             "ss" -> setOf("plugin")
-            "hysteria2", "hy2" -> setOf("sni", "peer", "alpn", "insecure", "allowInsecure", "skip-cert-verify", "obfs", "obfs-password", "up", "down", "mport", "ports")
+            "hysteria2", "hy2" -> (if (query["obfs"] == "gecko") setOf("minPacketSize", "maxPacketSize") else emptySet()) + setOf("security", "sni", "peer", "alpn", "insecure", "allowInsecure", "skip-cert-verify", "obfs", "obfs-password", "up", "down", "mport", "ports")
             "hysteria" -> setOf("sni", "peer", "alpn", "insecure", "auth", "upmbps", "downmbps", "up", "down", "obfs")
             "tuic" -> setOf("sni", "alpn", "congestion_control", "udp_relay_mode", "allow_insecure", "skip_cert_verify", "allowInsecure", "disable_sni")
             "ssh" -> setOf("private_key", "hk")
-            "snell" -> setOf("psk", "version", "obfs", "obfs-host")
+            "snell" -> setOf("psk", "version", "mode", "obfs", "obfs-host")
             "wg" -> wg
             "awg" -> wg + awgKeys
             else -> emptySet()
@@ -150,7 +150,7 @@ internal object UriListParser {
             if (it.isNotBlank()) map["flow"] = it
         }
 
-        require(params["encryption"].let { it.isNullOrBlank() || it == "none" })
+        params["encryption"]?.takeIf { it.isNotBlank() && it != "none" }?.let { map["encryption"] = it }
         applyLinkTls(map, params, server, "none")
         applyLinkTransport(map, params)
 
@@ -307,6 +307,7 @@ internal object UriListParser {
         val (server, rawPort) = parseHostPort(hostPort) ?: return null
 
         val params = parseQueryParams(query)
+        requirePortable(params["security"].let { it.isNullOrBlank() || it == "tls" }, "security", ConversionIssueCode.UNSUPPORTED_TRANSPORT)
 
         val port = if (rawPort.isEmpty()) 443 else {
             require(rawPort.split(',').all { segment ->
@@ -355,6 +356,13 @@ internal object UriListParser {
         params["obfs"]?.let {
             map["obfs"] = it
             params["obfs-password"]?.let { op -> map["obfs-password"] = op }
+        }
+        if (params["obfs"] == "gecko" && listOf("minPacketSize", "maxPacketSize").any { it in params }) {
+            val min = params["minPacketSize"]?.toIntOrNull()
+            val max = params["maxPacketSize"]?.toIntOrNull()
+            requirePortable(min in 1..2048 && max in 1..2048 && requireNotNull(min) <= requireNotNull(max), "obfs")
+            map["obfs-min-packet-size"] = requireNotNull(min)
+            map["obfs-max-packet-size"] = requireNotNull(max)
         }
         params["up"]?.let { map["up"] = it }
         params["down"]?.let { map["down"] = it }
@@ -468,19 +476,25 @@ internal object UriListParser {
         val port = rawPort.toIntOrNull() ?: return null
         val params = parseQueryParams(query)
         val psk = params["psk"]?.takeIf { it.isNotBlank() } ?: return null
-
+        val version = params["version"]?.takeIf { it.isNotBlank() }?.let {
+            requirePortable(it.toIntOrNull() in 1..6, "version", ConversionIssueCode.UNSUPPORTED_TRANSPORT)
+            it.toInt()
+        } ?: 1
+        // Hiddify v6 userinfo is a ClientID, not the PSK; the pinned core cannot send it.
+        requirePortable(version != 6 || '@' !in noScheme.substringBefore('?'), "security")
+        requirePortable(params["userkey"].isNullOrBlank(), "security")
         val map = mutableMapOf<String, Any>(
             "name" to name,
             "type" to "snell",
             "server" to server,
             "port" to port,
             "psk" to psk,
-            "udp" to true
+            "udp" to (version >= 3)
         )
-        params["version"]?.takeIf { it.isNotBlank() }?.let {
-            requirePortable(it.toIntOrNull() in 1..5, "version", ConversionIssueCode.UNSUPPORTED_TRANSPORT)
-            map["version"] = it.toInt()
-            if (it.toInt() < 3) map["udp"] = false
+        if (!params["version"].isNullOrBlank()) map["version"] = version
+        params["mode"]?.takeIf { it.isNotBlank() }?.let {
+            requirePortable(version == 6 && it in setOf("default", "unshaped", "unsafe-raw"), "mode", ConversionIssueCode.UNSUPPORTED_TRANSPORT)
+            map["mode"] = it
         }
         val obfsMode = params["obfs"]?.takeIf { it.isNotBlank() && it != "none" }
         if (obfsMode != null) {
@@ -627,6 +641,7 @@ internal object UriListParser {
         params["fp"]?.takeIf { it.isNotBlank() }?.let { map["client-fingerprint"] = it }
         if (listOf("allowInsecure", "insecure", "skip-cert-verify").any { params[it] in setOf("1", "true") }) map["skip-cert-verify"] = true
         if (security == "reality") {
+            requirePortable(params["pqv"].isNullOrBlank(), "security")
             require(ConverterSupport.validReality(params["pbk"].orEmpty(), params["sid"].orEmpty()))
             map["reality-opts"] = ConverterSupport.realityOptions(params["pbk"].orEmpty(), params["sid"].orEmpty())
             map.putIfAbsent("client-fingerprint", "chrome")

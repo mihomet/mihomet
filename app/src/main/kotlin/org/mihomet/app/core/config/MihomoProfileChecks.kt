@@ -30,7 +30,8 @@ internal object MihomoProfileChecks {
                 runCatching { java.util.Base64.getDecoder().decode(key).size }.getOrNull() != length
             }) return false
         }
-        if (node["type"] == "snell" && node["version"] != null && node["version"].toString().toIntOrNull() !in 1..5) return false
+        if (node["type"] == "vless" && !validVlessEncryption(node["encryption"])) return false
+        if (node["type"] == "snell" && !validSnell(node)) return false
         val credentials = when (node["type"]) {
             "vless", "vmess" -> listOf("uuid")
             "ss" -> listOf("cipher", "password")
@@ -40,6 +41,42 @@ internal object MihomoProfileChecks {
             else -> emptyList()
         }
         return credentials.all { !(node[it] as? String).isNullOrBlank() }
+    }
+
+    /** Structural counterpart of the pinned transport/vless/encryption factory and ParsePadding. */
+    private fun validVlessEncryption(value: Any?): Boolean {
+        if (value == null || value == "" || value == "none") return true
+        if (value !is String) return false
+        val parts = value.split('.')
+        if (parts.size < 4 || parts[0] != "mlkem768x25519plus" ||
+            parts[1] !in setOf("native", "xorpub", "random") || parts[2] !in setOf("0rtt", "1rtt")) return false
+        val (keys, padding) = parts.drop(3).partition { it.length >= 20 }
+        if (keys.isEmpty() || keys.any { key ->
+            !key.matches(Regex("[A-Za-z0-9_-]+")) ||
+                runCatching { java.util.Base64.getUrlDecoder().decode(key).size }.getOrNull() !in setOf(32, 1184)
+        }) return false
+        var maxPadding = 0L
+        padding.forEachIndexed { index, block ->
+            val numbers = block.split('-').map { it.toIntOrNull() }
+            if (numbers.size != 3 || numbers.any { it == null || it < 0 }) return false
+            val probability = requireNotNull(numbers[0])
+            val min = requireNotNull(numbers[1])
+            val max = requireNotNull(numbers[2])
+            if (index == 0 && (probability < 100 || min < 35 || max < 35)) return false
+            if (index % 2 == 0) maxPadding += maxOf(min, max)
+        }
+        return maxPadding <= 65553
+    }
+
+    private fun validSnell(node: Map<*, *>): Boolean {
+        val version = node["version"]?.toString()?.toIntOrNull() ?: if (node["version"] == null) 1 else return false
+        if (version !in 1..6 || version < 3 && node["udp"] == true) return false
+        val mode = node["mode"]?.toString().orEmpty()
+        if (mode.isNotEmpty() && (version != 6 || mode !in setOf("default", "unshaped", "unsafe-raw"))) return false
+        // ClientID support is newer than our pin; never silently discard per-user authentication.
+        if (!node["userkey"]?.toString().isNullOrEmpty()) return false
+        return version != 6 || ((node["psk"] as? String)?.toByteArray(Charsets.UTF_8)?.size in 12..255 &&
+            (node["obfs-opts"] as? Map<*, *>)?.get("mode") !in setOf("http", "tls"))
     }
 
     private fun endpoint(node: Map<*, *>): Boolean = !(node["server"] as? String).isNullOrBlank() &&

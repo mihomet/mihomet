@@ -186,9 +186,24 @@ internal object SingBoxConverter {
     private fun validateOutbound(ob: JsonObject) {
         fun text(key: String) = (ob[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val type = text("type")
-        require(text("server").isNotBlank() && (ob["server_port"] as? JsonPrimitive)?.intOrNull in 1..65535)
+        require(text("server").isNotBlank())
+        val rawServerPort = ob["server_port"]
+        val serverPort = (rawServerPort as? JsonPrimitive)?.intOrNull
+        if (rawServerPort == null && type == "hysteria2") {
+            requirePortable(validServerPorts(ob["server_ports"]), "server_ports", ConversionIssueCode.INVALID_NODE)
+        } else {
+            require(serverPort in 1..65535)
+        }
+        if (rawServerPort != null && type == "hysteria2" && ob["server_ports"] != null) {
+            requirePortable(validServerPorts(ob["server_ports"]), "server_ports", ConversionIssueCode.INVALID_NODE)
+        }
         require(type != "shadowtls") // The pinned core has wrappers, not a standalone ShadowTLS outbound.
-        val tls = ob["tls"] as? JsonObject
+        val rawTls = ob["tls"]
+        requirePortable(rawTls == null || rawTls is JsonObject, "tls")
+        val tls = rawTls as? JsonObject
+        requireBoolean(tls, "enabled", "tls")
+        requireBoolean(tls, "insecure", "tls")
+        requireBoolean(tls, "disable_sni", "tls")
         val enabled = (tls?.get("enabled") as? JsonPrimitive)?.booleanOrNull == true
         if (type in setOf("trojan", "anytls")) requirePortable(enabled, "tls", ConversionIssueCode.UNSUPPORTED_TRANSPORT)
         if (type in setOf("shadowsocks", "wireguard", "ssh")) require(!enabled)
@@ -198,15 +213,21 @@ internal object SingBoxConverter {
             if (tls["disable_sni"] == JsonPrimitive(true)) require(type == "tuic")
             // sing-box's certificate is a trust anchor; Mihomo's identically named field is a client keypair.
             requirePortable(jsonStringList(tls["certificate"]).isEmpty(), "tls.certificate")
-            val reality = tls["reality"] as? JsonObject
+            val rawReality = tls["reality"]
+            requirePortable(rawReality == null || rawReality is JsonObject, "tls.reality")
+            val reality = rawReality as? JsonObject
+            requireBoolean(reality, "enabled", "tls.reality")
             if (reality?.get("enabled") == JsonPrimitive(true)) {
                 require(type == "vless")
                 require(reality.keys.all { it in setOf("enabled", "public_key", "short_id") })
                 require(ConverterSupport.validReality((reality["public_key"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                     (reality["short_id"] as? JsonPrimitive)?.contentOrNull.orEmpty()))
             }
-            val utls = tls["utls"] as? JsonObject
-            require(utls == null || utls.keys.all { it in setOf("enabled", "fingerprint") })
+            val rawUtls = tls["utls"]
+            requirePortable(rawUtls == null || rawUtls is JsonObject, "tls.utls")
+            val utls = rawUtls as? JsonObject
+            requirePortable(utls == null || utls.keys.all { it in setOf("enabled", "fingerprint") }, "tls.utls")
+            requireBoolean(utls, "enabled", "tls.utls")
             if (utls?.get("enabled") == JsonPrimitive(true)) require(type in setOf("vless", "vmess", "trojan", "anytls"))
             if (type in setOf("http", "socks")) {
                 val alpn = jsonStringList(tls["alpn"])
@@ -214,7 +235,9 @@ internal object SingBoxConverter {
             }
             if (type == "socks") require((tls["server_name"] as? JsonPrimitive)?.contentOrNull.let { it.isNullOrBlank() || it == text("server") })
         }
-        val transport = ob["transport"] as? JsonObject
+        val rawTransport = ob["transport"]
+        requirePortable(rawTransport == null || rawTransport is JsonObject, "transport")
+        val transport = rawTransport as? JsonObject
         if (transport != null) {
             val network = (transport["type"] as? JsonPrimitive)?.contentOrNull
             val allowed = when (type) {
@@ -230,6 +253,10 @@ internal object SingBoxConverter {
                 else -> setOf("type", "path", "host")
             }
             require(transport.keys.all { it in fields })
+            requirePortable(transport["type"] is JsonPrimitive, "transport.type")
+            requirePortable(transport["path"] == null || transport["path"] is JsonPrimitive, "transport.path")
+            requirePortable(transport["host"] == null || transport["host"] is JsonPrimitive || transport["host"] is JsonArray, "transport.host")
+            validateHeaders(transport["headers"])
             if (network in setOf("http", "h2")) {
                 // HTTP/1 without TLS differs; with TLS the pinned .3 core stalls against sing-box 1.14.7.
                 // Re-enable only after the source-control + Android wire regression passes.
@@ -237,6 +264,7 @@ internal object SingBoxConverter {
             }
         }
         if (type in setOf("vless", "vmess")) requirePortable(text("packet_encoding") in setOf("", "xudp", "packetaddr"), "packet_encoding")
+        if (type == "hysteria2") validateHysteriaObfs(ob["obfs"])
         if (type == "wireguard") {
             val addresses = jsonStringList(ob["local_address"])
             requirePortable(addresses.isNotEmpty() && addresses.all { MihomoRuleSyntax.ipTerm(false, it) != null } &&
@@ -260,6 +288,57 @@ internal object SingBoxConverter {
         }
     }
 
+    private fun requireBoolean(obj: JsonObject?, key: String, field: String) {
+        val value = obj?.get(key)
+        requirePortable(value == null || (value is JsonPrimitive && !value.isString && value.booleanOrNull != null), "$field.$key")
+    }
+
+    private fun validateHeaders(value: JsonElement?) {
+        if (value == null) return
+        val headers = value as? JsonObject ?: throw ConversionRejected(ConversionIssueCode.UNSUPPORTED_FIELD, "transport.headers")
+        headers.entries.forEach { (_, header) ->
+            val valid = when (header) {
+                is JsonPrimitive -> header.isString
+                is JsonArray -> header.size == 1 && (header.singleOrNull() as? JsonPrimitive)?.isString == true
+                else -> false
+            }
+            requirePortable(valid, "transport.headers")
+        }
+    }
+
+    private fun validServerPorts(value: JsonElement?): Boolean {
+        val ports = when (value) {
+            is JsonPrimitive -> if (value.isString) listOf(value.content) else return false
+            is JsonArray -> {
+                if (value.any { (it as? JsonPrimitive)?.isString != true }) return false
+                value.map { it.jsonPrimitive.content }
+            }
+            else -> return false
+        }
+        return ports.isNotEmpty() && ports.all { parsePortRange(it) != null }
+    }
+
+    private fun parsePortRange(raw: String): IntRange? {
+        val match = Regex("^(\\d+)(?::|-)(\\d+)$").matchEntire(raw.trim())
+        if (match == null) return raw.trim().toIntOrNull()?.takeIf { it in 1..65535 }?.let { it..it }
+        val start = match.groupValues[1].toIntOrNull() ?: return null
+        val end = match.groupValues[2].toIntOrNull() ?: return null
+        return if (start in 1..65535 && end in start..65535) start..end else null
+    }
+
+    private fun validateHysteriaObfs(value: JsonElement?) {
+        if (value == null) return
+        requirePortable(value is JsonObject, "obfs")
+        val obfs = value as JsonObject
+        requirePortable(obfs.keys.all { it in setOf("type", "password", "min_packet_size", "max_packet_size") }, "obfs")
+        val type = (obfs["type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val min = (obfs["min_packet_size"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        val max = (obfs["max_packet_size"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+        if ("min_packet_size" in obfs || "max_packet_size" in obfs) {
+            requirePortable(type == "gecko" && min != null && max != null && min in 1..2048 && max in 1..2048 && min <= max, "obfs")
+        }
+    }
+
     private fun reportFields(ob: JsonObject, omitted: (String) -> Unit) {
         val mapped = setOf("type", "tag", "server", "server_port", "uuid", "flow", "password", "username", "user", "version",
             "tls", "transport", "multiplex", "detour", "packet_encoding", "alter_id", "security", "method", "plugin", "plugin_opts",
@@ -273,7 +352,10 @@ internal object SingBoxConverter {
 
     private fun parseSingBoxOutboundToMihomo(tag: String, type: String, ob: JsonObject): Map<String, Any>? {
         val server = ob["server"]?.jsonPrimitive?.contentOrNull ?: return null
-        val port = ob["server_port"]?.jsonPrimitive?.intOrNull ?: return null
+        val port: Int = (ob["server_port"]?.jsonPrimitive?.intOrNull
+            ?: if (type == "hysteria2") jsonStringList(ob["server_ports"]).firstNotNullOfOrNull { parsePortRange(it)?.first }
+            else null)
+            ?: return null
 
         return when (type) {
             "vless" -> {
@@ -324,7 +406,7 @@ internal object SingBoxConverter {
                     ?.takeIf { it > 0 }?.let { map["down"] = it }
 
                 val serverPorts = jsonStringList(ob["server_ports"]).joinToString(",")
-                if (!serverPorts.isNullOrBlank()) {
+                if (serverPorts.isNotBlank()) {
                     map["ports"] = serverPorts.replace(":", "-")
                 }
 
@@ -335,6 +417,10 @@ internal object SingBoxConverter {
                 if (!obfsType.isNullOrBlank() && !obfsPass.isNullOrBlank()) {
                     map["obfs"] = obfsType
                     map["obfs-password"] = obfsPass
+                    val min = obfs["min_packet_size"]?.jsonPrimitive?.intOrNull
+                    val max = obfs["max_packet_size"]?.jsonPrimitive?.intOrNull
+                    if (min != null) map["obfs-min-packet-size"] = min
+                    if (max != null) map["obfs-max-packet-size"] = max
                 }
                 map
             }
@@ -602,7 +688,7 @@ internal object SingBoxConverter {
 ?.let { it as? JsonObject }
                 if (wsHeaders != null && wsHeaders.isNotEmpty()) {
                     wsOpts["headers"] = wsHeaders.entries.associate { (k, v) ->
-                        k to (v.jsonPrimitive.contentOrNull ?: "")
+                        k to headerValue(v)
                     }
                 }
                 val maxEarly = transport["max_early_data"]?.jsonPrimitive?.intOrNull
@@ -615,7 +701,7 @@ internal object SingBoxConverter {
             }
             "httpupgrade" -> {
                 map["network"] = "ws"
-                val headers = (transport["headers"] as? JsonObject).orEmpty().mapValues { it.value.jsonPrimitive.content }.toMutableMap()
+                val headers = (transport["headers"] as? JsonObject).orEmpty().mapValues { headerValue(it.value) }.toMutableMap()
                 (transport["host"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)?.let { host ->
                     headers.keys.filter { it.equals("Host", true) }.forEach(headers::remove)
                     headers["Host"] = host
@@ -641,6 +727,13 @@ internal object SingBoxConverter {
             }
         }
 
+    }
+
+    private fun headerValue(value: JsonElement): String = when (value) {
+        is JsonPrimitive -> value.contentOrNull ?: throw ConversionRejected(ConversionIssueCode.UNSUPPORTED_FIELD, "transport.headers")
+        is JsonArray -> (value.singleOrNull() as? JsonPrimitive)?.contentOrNull
+            ?: throw ConversionRejected(ConversionIssueCode.UNSUPPORTED_FIELD, "transport.headers")
+        else -> throw ConversionRejected(ConversionIssueCode.UNSUPPORTED_FIELD, "transport.headers")
     }
 
     /** Multiplex block (sing-box "multiplex") -> mihomo "smux". */

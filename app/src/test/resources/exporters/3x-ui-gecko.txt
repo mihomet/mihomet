@@ -1,0 +1,2 @@
+hysteria2://fixture-auth@203.0.113.10:443?security=tls&obfs=gecko&obfs-password=fixture-mask&minPacketSize=512&maxPacketSize=1200#Gecko
+hysteria2://fixture-auth@203.0.113.10:443?security=tls&obfs=salamander&obfs-password=fixture-mask#Salamander
