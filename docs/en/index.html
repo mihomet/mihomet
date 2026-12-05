@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#101113">
   <title>Mihomet — Android client for Mihomo with subscription conversion</title>
   <meta name="description" content="Import supported Xray JSON, sing-box JSON, Clash YAML and share links into Mihomet for Android. Conversion reports, non-root VPN and open source. Bring your own subscription.">
   <link rel="canonical" href="https://mihomet.github.io/mihomet/en/">
@@ -24,29 +25,45 @@
 <a class="skip" href="#main">Skip to content</a>
 <div class="wrap">
   <header>
-    <a class="brand" href="./" aria-label="Mihomet home"><img src="../site-assets/logo.png" alt="" width="44" height="44">Mihomet</a>
-    <nav aria-label="Main navigation"><a class="desktop" href="#start">Get started</a><a class="desktop" href="https://github.com/mihomet/mihomet">GitHub ↗</a><a class="language" href="../" lang="ru" hreflang="ru">Русский</a></nav>
+    <a class="brand" href="./" translate="no" aria-label="Mihomet home"><img src="../site-assets/logo.png" alt="" width="44" height="44">Mihomet</a>
+    <nav aria-label="Main navigation"><a href="#start">Get started</a><a class="desktop" href="https://github.com/mihomet/mihomet">GitHub</a><a class="language" href="../" lang="ru" hreflang="ru">Русский</a></nav>
   </header>
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
-      <div>
-        <p class="eyebrow">Android 8+ · open source · no root required</p>
-        <h1 id="hero-title">Different formats.<br><span>One Mihomet.</span></h1>
-        <p class="lead">Import Xray JSON, sing-box JSON, Clash YAML and share links. Mihomet converts supported settings to Mihomo format and shows a conversion report.</p>
-        <div class="actions"><a class="button primary" href="https://github.com/mihomet/mihomet/releases/download/v1.3.9/Mihomet-v1.3.9-arm64-v8a.apk">Download APK · ARM64 ↓</a><a class="button" href="https://t.me/Mihomet_VPN">Telegram updates ↗</a></div>
-        <p class="small">Stable 1.3.9 · ≈30 MB · <a href="#downloads">other architectures</a></p>
-        <p class="requirement">Bring your own subscription or configuration.<br>Mihomet is a client, not a VPN service or server provider.</p>
+      <div class="hero-copy">
+        <h1 id="hero-title">Different subscriptions.<br>A clearer import.</h1>
+        <p class="lead"><span translate="no">Xray</span>, <span translate="no">sing-box</span>, <span translate="no">Clash</span> and share links in one Android client, powered by <span translate="no">Mihomo</span>. See what the converter preserved and which settings need attention.</p>
+        <p class="platform">Android 8+ <span aria-hidden="true">/</span> No root required <span aria-hidden="true">/</span> Open source</p>
+        <div class="actions"><a class="button primary" href="https://github.com/mihomet/mihomet/releases/download/v1.3.9/Mihomet-v1.3.9-arm64-v8a.apk">Download for Android <span aria-hidden="true">↓</span></a><a class="text-action" href="#start">Get started</a></div>
+        <p class="small">Stable 1.3.9, ARM64, about 30&nbsp;MB.<br><a href="#downloads">APKs for other devices</a></p>
+        <p class="requirement">Bring your own subscription or configuration.<br><span translate="no">Mihomet</span> does not provide servers.</p>
       </div>
-      <figure class="phone"><img src="../site-assets/conversion-report-v1.3.8.webp" alt="Mihomet report: 2 of 2 test nodes imported, 1 of 1 rules preserved, DNS setting reported as not portable" width="432" height="960"><figcaption>Actual v1.3.8 screen with a synthetic profile.<br>An example report, not a guarantee for every subscription.</figcaption></figure>
+      <figure class="conversion-desk" aria-labelledby="conversion-caption">
+        <div class="import-source">
+          <p class="diagram-label">Your configuration</p>
+          <ul class="source-formats">
+            <li><span translate="no">Xray</span><span class="file-type" translate="no">JSON</span></li>
+            <li><span translate="no">sing-box</span><span class="file-type" translate="no">JSON</span></li>
+            <li><span translate="no">Clash</span><span class="file-type" translate="no">YAML</span></li>
+            <li>Share links<span class="file-type" translate="no">URI</span></li>
+          </ul>
+          <p class="import-note">Convert supported settings</p>
+          <span class="flow-arrow" aria-hidden="true">→</span>
+        </div>
+        <div class="import-result">
+          <p class="diagram-label">Your import report</p>
+          <img src="../site-assets/conversion-report-v1.3.8.webp" alt="Mihomet report: 2 of 2 test nodes imported, 1 of 1 rules preserved, DNS setting reported as not portable" width="432" height="960" fetchpriority="high">
+        </div>
+        <figcaption id="conversion-caption">Import diagram. Actual v1.3.8 screen with a test profile.<br>Your subscription may produce different results.</figcaption>
+      </figure>
     </section>
-    <section class="section" aria-labelledby="converter">
-      <h2 id="converter">Understand what your import preserved.</h2>
-      <p>Services produce different configurations. The converter does not promise to transfer every setting: it reports imported nodes, rules and conversion notes.</p>
-      <div class="features">
-        <div class="feature"><h3>Different sources</h3><p>Remote subscriptions, Base64/URI lists, Clash YAML, Xray and sing-box JSON. Panel-specific settings can affect compatibility.</p></div>
-        <div class="feature"><h3>Conversion reports</h3><p>See how many nodes were imported and which settings were omitted. Reports help explain compatibility issues to the developer.</p></div>
-        <div class="feature"><h3>Standard VPN mode</h3><p>No root required. Choose which apps to proxy and your preferred theme. An optional root/TProxy mode is available for advanced users.</p></div>
-      </div>
+    <section class="section converter-section" aria-labelledby="converter">
+      <div class="section-intro"><h2 id="converter">See what carried over.<br>And what needs attention.</h2><p>Services use different settings. The result of conversion matters just as much as the server list.</p></div>
+      <dl class="capabilities">
+        <div><dt>Different sources</dt><dd>Remote subscriptions, Base64/URI lists, Clash YAML, Xray and sing-box JSON. Panel-specific settings can affect compatibility.</dd></div>
+        <div><dt>Conversion reports</dt><dd>Review imported nodes, rules and conversion notes. When a setting cannot be transferred, the report helps explain the issue to the developer.</dd></div>
+        <div><dt>VPN without root</dt><dd>Choose which apps to proxy and your preferred theme. An optional root/TProxy mode is available for advanced users.</dd></div>
+      </dl>
     </section>
     <section class="section" aria-labelledby="start">
       <h2 id="start">From APK to your first connection.</h2>
@@ -55,14 +72,18 @@
         <li><h3>Add your subscription</h3><p>Copy your service subscription URL. Open Profiles → Import from clipboard, confirm the import and review the report. Select the profile you want to use.</p></li>
         <li><h3>Select a server and connect</h3><p>Open Servers and choose a node or subscription group. On the dashboard, tap the connect button and accept the Android VPN prompt.</p></li>
       </ol>
-      <p><a href="https://github.com/mihomet/mihomet/blob/main/docs/quick-start.md">Detailed setup and troubleshooting →</a></p>
+      <p><a href="https://github.com/mihomet/mihomet/blob/main/docs/quick-start.md">Detailed setup and troubleshooting</a></p>
       <div class="notice"><strong>About the current build.</strong> The download above is stable 1.3.9. Later converter fixes in source are not automatically included in this APK. Telegram reconnections in TUN mode have been reported for 1.3.9; see the <a href="https://github.com/mihomet/mihomet/releases/tag/v1.3.9">release notes and limitations</a>.</div>
     </section>
     <section class="section" id="downloads" aria-labelledby="download-title">
       <h2 id="download-title">Choose your APK.</h2>
       <p>These are signed stable 1.3.9 APKs from GitHub Releases. Do not uninstall an existing app just to update: if signatures differ, check the build source first.</p>
-      <div class="download-options"><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.9/Mihomet-v1.3.9-arm64-v8a.apk">ARM64 · most phones ↓</a><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.9/Mihomet-v1.3.9-armeabi-v7a.apk">ARMv7 · older 32-bit devices ↓</a><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.9/Mihomet-v1.3.9-x86_64.apk">x86_64 · emulators and Intel ↓</a></div>
-      <p><a href="https://github.com/mihomet/mihomet/releases/latest">Latest stable release and checksums ↗</a></p>
+      <ul class="download-options">
+        <li><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.9/Mihomet-v1.3.9-arm64-v8a.apk"><strong translate="no">ARM64</strong><span>Most modern phones</span><span class="download-arrow" aria-hidden="true">↓</span></a></li>
+        <li><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.9/Mihomet-v1.3.9-armeabi-v7a.apk"><strong translate="no">ARMv7</strong><span>Older 32-bit devices</span><span class="download-arrow" aria-hidden="true">↓</span></a></li>
+        <li><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.9/Mihomet-v1.3.9-x86_64.apk"><strong translate="no">x86_64</strong><span>Emulators and Intel devices</span><span class="download-arrow" aria-hidden="true">↓</span></a></li>
+      </ul>
+      <p><a href="https://github.com/mihomet/mihomet/releases/latest">Latest stable release and checksums</a></p>
     </section>
     <section class="section" aria-labelledby="questions">
       <h2 id="questions">Before you install.</h2>
@@ -71,7 +92,7 @@
       <details><summary>What if importing or connecting fails?</summary><p>Include the app version, Android version, VPN/root mode, subscription format and expected result. Remove secrets before sharing a report. Do not post subscription URLs or source configurations containing keys. <a href="https://github.com/mihomet/mihomet/issues/new/choose">Report an issue on GitHub ↗</a></p></details>
       <details><summary>What about security?</summary><p>This is an experimental, AI-generated project without an independent security audit. Do not use it for banking or work data on your primary phone; try a separate device/profile and a test subscription. <a href="https://github.com/mihomet/mihomet#-trust--threat-model-read-before-installing">Threat model and APK verification ↗</a></p></details>
     </section>
-    <section class="section" aria-labelledby="follow">
+    <section class="section feedback-section" aria-labelledby="follow">
       <h2 id="follow">Tried it? Tell us how it went.</h2>
       <p>Which format did you import, what worked, and where did you get stuck? That feedback helps improve compatibility with real services.</p>
       <div class="actions"><a class="button primary" href="https://github.com/mihomet/mihomet/issues/new/choose">Share feedback ↗</a><a class="button" href="https://t.me/Mihomet_VPN">Follow updates ↗</a></div>
