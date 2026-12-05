@@ -52,7 +52,7 @@ Supported formats include Clash/Mihomo YAML, Xray JSON, sing-box JSON and URI/Ba
 
 Connected successfully, still using Mihomet, or decided to stop?
 [Leave a short first-use result](https://github.com/mihomet/mihomet/issues/new?template=first_use.yml):
-app version, Android version and the stage you reached. Mode, format and details
+app version, Android version and a few words about your result. Mode and format
 are optional. This is a public GitHub form and requires an account; no logs or
 source configuration are needed.
 

@@ -28,18 +28,11 @@ body:
       placeholder: "Android 15"
     validations:
       required: true
-  - type: dropdown
+  - type: textarea
     id: result
     attributes:
-      label: "Where are you now? / Какой результат?"
-      options:
-        - "Continuing to use it / Продолжаю пользоваться"
-        - "Connected, still testing / Подключился, ещё проверяю"
-        - "Imported, not connected yet / Импортировал, ещё не подключался"
-        - "Could not import / Не удалось импортировать"
-        - "Could not connect / Не удалось подключиться"
-        - "Could not install / Не удалось установить"
-        - "Stopped using it / Перестал пользоваться"
+      label: "Your result / Ваш результат"
+      description: "What worked, where you stopped, or why you left? A short answer is enough. If you still use it, say for how long. / Что получилось, где остановились или почему отказались? Достаточно пары слов. Если пользуетесь — как долго?"
     validations:
       required: true
   - type: dropdown
@@ -61,11 +54,6 @@ body:
         - "URI / Base64 list"
         - "WireGuard / AmneziaWG"
         - "Other or unknown / Другой или не знаю"
-  - type: textarea
-    id: details
-    attributes:
-      label: "Anything useful to add? / Что ещё стоит знать?"
-      description: "Optional: how long you used it, what worked, or why you stopped. Node counts help with import problems. / Необязательно: сколько пользовались, что работает или почему отказались. При проблеме импорта полезно число узлов."
   - type: checkboxes
     id: privacy
     attributes:

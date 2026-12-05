@@ -52,7 +52,7 @@ Mihomet — Android-клиент для Mihomo. Нужна **своя подпи
 
 Получилось подключиться, продолжаете пользоваться или решили отказаться?
 [Оставьте короткий результат проверки](https://github.com/mihomet/mihomet/issues/new?template=first_use.yml):
-версия приложения, Android и этап, до которого дошли. Режим, формат и подробности
+версия приложения, Android и пара слов о результате. Режим и формат
 необязательны. Форма публичная, нужен аккаунт GitHub; журнал и исходник не требуются.
 
 Для подробного сообщения об ошибке откройте [форму проблемы импорта](https://github.com/mihomet/mihomet/issues/new?template=subscription_conversion.yml) или [общий отчёт об ошибке](https://github.com/mihomet/mihomet/issues/new/choose). Укажите:
