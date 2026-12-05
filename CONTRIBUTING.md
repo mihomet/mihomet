@@ -52,6 +52,9 @@ the tested device matrix, release checks and remaining portability limits.
 
 ## Releasing
 
-Push a tag `v<version>`; the release workflow builds and signs the APK.
+Push a GitHub-verified signed annotated tag `v<version>`; the release workflow
+builds and signs the APK. Tags with a prerelease suffix, such as
+`v1.3.10-beta2`, are published as prereleases and do not replace the latest
+stable release. Stable version tags, such as `v1.3.10`, become the latest release.
 Signing keys are provided via repository secrets (`KEYSTORE_BASE64`,
 `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) and never committed.
