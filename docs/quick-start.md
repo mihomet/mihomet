@@ -27,6 +27,8 @@ Release notes include checksums and the signing-certificate fingerprint. This is
 
 Supported formats include Clash/Mihomo YAML, Xray JSON, sing-box JSON and URI/Base64 lists. Compatibility depends on the configuration. For a local file, use **Add profile** and the local import option. If your service offers native Clash/Mihomo format, try it first: conversion between different cores is unnecessary.
 
+[Watch a 24-second clipboard import](https://mihomet.github.io/mihomet/en/#import-demo): actual stable 1.3.9, two fictitious nodes and the report. Russian UI with English captions; this is a demonstration without a VPN connection.
+
 ## 3. Connect
 
 1. For your first connection, select **Non-Root (VPN)** in settings. Root/TProxy is a separate advanced mode; ordinary VPN mode does not need root access.
