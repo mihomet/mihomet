@@ -9,6 +9,10 @@
 
 **RU.** Русская версия этого README: [README.ru.md](README.ru.md).
 
+**Start here:** [Website](https://mihomet.github.io/mihomet/en/) · [Download the signed APK](https://github.com/mihomet/mihomet/releases/latest) · [First connection](docs/quick-start.md) · [Telegram updates](https://t.me/Mihomet_VPN) · [Русская инструкция](docs/quick-start.ru.md)
+
+Bring your own subscription or configuration; Mihomet does not provide VPN servers. Most phones need the `arm64-v8a` APK. Normal VPN mode works without root. Import your subscription in **Profiles**, review the conversion report, select a server and connect. See the [quick start](docs/quick-start.md) for steps, troubleshooting and safe feedback.
+
 > **Project status.** Version **1.3.9** builds on the restored working baseline with verified UI corrections. Automated checks cover API 26 and API 35; physical ARM64 installation, launch and clean root-service shutdown were also checked. Full physical-device VPN roaming and root/TProxy traffic coverage remains incomplete.
 
 ---
