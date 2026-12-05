@@ -50,7 +50,13 @@ Supported formats include Clash/Mihomo YAML, Xray JSON, sing-box JSON and URI/Ba
 
 ## Send useful feedback
 
-Use the [subscription/converter issue form](https://github.com/mihomet/mihomet/issues/new?template=subscription_conversion.yml) or [general bug report](https://github.com/mihomet/mihomet/issues/new/choose). Include:
+Connected successfully, still using Mihomet, or decided to stop?
+[Leave a short first-use result](https://github.com/mihomet/mihomet/issues/new?template=first_use.yml):
+app version, Android version and the stage you reached. Mode, format and details
+are optional. This is a public GitHub form and requires an account; no logs or
+source configuration are needed.
+
+For a detailed bug report, use the [subscription/converter issue form](https://github.com/mihomet/mihomet/issues/new?template=subscription_conversion.yml) or [general bug report](https://github.com/mihomet/mihomet/issues/new/choose). Include:
 
 - Mihomet version, Android version and device model;
 - VPN/root mode and source format, if known;

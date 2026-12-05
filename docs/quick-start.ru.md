@@ -50,7 +50,12 @@ Mihomet — Android-клиент для Mihomo. Нужна **своя подпи
 
 ## Как прислать полезный отзыв
 
-Откройте [форму проблемы импорта](https://github.com/mihomet/mihomet/issues/new?template=subscription_conversion.yml) или [общий отчёт об ошибке](https://github.com/mihomet/mihomet/issues/new/choose). Укажите:
+Получилось подключиться, продолжаете пользоваться или решили отказаться?
+[Оставьте короткий результат проверки](https://github.com/mihomet/mihomet/issues/new?template=first_use.yml):
+версия приложения, Android и этап, до которого дошли. Режим, формат и подробности
+необязательны. Форма публичная, нужен аккаунт GitHub; журнал и исходник не требуются.
+
+Для подробного сообщения об ошибке откройте [форму проблемы импорта](https://github.com/mihomet/mihomet/issues/new?template=subscription_conversion.yml) или [общий отчёт об ошибке](https://github.com/mihomet/mihomet/issues/new/choose). Укажите:
 
 - версию Mihomet и Android, модель устройства;
 - режим VPN/root и формат исходника, если известен;
