@@ -10,7 +10,12 @@
 - [x] Минимально исправить эти пути; полный JVM: 884 теста, 0 ошибок/пропусков.
 - [x] Локальные compile/JVM/debug/Android-test/release, detekt и lint прошли;
       хеши и размеры ядра совпали во всех шести ABI debug/release APK.
-- [ ] Проверить CI и подписанный тестовый APK из GitHub Actions по исходному SHA.
+- [x] CI и подписанный тестовый APK проверены для исходного SHA
+      `bca9f60ef08b736888b424b32fca816a080b1ce7`: CI [47559019498](https://github.com/mihomet/mihomet/actions/runs/47559019498),
+      подписанная сборка [47559019490](https://github.com/mihomet/mihomet/actions/runs/47559019490).
+      API 26/35 — по 58 тестов; версия 1.3.10-beta2/code22, сертификат
+      совпадает с прежним проверенным APK, хеш/размер ядра совпадают с pin.
+      SHA-256 arm64 APK: `0a8effb1a209584fb4be1cea1431c192b8132da8d0e13ebf01ab08e3f3c54506`.
 
 Тестовая версия этого этапа — **1.3.10-beta2**, versionCode **22**. Локальные
 полные проверки выполнены до смены метаданных (beta1/code21); конечную версию

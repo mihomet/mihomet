@@ -20,6 +20,17 @@ change the core, certify live Gecko servers or resolve the separately reported
 Telegram/TUN reconnections. Native and loopback evidence below remains scoped
 to the configurations and revisions recorded for those runs.
 
+Delivery check: signed test build **1.3.10-beta2 / versionCode 22** was built
+from `bca9f60ef08b736888b424b32fca816a080b1ce7`. [CI 47559019498](https://github.com/mihomet/mihomet/actions/runs/47559019498)
+passed JVM/static/debug checks and 58 instrumented tests on each of API 26/35.
+[Signed build 47559019490](https://github.com/mihomet/mihomet/actions/runs/47559019490)
+passed APK signature, version, minimum SDK, pinned core SHA-256/size and previous
+verified signing-certificate checks. ARM64 APK SHA-256:
+`0a8effb1a209584fb4be1cea1431c192b8132da8d0e13ebf01ab08e3f3c54506`.
+This is an Actions test artifact, not a public release; the website's stable
+1.3.9 download is unchanged. No phone installation or physical VPN/TProxy test
+was performed for this delivery.
+
 ## sing-box parsing edge cases — 2026-12-05 (Unreleased)
 
 A follow-up added loss-aware handling for malformed outbound blocks and port-hopping inputs:
