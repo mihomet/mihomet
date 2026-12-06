@@ -13,6 +13,13 @@
 
 Bring your own subscription or configuration; Mihomet does not provide VPN servers. Most phones need the `arm64-v8a` APK. Normal VPN mode works without root. Import your subscription in **Profiles**, review the conversion report, select a server and connect. See the [quick start](docs/quick-start.md) for steps, troubleshooting and safe feedback.
 
+> **Stable APK and development code.** The feature list below follows `main`,
+> including changes prepared for 1.3.10 test builds. The stable download is
+> [v1.3.9](https://github.com/mihomet/mihomet/releases/tag/v1.3.9); some converter
+> fixes and core changes described here are not in that APK. See the
+> [v1.3.9 README](https://github.com/mihomet/mihomet/blob/v1.3.9/README.md)
+> for that version and the [changelog](CHANGELOG.md) for later changes.
+
 > **Project status.** Version **1.3.9** builds on the restored working baseline with verified UI corrections. Automated checks cover API 26 and API 35; physical ARM64 installation, launch and clean root-service shutdown were also checked. Full physical-device VPN roaming and root/TProxy traffic coverage remains incomplete.
 
 ---
