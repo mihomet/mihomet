@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.ServiceState
+import org.mihomet.app.core.resolveSelectedProxyName
 import org.mihomet.app.core.network.NodePingTester
 import org.mihomet.app.core.root.RootShellManager
 import org.mihomet.app.core.root.RootTProxyService
@@ -223,11 +224,12 @@ class DashboardViewModel(
             (it.type.equals("Selector", true) || it.type.equals("select", true)) &&
                     !it.name.equals("GLOBAL", true)
         }
-        val target = listOfNotNull(
-            persisted.takeIf { it.isNotBlank() },
-            primary?.now,
-            primary?.all?.firstOrNull()
-        ).firstOrNull { global.all?.contains(it) == true } ?: return
+        val preferred = persisted.takeIf { it.isNotBlank() && primary?.all?.contains(it) == true }
+        if (preferred != null && primary != null && primary.now != preferred) {
+            api.selectProxyNode(primary.name, preferred)
+        }
+        val target = listOfNotNull(preferred, primary?.now, primary?.all?.firstOrNull())
+            .firstOrNull { it in global.all.orEmpty() } ?: return
         if (!global.now.equals(target, ignoreCase = true)) {
             api.selectProxyNode("GLOBAL", target)
         }
@@ -328,15 +330,11 @@ class DashboardViewModel(
                     val persistedSettings = settingsRepository.settingsFlow.first()
                     val currentSelected = persistedSettings.selectedNodeName
 
-                    // Apply preselected node only if user selected one that belongs to this group
-                    val targetNode = if (currentSelected.isNotBlank() && primaryGroup.all?.contains(currentSelected) == true) {
-                        if (primaryGroup.now != currentSelected) {
-                            apiClientProvider.current().selectProxyNode(groupName, currentSelected)
-                        }
-                        currentSelected
-                    } else {
-                        primaryGroup.now ?: primaryGroup.all?.firstOrNull() ?: ""
+                    val preferredRootChoice = currentSelected.takeIf { it in primaryGroup.all.orEmpty() }
+                    if (preferredRootChoice != null && primaryGroup.now != preferredRootChoice) {
+                        apiClientProvider.current().selectProxyNode(groupName, preferredRootChoice)
                     }
+                    val targetNode = resolveSelectedProxyName(response.proxies, groupName, currentSelected)
 
                     // Started in global mode: rules are bypassed, so the GLOBAL selector
                     // must be pointed at the same node or traffic black-holes on its
@@ -345,15 +343,7 @@ class DashboardViewModel(
                         syncGlobalSelection(apiClientProvider.current())
                     }
 
-                    val targetProxy = response.proxies[targetNode]
-                    val activeNodeName = if (targetProxy?.type.equals("URLTest", ignoreCase = true)) {
-                        targetProxy?.now ?: targetNode
-                    } else {
-                        targetNode
-                    }
-
-                    val delay = response.proxies[activeNodeName]?.history?.lastOrNull()?.delay?.toLong()
-                        ?: targetProxy?.history?.lastOrNull()?.delay?.toLong()
+                    val delay = response.proxies[targetNode]?.history?.lastOrNull()?.delay?.toLong()
                         ?: primaryGroup.history.lastOrNull()?.delay?.toLong()
                         ?: 0L
 

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 1.3.10-beta4 (2026-12-08)
+
+### Fixed
+- Keep nodes owned by subscription `url-test`, `fallback`, and `load-balance`
+  groups inside their balancing card instead of showing them as separate servers.
+- Resolve the active server through the live nested proxy chain so the selected
+  node is not replaced by the subscription balancer name after startup.
+- Synchronize the selected node correctly when Global mode is enabled.
+
+### Tests
+- Add regression coverage for nested proxy selection and subscription balancer
+  leaf visibility.
+
 ## 1.3.10-beta3 (2026-12-08)
 
 ### Fixed

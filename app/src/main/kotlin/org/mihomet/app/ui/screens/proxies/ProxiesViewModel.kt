@@ -17,6 +17,7 @@ import org.mihomet.app.R
 import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.ServiceState
+import org.mihomet.app.core.resolveSelectedProxyName
 import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.network.ConnectionTestResult
 import org.mihomet.app.core.network.NodePingTester
@@ -205,6 +206,9 @@ class ProxiesViewModel(
                     }
                 }
 
+                val defaultGroup = groupsList.firstOrNull { it.type == "select" || it.type == "selector" }
+                    ?: groupsList.first()
+
                 // 3. Create items list containing only legitimate nodes and auto-select groups
                 val serverItems = mutableListOf<ServerNodeItem>()
 
@@ -219,8 +223,13 @@ class ProxiesViewModel(
                     )
                 }
 
+                // Leaf nodes owned by a subscription balancer are represented by
+                // the balancer card. Keeping them in the flat list makes them
+                // look like separate selectable servers in the UI.
+                val hiddenAutomaticLeafNames = hiddenAutomaticGroupLeaves(groupsList, defaultGroup.name)
+
                 // Regular proxy nodes
-                parsedNodes.forEach { node ->
+                parsedNodes.filterNot { it.name in hiddenAutomaticLeafNames }.forEach { node ->
                     serverItems.add(
                         ServerNodeItem(
                             name = node.name,
@@ -233,9 +242,6 @@ class ProxiesViewModel(
                 }
 
                 // Initial selected group: selector group
-                val defaultGroup = groupsList.firstOrNull { it.type == "select" || it.type == "selector" }
-                    ?: groupsList.first()
-
                 _uiState.update { state ->
                     val selGroup = if (groupsList.any { it.name == state.selectedGroupName }) {
                         state.selectedGroupName
@@ -279,10 +285,11 @@ class ProxiesViewModel(
                     } else group
                 }
 
-                val currentGroup = updatedGroups.find { it.name == state.selectedGroupName }
-                val currentNow = if (state.allServers.any { it.isAutoSelect && it.name == state.selectedNodeName }) {
+                val currentNow = resolveSelectedProxyName(
+                    allProxies,
+                    state.selectedGroupName,
                     state.selectedNodeName
-                } else currentGroup?.selectedNode?.ifBlank { state.selectedNodeName } ?: state.selectedNodeName
+                )
 
                 val updatedServers = state.allServers.map { item ->
                     val apiData = allProxies[item.name]
@@ -586,15 +593,13 @@ internal fun serverSelectionPath(
     fun visit(name: String, visited: Set<String>): List<Pair<String, String>>? {
         val group = byName[name] ?: return null
         if (name == nodeName) return emptyList()
-        if (name in visited || group.type !in setOf("select", "selector", "url-test", "fallback")) return null
+        if (name in visited || group.type !in setOf("select", "selector")) return null
         if (nodeName in group.nodeNames) return listOf(name to nodeName)
         return group.nodeNames.firstNotNullOfOrNull { child ->
             visit(child, visited + name)?.let { listOf(name to child) + it }
         }
     }
-    val referenced = groups.flatMap { it.nodeNames }.toSet()
-    val candidates = listOf(preferredGroup) + groups.filter { it.name !in referenced }.map { it.name } + byName.keys
-    return candidates.distinct().firstNotNullOfOrNull { visit(it, emptySet()) }
+    return visit(preferredGroup, emptySet())
 }
 
 /** Clear only automatic overrides below the selected existing pool, children first. */
@@ -610,4 +615,53 @@ internal fun automaticGroupsToReset(groups: List<ProxyGroupUiModel>, selectedPoo
     }
     visit(selectedPool)
     return result
+}
+
+internal fun proxyGroupContains(
+    groups: List<ProxyGroupUiModel>, rootName: String, target: String
+): Boolean {
+    val byName = groups.associateBy { it.name }
+    fun visit(name: String, visited: Set<String>): Boolean {
+        if (name == target) return true
+        if (name in visited) return false
+        val nextVisited = visited + name
+        val group = byName[name] ?: return false
+        return group.nodeNames.any { child ->
+            child == target || (child in byName && visit(child, nextVisited))
+        }
+    }
+    return visit(rootName, emptySet())
+}
+
+/** Leaves nested below url-test/fallback/load-balance groups. */
+internal fun automaticGroupLeafNames(
+    groups: List<ProxyGroupUiModel>, rootName: String
+): Set<String> {
+    val byName = groups.associateBy { it.name }
+    fun leaves(name: String, visited: Set<String>): Set<String> {
+        val group = byName[name] ?: return setOf(name)
+        if (name in visited) return emptySet()
+        return group.nodeNames.flatMapTo(mutableSetOf()) { child -> leaves(child, visited + name) }
+    }
+    return leaves(rootName, emptySet())
+}
+
+
+/** Hide automatic-pool leaves only when no selectable path exposes the node on its own. */
+internal fun hiddenAutomaticGroupLeaves(groups: List<ProxyGroupUiModel>, rootName: String): Set<String> {
+    val byName = groups.associateBy { it.name }
+    val automaticTypes = setOf("url-test", "fallback", "load-balance")
+    val reachableAutomaticNames = mutableSetOf<String>()
+    fun visit(name: String, visited: Set<String>) {
+        if (name in visited) return
+        val group = byName[name] ?: return
+        if (group.type in automaticTypes) reachableAutomaticNames += name
+        group.nodeNames.forEach { child -> visit(child, visited + name) }
+    }
+    visit(rootName, emptySet())
+    val poolLeaves = reachableAutomaticNames.flatMap { automaticGroupLeafNames(groups, it) }.toSet()
+    val separatelySelectable = poolLeaves.filterTo(mutableSetOf()) {
+        serverSelectionPath(groups, rootName, it) != null
+    }
+    return poolLeaves - separatelySelectable
 }
