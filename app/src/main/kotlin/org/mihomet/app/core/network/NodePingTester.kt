@@ -119,8 +119,12 @@ object NodePingTester {
                 val name = proxyMap["name"]?.toString() ?: return@mapNotNull null
                 if (name == "dns-out" || name == "COMPATIBLE") return@mapNotNull null
                 val type = proxyMap["type"]?.toString() ?: "unknown"
-                val server = proxyMap["server"]?.toString() ?: return@mapNotNull null
-                val port = (proxyMap["port"] as? Number)?.toInt() ?: return@mapNotNull null
+                // Native multi-peer WireGuard has no top-level endpoint, but is still one outbound.
+                val endpoint = if (type.equals("wireguard", ignoreCase = true)) {
+                    ((proxyMap["peers"] as? List<*>)?.firstOrNull() as? Map<*, *>) ?: proxyMap
+                } else proxyMap
+                val server = endpoint["server"]?.toString() ?: return@mapNotNull null
+                val port = (endpoint["port"] as? Number)?.toInt() ?: return@mapNotNull null
 
                 val rawNetwork = proxyMap["network"]?.toString()?.lowercase()
                 val isTls = proxyMap["tls"] == true || proxyMap["tls"] == "true"

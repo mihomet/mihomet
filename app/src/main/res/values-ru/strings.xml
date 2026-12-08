@@ -547,4 +547,6 @@
     <string name="diagnostic_source_cancel">Отмена</string>
     <string name="conversion_report_unavailable">Для этого импорта нет подробного отчёта. Отсутствие потерь не подтверждено.</string>
     <string name="settings_core_incompatible">Ядро несовместимо с этой версией клиента или не прошло изолированную проверку совместимости. Установленное ядро не заменено.</string>
+    <string name="root_notification_waiting_network">Ожидание сети…</string>
+    <string name="root_error_no_network">Нет активного подключения Wi-Fi или мобильной сети</string>
 </resources>

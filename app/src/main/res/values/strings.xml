@@ -544,4 +544,6 @@
     <string name="diagnostic_source_cancel">Cancel</string>
     <string name="conversion_report_unavailable">A detailed report is unavailable for this import. Lossless conversion has not been verified.</string>
     <string name="settings_core_incompatible">The core is incompatible with this client or failed its isolated compatibility check. The installed core has not been replaced.</string>
+    <string name="root_notification_waiting_network">Waiting for network…</string>
+    <string name="root_error_no_network">No active Wi-Fi or mobile network is available</string>
 </resources>

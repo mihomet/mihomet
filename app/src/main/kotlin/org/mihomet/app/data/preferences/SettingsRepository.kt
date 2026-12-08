@@ -457,6 +457,14 @@ class SettingsRepository(
         context.dataStore.edit { it[PreferencesKeys.OVERRIDE_SNIFFER_ENABLED] = enabled }
     }
 
+    /** Read only boot flags: the receiver must not wait for Keystore secret resolution. */
+    suspend fun getBootStartMode(): String? {
+        val preferences = context.dataStore.data.first()
+        if (preferences[PreferencesKeys.AUTO_START_ON_BOOT] != true) return null
+        return preferences[PreferencesKeys.LAST_MODE]
+            ?.takeIf { it == LastRunMode.VPN || it == LastRunMode.ROOT }
+    }
+
     /** Toggles the boot autostart feature (BootReceiver). */
     suspend fun updateAutoStartOnBoot(enabled: Boolean) {
         context.dataStore.edit { it[PreferencesKeys.AUTO_START_ON_BOOT] = enabled }

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 1.3.10-beta3 (2026-12-08)
+
+### Fixed
+- Show imported WireGuard configurations in the server list when their endpoint
+  is inside `peers`. Keep one card per outbound and retain every peer in the
+  profile; accept `PersistentKeepalive = off` as disabled keepalive.
+- Read boot-start flags without resolving unrelated Keystore secrets. Give root
+  autostart up to a minute for the initial network before changing DNS or
+  starting the daemon; a user stop cancels the wait.
+- Use separate, softly filled rounded cards for servers and subscriptions,
+  removing card outlines while keeping the existing selection and actions.
+
 ## 1.3.10-beta2 (2026-12-06, test build)
 
 ### Converter fixes

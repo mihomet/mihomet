@@ -8,10 +8,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.root.RootTProxyService
 import org.mihomet.app.core.vpn.MihometVpnService
 import org.mihomet.app.data.preferences.LastRunMode
@@ -46,12 +47,14 @@ class BootReceiver : BroadcastReceiver(), KoinComponent {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         scope.launch {
             try {
-                val settings = runCatching { settingsRepository.settingsFlow.first() }
+                val mode = runCatching {
+                    withTimeout(SETTINGS_TIMEOUT_MS) { settingsRepository.getBootStartMode() }
+                }
                     .onFailure { android.util.Log.w(TAG, "Failed to read settings on boot", it) }
                     .getOrNull() ?: return@launch
-                if (!settings.autoStartOnBoot) return@launch
+                if (ServiceState.isRunning.value) return@launch
 
-                when (settings.lastMode) {
+                when (mode) {
                     LastRunMode.VPN -> {
                         // VpnService.prepare returns null only when consent was already
                         // granted; at boot there is no UI to grant it — skip quietly.
@@ -63,7 +66,7 @@ class BootReceiver : BroadcastReceiver(), KoinComponent {
                         }
                     }
                     LastRunMode.ROOT -> {
-                        runCatching { RootTProxyService.start(appContext) }
+                        runCatching { RootTProxyService.start(appContext, isBootStart = true) }
                             .onFailure { android.util.Log.w(TAG, "Root TProxy autostart failed", it) }
                     }
                     // No successful start recorded yet — nothing to autostart.
@@ -78,6 +81,7 @@ class BootReceiver : BroadcastReceiver(), KoinComponent {
 
     companion object {
         private const val TAG = "BootReceiver"
+        private const val SETTINGS_TIMEOUT_MS = 8_000L
 
         /** Qualcomm/HTC quick-boot broadcast; no SDK constant exists. */
         const val ACTION_QUICKBOOT_POWERON = "android.intent.action.QUICKBOOT_POWERON"

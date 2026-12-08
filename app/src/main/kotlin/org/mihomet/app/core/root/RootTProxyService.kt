@@ -64,6 +64,7 @@ class RootTProxyService : Service(), KoinComponent {
     companion object {
         const val ACTION_START = "org.mihomet.app.action.ROOT_START"
         const val ACTION_STOP = "org.mihomet.app.action.ROOT_STOP"
+        private const val EXTRA_BOOT_START = "org.mihomet.app.extra.BOOT_START"
         @Volatile
         private var currentInstance: WeakReference<RootTProxyService>? = null
         private const val CHANNEL_ID = "mihomet_root_tproxy_channel"
@@ -84,10 +85,6 @@ class RootTProxyService : Service(), KoinComponent {
         /** Grace period for a detached daemon whose PID exists before its API responds. */
         private const val CORE_UNREADY_GRACE_MS = 15_000L
 
-        /** Wait for Android/OEM network callbacks to publish the active interface. */
-        private const val ACTIVE_INTERFACE_TIMEOUT_MS = 8_000L
-        private const val ACTIVE_INTERFACE_POLL_MS = 250L
-
         /** Uptime (with reachable API) the daemon must reach before the restart counter resets. */
         private const val CORE_STABILITY_DELAY_MS = 30_000L
 
@@ -102,9 +99,10 @@ class RootTProxyService : Service(), KoinComponent {
         var teardownCompleted: CompletableDeferred<Unit>? = null
             private set
 
-        fun start(context: Context) {
+        fun start(context: Context, isBootStart: Boolean = false) {
             val intent = Intent(context, RootTProxyService::class.java).apply {
                 action = ACTION_START
+                putExtra(EXTRA_BOOT_START, isBootStart)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -196,7 +194,7 @@ class RootTProxyService : Service(), KoinComponent {
                 isStopping = false
                 serviceScope.launch {
                     rootMutex.withLock {
-                        if (!isStopping) startProxyLocked()
+                        if (!isStopping) startProxyLocked(isBootStart = intent.getBooleanExtra(EXTRA_BOOT_START, false))
                     }
                 }
             }
@@ -243,7 +241,7 @@ class RootTProxyService : Service(), KoinComponent {
         }
     }
 
-    private suspend fun startProxyLocked() {
+    private suspend fun startProxyLocked(isBootStart: Boolean = false) {
         // The start command clears a stale stop flag synchronously in
         // onStartCommand. Never clear it here: a STOP may arrive while this
         // coroutine is queued on rootMutex.
@@ -285,6 +283,15 @@ class RootTProxyService : Service(), KoinComponent {
                     ?: getString(R.string.dashboard_default_profile_name)
                 abortRootStart(getString(R.string.profile_invalid, profileLabel))
                 return
+            }
+
+            // Boot can precede Wi-Fi/mobile readiness. Wait before spawning the core or
+            // changing DNS/firewall state; the notification STOP still interrupts this wait.
+            if (isBootStart) {
+                updateNotification(getString(R.string.root_notification_waiting_network))
+                val hasNetwork = awaitActivePhysicalInterface(isBootStart = true) != null
+                if (isStopping) return
+                check(hasNetwork) { getString(R.string.root_error_no_network) }
             }
 
             // 1. Recover Private DNS if the previous root session crashed before
@@ -367,9 +374,11 @@ class RootTProxyService : Service(), KoinComponent {
 
             // 5. Setup netfilter firewall rules. Android can keep policy tables
             // for both Wi-Fi and cellular; bind the initial lookup to the same
-            // physical interface selected by ConnectivityManager.
-            val preferredInterface = awaitActivePhysicalInterface()
-                ?: error("No active physical network interface is available")
+            // physical interface selected by ConnectivityManager. Re-read after
+            // bootstrap: Wi-Fi/mobile may have changed during the core copy/start.
+            val preferredInterface = awaitActivePhysicalInterface(isBootStart)
+            if (isStopping) return
+            if (preferredInterface == null) error(getString(R.string.root_error_no_network))
             firewallManager.setup(
                 engineType = settings.firewallEngine,
                 tproxyPort = settings.tproxyPort,
@@ -789,20 +798,15 @@ class RootTProxyService : Service(), KoinComponent {
     private var activePhysicalNetwork: Network? = null
     private val knownNetworks = linkedMapOf<Network, NetworkCapabilities>()
 
-    private suspend fun awaitActivePhysicalInterface(): String? {
+    private suspend fun awaitActivePhysicalInterface(isBootStart: Boolean): String? {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
-        val deadline = SystemClock.elapsedRealtime() + ACTIVE_INTERFACE_TIMEOUT_MS
-        while (!isStopping) {
+        return awaitRootNetworkInterface(isBootStart, isStopping = { isStopping }) {
             val active = cm.activeNetwork
             val capabilities = active?.let(cm::getNetworkCapabilities)
             if (NetworkEligibility.isUsable(capabilities)) {
-                val interfaceName = active?.let { resolvePhysicalInterface(it, cm) }
-                if (!interfaceName.isNullOrBlank()) return interfaceName
-            }
-            if (SystemClock.elapsedRealtime() >= deadline) return null
-            kotlinx.coroutines.delay(ACTIVE_INTERFACE_POLL_MS)
+                active?.let { resolvePhysicalInterface(it, cm) }
+            } else null
         }
-        return null
     }
 
     private fun resolvePhysicalInterface(network: Network?, cm: ConnectivityManager? = networkConnectivityManager): String? {

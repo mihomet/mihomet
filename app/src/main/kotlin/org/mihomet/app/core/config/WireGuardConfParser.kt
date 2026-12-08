@@ -77,7 +77,9 @@ object WireGuardConfParser {
         }
         if (valid.isEmpty()) return null
         // The pinned adapter has one global keepalive; differing per-peer intervals cannot be preserved.
-        val keepalive = valid.map { it.second.toIntOrNull() }.distinct()
+        val keepalive = valid.map { (_, interval) ->
+            if (interval.equals("off", ignoreCase = true)) 0 else interval.toIntOrNull()
+        }.distinct()
         if (keepalive.size != 1 || keepalive.single() !in 0..65535) {
             issues.add(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "peers.persistentKeepalive")); return null
         }

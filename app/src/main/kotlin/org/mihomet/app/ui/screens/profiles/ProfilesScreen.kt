@@ -589,8 +589,7 @@ fun ExpressiveProfileCard(
     val expiry = remember { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM) }
     val report = remember(profile.conversionReport) { ConversionReport.fromJson(profile.conversionReport) }
     Surface(onClick = onSelect, shape = ExpressiveShapes.Large,
-        color = if (profile.isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = if (profile.isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = if (profile.isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
