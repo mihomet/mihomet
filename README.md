@@ -42,9 +42,10 @@ Bring your own subscription or configuration; Mihomet does not provide VPN serve
   - Automatic conversion of supported subscription formats: Base64 URI lists, Clash YAML, sing-box JSON, Xray JSON, WireGuard/AmneziaWG `.conf` files and share links (`vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria://`, `hysteria2://`, `tuic://`, `snell://`, `wg://`, `awg://`, `ssh://`), incl. SIP003 plugins (simple-obfs, v2ray-plugin).
   - URI decoding preserves literal `+`, IPv6 and distinct credentials/transports; exact duplicates have explicit counts. WireGuard files retain multiple peers and PSKs. sing-box groups/detours and compatible inline route sets retain their references and condition grouping.
   - Xray JSONC/Happ arrays: scoped tags, complete server/user expansion and compatible routing. Persistent per-profile reports explain skipped nodes, rules and options; unsupported server-verification requirements are rejected. Native Clash/Mihomo stays native.
-  - Conversion reports can be saved or shared without source data. A separately
-    confirmed export of the available source also includes unimported fields. This extra diagnostic copy stays in memory until the
-    report is dismissed or replaced; reopening a saved profile report cannot recover it.
+  - Conversion reports can be saved or shared without source data. A separate
+    source export creates an anonymized structural copy, including unsupported
+    entries and fields. The raw source stays in memory until the report is
+    dismissed or replaced; reopening a saved profile report cannot recover it.
   - Conversion limits depend on the pinned core: sing-box HTTP/H2 transport currently fails the local wire check and is rejected explicitly; unsupported custom trust anchors/SPKI requirements are never replaced with weaker TLS. See [verification and limitations](docs/compatibility-research.md) and the [converter plan](docs/converter-plan.md).
   - Per-subscription custom headers (e.g. a panel access token) — encrypted at rest together with the URL.
   - Global identity settings: custom `User-Agent`, `x-hwid` on/off + override, per-profile overrides with the precedence *profile > global > default*.

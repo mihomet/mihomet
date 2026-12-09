@@ -58,14 +58,31 @@ class XrayConversionRegressionTest {
         assertEquals(2, report.sourceNodes)
         assertEquals(1, report.importedNodes)
         assertEquals(1, report.duplicateNodes)
-        assertEquals(1, proxies.size)
+        assertEquals(2, proxies.size)
+        assertEquals(setOf("First profile", "Second profile"), proxies.map { it["name"] }.toSet())
         assertEquals(setOf("First profile", "Second profile"),
             (groups.first { it["name"] == "PROXY" }["proxies"] as List<*>).toSet())
-        assertEquals(listOf("First profile"),
-            groups.first { it["name"] == "Second profile" }["proxies"])
+        assertFalse(groups.any { it["name"] == "Second profile" })
     }
 
-    @Test fun `balancer selectors preserve duplicate source tags as selectable aliases`() {
+    @Test fun `alternate profile names stay visible while duplicate leaves remain in Happ balancer`() {
+        val balancerConfig = """{"outbounds":[${node("TIER1")}],"routing":{"balancers":[{"tag":"pool","selector":["TIER1"],"strategy":{"type":"leastPing"}}]}}"""
+        val alternateConfig = """{"remarks":"Finland","outbounds":[${node("finland")}]}"""
+        val source = "[$balancerConfig,$alternateConfig]"
+        val result = outcome(source)
+        val output = map(source)
+        val outputNodes = proxies(output)
+        val groups = output["proxy-groups"] as List<Map<String, Any>>
+        val root = groups.first { it["name"] == "PROXY" }
+
+        assertEquals(1, result.report!!.importedNodes)
+        assertEquals(1, result.report.duplicateNodes)
+        assertEquals(setOf("TIER1", "Finland"), outputNodes.map { it["name"] }.toSet())
+        assertEquals(listOf("TIER1"), groups.first { it["name"] == "pool" }["proxies"])
+        assertEquals(setOf("pool", "Finland"), (root["proxies"] as List<*>).toSet())
+    }
+
+    @Test fun `balancer keeps tier leaves while alternate named profile stays selectable`() {
         val profile = """{"remarks":"Profile A","outbounds":[${node("proxy")}] }"""
         val balanced = config(
             node("TIER1-1"),
@@ -79,9 +96,9 @@ class XrayConversionRegressionTest {
 
         assertEquals(1, result.report!!.importedNodes)
         assertEquals(1, result.report.duplicateNodes)
-        assertFalse(groups.any { it["name"] == "TIER1-1" })
-        assertEquals(listOf("Profile A"), groups.first { it["name"] == "pool" }["proxies"])
-        assertEquals(listOf("pool"), root["proxies"])
+        assertEquals(setOf("Profile A", "TIER1-1"), proxies(output).map { it["name"] }.toSet())
+        assertEquals(listOf("TIER1-1"), groups.first { it["name"] == "pool" }["proxies"])
+        assertEquals(setOf("pool", "Profile A"), (root["proxies"] as List<*>).toSet())
     }
 
     @Test fun `duplicate tags in different Happ items resolve in their own namespace`() {

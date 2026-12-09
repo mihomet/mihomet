@@ -1,0 +1,79 @@
+package org.mihomet.app.core.config
+
+import kotlinx.serialization.json.*
+
+/** Maps Xray TLS/Reality settings and rejects trust requirements Mihomo cannot retain. */
+internal object XrayTlsOptionsMapper {
+    private val protocolsWithVerification = setOf("vless", "vmess", "trojan", "http", "socks")
+    private val protocolsWithFingerprint = setOf("vless", "vmess", "trojan")
+    private val sniProtocols = setOf("trojan", "hysteria", "hysteria2", "tuic", "http", "socks")
+
+    fun apply(
+        proxy: MutableMap<String, Any>,
+        protocol: String,
+        stream: JsonObject,
+        omitted: (String) -> Unit
+    ) {
+        val security = stream.text("security")
+        val tls = if (security in setOf("tls", "xtls")) {
+            stream.obj("tlsSettings").ifEmpty { stream.obj("xtlsSettings") }
+        } else {
+            JsonObject(emptyMap())
+        }
+        val verification = XrayTlsVerification.options(tls)
+        require(verification.isEmpty() || protocol in protocolsWithVerification)
+        proxy.putAll(verification)
+
+        if (security == "xtls") proxy["tls"] = true
+        if (security == "reality") {
+            val reality = stream.obj("realitySettings")
+            require(reality.text("mldsa65Verify").isBlank())
+            proxy["tls"] = true
+            proxy["servername"] = reality.text("serverName").ifBlank { proxy["server"].toString() }
+            proxy["reality-opts"] = ConverterSupport.realityOptions(
+                reality.text("publicKey").ifBlank { reality.text("password") }, reality.text("shortId")
+            )
+            proxy["client-fingerprint"] = reality.text("fingerprint").ifBlank { "chrome" }
+            if (reality.text("spiderX").isNotBlank()) omitted("streamSettings.realitySettings.spiderX")
+            reality.keys.filterNot {
+                it in setOf("publicKey", "password", "shortId", "serverName", "fingerprint", "show", "spiderX", "mldsa65Verify")
+            }.forEach { omitted("streamSettings.realitySettings.${XraySourceFields.safeName(it)}") }
+        }
+        if (security == "tls") {
+            proxy["tls"] = true
+            val allowInsecure = (tls["allowInsecure"] as? JsonPrimitive)?.booleanOrNull
+                ?: (stream["allowInsecure"] as? JsonPrimitive)?.booleanOrNull ?: false
+            if (allowInsecure) proxy["skip-cert-verify"] = true
+            if (protocol in protocolsWithFingerprint) {
+                tls.text("fingerprint").takeIf(String::isNotBlank)?.let { proxy["client-fingerprint"] = it }
+            } else if (tls.text("fingerprint").isNotBlank()) {
+                omitted("streamSettings.tlsSettings.fingerprint")
+            }
+            val alpn = tls.array("alpn").map { it.jsonPrimitive.content }
+            if (protocol in setOf("http", "socks")) require(alpn.isEmpty() || alpn == listOf("http/1.1"))
+            if (alpn.isNotEmpty()) proxy["alpn"] = alpn
+        }
+        if (security == "xtls") {
+            if ((tls["allowInsecure"] as? JsonPrimitive)?.booleanOrNull == true ||
+                (stream["allowInsecure"] as? JsonPrimitive)?.booleanOrNull == true
+            ) proxy["skip-cert-verify"] = true
+        }
+
+        if (protocol == "socks" && security == "tls") {
+            val serverName = tls.text("serverName")
+            require(serverName.isBlank() || serverName == proxy["server"])
+        }
+        val sniKey = if (protocol in sniProtocols) "sni" else "servername"
+        tls.text("serverName").takeIf(String::isNotBlank)?.let { proxy[sniKey] = it }
+        if (sniKey == "sni") proxy.remove("servername")
+        if (security == "reality" && protocol !in setOf("vless", "vmess", "trojan")) {
+            throw IllegalArgumentException("Reality is unsupported for this protocol")
+        }
+        if (tls.isNotEmpty()) {
+            tls.keys.filterNot {
+                it in setOf("serverName", "allowInsecure", "alpn", "fingerprint", "certificates") + XrayTlsVerification.mappedKeys
+            }.forEach { omitted("streamSettings.tlsSettings.${XraySourceFields.safeName(it)}") }
+        }
+        if (security == "xtls") omitted("streamSettings.security")
+    }
+}

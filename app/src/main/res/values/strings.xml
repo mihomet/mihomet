@@ -517,7 +517,7 @@
     <string name="conversion_report_nodes">%1$d of %2$d nodes imported</string>
     <string name="conversion_report_rules">Rules preserved from selected config: %1$d of %2$d</string>
     <string name="conversion_report_alternative_rules">%1$d rules from alternative configurations were not merged</string>
-    <string name="conversion_report_duplicates">%1$d identical connections merged</string>
+    <string name="conversion_report_duplicates">%1$d repeated connections detected</string>
     <string name="conversion_report_complete">All supported settings were preserved</string>
     <string name="conversion_report_warning_count">Conversion notes: %1$d</string>
     <string name="profile_auto_update_note">Android may defer background updates to save battery.</string>
@@ -537,11 +537,8 @@
     <string name="diagnostic_share">Share report</string>
     <string name="diagnostic_export_failed">Could not export the report. Please try again.</string>
     <string name="diagnostic_detail_omitted">[omitted]</string>
-    <string name="diagnostic_export_source">Export source payload</string>
-    <string name="diagnostic_source_title">Export sensitive source?</string>
-    <string name="diagnostic_source_warning">The source may contain subscription URLs, credentials, access tokens, node addresses or other sensitive configuration. Share it only with someone you trust.</string>
-    <string name="diagnostic_source_confirm">Export source</string>
-    <string name="diagnostic_source_cancel">Cancel</string>
+    <string name="diagnostic_export_source">Export anonymized source</string>
+    <string name="diagnostic_source_omitted">Source omitted: unsupported or invalid format.</string>
     <string name="conversion_report_unavailable">A detailed report is unavailable for this import. Lossless conversion has not been verified.</string>
     <string name="settings_core_incompatible">The core is incompatible with this client or failed its isolated compatibility check. The installed core has not been replaced.</string>
     <string name="root_notification_waiting_network">Waiting for network…</string>

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 1.3.10-beta5 (2026-12-09)
+
+### Converter and diagnostics
+- Split subscription conversion into format-specific readers, protocol mappers,
+  reference validation and profile assembly while keeping one public entry point
+  and the existing conversion outcome/report contract.
+- Preserve named Xray/Happ profiles independently from the subscription balancer;
+  keep technical pool members inside the balancer and retain selectable paths.
+- Export an anonymized structural copy of the available subscription source,
+  including rejected URI entries and unsupported source fields, without using the
+  successfully converted profile as the diagnostic source.
+- Replace private tag suffixes and transport/plugin values in source exports.
+  Preserve independent and nested selector membership and cost matcher coverage
+  on synthetic identifiers.
+- Align source-export UI tests with the current file action and retain the
+  cancellation/recreation safeguards without persisting the raw source.
+
 ## 1.3.10-beta4 (2026-12-08)
 
 ### Fixed

@@ -870,8 +870,8 @@
     },
     "hiddify/subscription.xray.json": {
         "sourceSha256": "eaa4805069bb891c85f02f24abb74f768f6f4daeb59a6e463aeae169130179d5",
-        "nodesSha256": "d4903d0b66edda6e4b1f02733b0bba910bad1561fbf377f7ee9975f50ef687d2",
-        "groupsSha256": "867150c1c5c37198fb350aa8ad57e8245e13c9e78cf302c25059b25b3afff0d6",
+        "nodesSha256": "7324dcadad27d6c2ac725aad2f417e7a368c3e199fb48f12c78945fdc2f13928",
+        "groupsSha256": "ef9e76844d7bb4a5d8f849d3f6b40fb893ff801415b2e3213c6ab34fe7457c4e",
         "rulesSha256": "acfaec17782442cee3d83d7bbad9e2050e1c8883169ec9284f6430a5327da3d1",
         "report": {
             "format": "xray",

@@ -1,15 +1,8 @@
 package org.mihomet.app.core.config
 
-import org.yaml.snakeyaml.DumperOptions
-import org.yaml.snakeyaml.Yaml
-
 /** Each candidate is isolated; diagnostics use line indices, never share links. */
 internal object UriListConverter {
-    private val scheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
-    private val expiry = Regex("^[a-zA-Z0-9]+://.*--\\d{4}\\.\\d{2}\\.\\d{2}\\.time:\\d+")
-
-    fun isUriList(str: String): Boolean = str.lineSequence().map(String::trim)
-        .filter { it.isNotBlank() && !it.startsWith('#') }.any { scheme.containsMatchIn(it) }
+    fun isUriList(str: String): Boolean = UriListSyntax.isUriList(str)
 
     fun convertUriListToMihomoYaml(uriList: String, warnings: MutableList<ConversionWarning>? = null): String {
         val outcome = convert(uriList)
@@ -26,7 +19,7 @@ internal object UriListConverter {
         var duplicates = 0
         uriList.lineSequence().forEachIndexed { index, line ->
             val uri = line.trim()
-            if (uri.isBlank() || uri.startsWith('#') || expiry.containsMatchIn(uri)) return@forEachIndexed
+            if (uri.isBlank() || uri.startsWith('#') || UriListSyntax.isExpiryPseudoLink(uri)) return@forEachIndexed
             candidates++
             val path = "lines[$index]"
             val parserWarnings = mutableListOf<ConversionWarning>()
@@ -46,10 +39,7 @@ internal object UriListConverter {
         val report = ConversionReport("uri-list", candidates, proxies.size, duplicates, issues = issues)
         val warnings = issues.map { ConversionWarning.ConversionLoss(it) }.toMutableList<ConversionWarning>()
         if (proxies.isEmpty()) warnings.add(ConversionWarning.NoNodes)
-        val yaml = if (proxies.isEmpty()) "" else Yaml(DumperOptions().apply {
-            defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
-            indent = 2
-        }).dump(linkedMapOf(
+        val yaml = if (proxies.isEmpty()) "" else MihomoYamlEmitter.emit(linkedMapOf(
             "proxies" to proxies,
             "proxy-groups" to listOf(mapOf("name" to "PROXY", "type" to "select", "proxies" to proxies.map { it.getValue("name") })),
             "rules" to listOf("MATCH,PROXY")

@@ -48,9 +48,10 @@ fun buildConversionDiagnosticText(
     diagnostic: ConversionDiagnostic,
     appVersion: String,
     descriptions: List<String>,
-    includeSource: Boolean = false
+    includeSource: Boolean = false,
+    sourceOmittedText: String = "[omitted: unsupported or invalid format]"
 ): String = buildString {
-    appendConversionDiagnostic(this, diagnostic, appVersion, descriptions, includeSource)
+    appendConversionDiagnostic(this, diagnostic, appVersion, descriptions, includeSource, sourceOmittedText)
 }
 
 fun appendConversionDiagnostic(
@@ -58,7 +59,8 @@ fun appendConversionDiagnostic(
     diagnostic: ConversionDiagnostic,
     appVersion: String,
     descriptions: List<String>,
-    includeSource: Boolean = false
+    includeSource: Boolean = false,
+    sourceOmittedText: String = "[omitted: unsupported or invalid format]"
 ) {
     output.append("Mihomet v").append(appVersion).append(" — conversion report\n")
     diagnostic.failureCode?.let { output.append("Failure: ").append(it.name).append('\n') }
@@ -66,6 +68,9 @@ fun appendConversionDiagnostic(
     diagnostic.safeWarnings.forEach { output.append(it.toStableKey()).append('\n') }
     descriptions.forEach { output.append(it).append('\n') }
     if (includeSource) {
-        diagnostic.sourcePayload?.let { output.append("Source payload:\n").append(it).append('\n') }
+        diagnostic.sourcePayload?.let { source ->
+            output.append("Source payload (anonymized):\n")
+            output.append(anonymizeDiagnosticSource(source) ?: sourceOmittedText).append('\n')
+        }
     }
 }

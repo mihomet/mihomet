@@ -113,9 +113,9 @@ class UniversalConfigConverterTest {
         val yaml = Yaml()
         val parsed = yaml.load<Map<String, Any>>(yamlStr)
 
-        // Proxies check
+        // The named Happ profiles and their internal balancer members retain distinct choices.
         val proxies = parsed["proxies"] as List<Map<String, Any>>
-        assertEquals(3, proxies.size)
+        assertEquals(4, proxies.size)
         assertEquals("🇱🇻 Node Latvia", proxies[0]["name"])
         assertEquals("vless", proxies[0]["type"])
         assertEquals("lv.example.com", proxies[0]["server"])
@@ -133,14 +133,14 @@ class UniversalConfigConverterTest {
         assertEquals("http://www.gstatic.com/generate_204", balancerGroup["url"])
         assertEquals(600, balancerGroup["interval"])
         val balancerProxies = balancerGroup["proxies"] as List<String>
-        assertTrue(balancerProxies.containsAll(listOf("TIER1", "🇩🇪 Node Germany")))
-        assertFalse(balancerProxies.contains("TIER2"))
+        assertEquals(listOf("TIER1", "TIER2"), balancerProxies)
+        assertFalse(balancerProxies.contains("🇩🇪 Node Germany"))
         assertFalse(balancerProxies.contains("🇱🇻 Node Latvia"))
 
-        // The root selector exposes the balancer once plus an unbalanced, distinct profile.
+        // The root selector exposes the balancer plus each named subscription profile.
         val selectorGroup = groups.first { it["name"] == "PROXY" }
         val selProxies = selectorGroup["proxies"] as List<String>
-        assertEquals(listOf("🚀 Dynamic Best Server", "🇱🇻 Node Latvia"), selProxies)
+        assertEquals(listOf("🚀 Dynamic Best Server", "🇱🇻 Node Latvia", "🇩🇪 Node Germany"), selProxies)
 
         // Rules check
         val rules = parsed["rules"] as List<String>

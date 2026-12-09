@@ -28,52 +28,7 @@ object UniversalConfigConverter {
      * during conversion so the caller can surface them to the user.
      */
     fun convertToMihomoYamlWithOutcome(content: String): ConversionOutcome {
-        val trimmed = content.trim().removePrefix("\uFEFF").trim()
-        if (trimmed.isBlank()) return ConversionOutcome(content, emptyList(), format = null)
-
-        val warnings = mutableListOf<ConversionWarning>()
-
-        // Check for Base64 encoded payload
-        val decoded = if (ConverterSupport.isLikelyBase64(trimmed)) {
-            runCatching {
-                ConverterSupport.decodeBase64(trimmed)
-            }.getOrDefault(trimmed)
-        } else {
-            trimmed
-        }
-
-        val payload = decoded.trim().removePrefix("\uFEFF").trim()
-        val format: String
-        val yaml = when {
-            HappRoutingConverter.isHappRouting(trimmed) -> {
-                return HappRoutingConverter.convert(trimmed)
-            }
-            HappRoutingConverter.isHappRouting(payload) -> {
-                return HappRoutingConverter.convert(payload)
-            }
-            WireGuardConfParser.isWireGuardConf(payload) -> {
-                return WireGuardConfParser.convert(payload)
-            }
-            XrayJsonConverter.isXrayJson(payload) -> {
-                format = "xray"
-                return XrayJsonConverter.convert(payload).copy(format = "xray")
-            }
-            SingBoxConverter.isSingBoxJson(payload) -> {
-                return SingBoxConverter.convert(payload)
-            }
-            ClashYamlConverter.isClashYaml(payload) -> {
-                return ClashYamlConverter.convert(payload)
-            }
-            UriListConverter.isUriList(payload) -> {
-                return UriListConverter.convert(payload)
-            }
-            else -> {
-                format = "unknown"
-                warnings.add(ConversionWarning.UnknownFormat)
-                payload
-            }
-        }
-        return ConversionOutcome(yaml, warnings, format = format)
+        return SubscriptionConversionPipeline.convert(content)
     }
 
     /**

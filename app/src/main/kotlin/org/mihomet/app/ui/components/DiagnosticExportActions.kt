@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,7 +27,7 @@ import java.io.File
 import java.io.Writer
 
 @Composable
-fun DiagnosticExportActions(text: String, sensitiveText: ((Writer) -> Unit)? = null) {
+fun DiagnosticExportActions(text: String, sourceText: ((Writer) -> Unit)? = null) {
     val context = LocalContext.current
     val shareTitle = stringResource(R.string.diagnostic_share)
     val scope = rememberCoroutineScope()
@@ -35,7 +35,6 @@ fun DiagnosticExportActions(text: String, sensitiveText: ((Writer) -> Unit)? = n
     var pendingExport by remember { mutableStateOf<((Writer) -> Unit)?>(null) }
     // Restore only the export kind; keep the source and its builder out of saved state.
     var pendingSourceExport by rememberSaveable { mutableStateOf(false) }
-    var showSensitiveConfirmation by remember { mutableStateOf(false) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         // A restored callback cannot prove that the current source is the one the user confirmed.
         val content: ((Writer) -> Unit)? = pendingExport ?: if (pendingSourceExport) null else ({ it.write(text) })
@@ -95,39 +94,21 @@ fun DiagnosticExportActions(text: String, sensitiveText: ((Writer) -> Unit)? = n
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.diagnostic_share), textAlign = TextAlign.Center)
         }
-        if (sensitiveText != null) {
+        if (sourceText != null) {
             OutlinedButton(
-                onClick = { showSensitiveConfirmation = true },
+                onClick = {
+                    failed = false
+                    pendingExport = sourceText
+                    pendingSourceExport = true
+                    save.launch("mihomet-source-${System.currentTimeMillis()}.txt")
+                },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
             ) {
-                Icon(Icons.Outlined.Lock, null)
+                Icon(Icons.Outlined.Info, null)
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.diagnostic_export_source), textAlign = TextAlign.Center)
             }
         }
     }
     if (failed) Text(stringResource(R.string.diagnostic_export_failed), color = MaterialTheme.colorScheme.error)
-    if (showSensitiveConfirmation && sensitiveText != null) {
-        AlertDialog(
-            onDismissRequest = { showSensitiveConfirmation = false },
-            title = { Text(stringResource(R.string.diagnostic_source_title)) },
-            text = { Text(stringResource(R.string.diagnostic_source_warning)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showSensitiveConfirmation = false
-                    failed = false
-                    pendingExport = sensitiveText
-                    pendingSourceExport = true
-                    save.launch("mihomet-source-${System.currentTimeMillis()}.txt")
-                }) {
-                    Text(stringResource(R.string.diagnostic_source_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSensitiveConfirmation = false }) {
-                    Text(stringResource(R.string.diagnostic_source_cancel))
-                }
-            }
-        )
-    }
 }

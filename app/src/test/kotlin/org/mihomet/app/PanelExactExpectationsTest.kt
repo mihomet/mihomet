@@ -31,7 +31,11 @@ class PanelExactExpectationsTest {
             val parsed = Yaml().load<Map<String, Any>>(result.yaml)
             assertTrue(file.path, ProfileValidation.isValid(result.yaml))
             val nodes = (parsed["proxies"] as? List<*>).orEmpty()
-            assertEquals(file.path, nodes.size, report.importedNodes)
+            if (report.format == "xray") {
+                assertEquals(file.path, report.importedNodes + report.duplicateNodes, nodes.size)
+            } else {
+                assertEquals(file.path, report.importedNodes, nodes.size)
+            }
             assertEquals(report.sourceNodes, report.importedNodes + report.duplicateNodes + report.skippedNodes)
             assertTrue(file.path, report.sourceRules >= report.importedRules)
             snapshots[file.relativeTo(directory).invariantSeparatorsPath] = buildJsonObject {

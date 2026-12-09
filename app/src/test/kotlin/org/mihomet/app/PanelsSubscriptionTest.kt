@@ -75,7 +75,11 @@ class PanelsSubscriptionTest {
         }
 
         val report = requireNotNull(outcome.report) { "$panel/$name has no report" }
-        org.junit.Assert.assertEquals(proxies.size, report.importedNodes)
+        if (report.format == "xray") {
+            org.junit.Assert.assertEquals(report.importedNodes + report.duplicateNodes, proxies.size)
+        } else {
+            org.junit.Assert.assertEquals(proxies.size, report.importedNodes)
+        }
         org.junit.Assert.assertEquals(report.sourceNodes, report.importedNodes + report.duplicateNodes + report.skippedNodes)
         assertTrue("Every skipped node needs a reason", report.skippedNodes == 0 || report.issues.isNotEmpty())
     }

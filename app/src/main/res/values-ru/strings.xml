@@ -520,7 +520,7 @@
     <string name="conversion_report_nodes">Импортировано узлов: %1$d из %2$d</string>
     <string name="conversion_report_rules">Сохранено правил выбранной конфигурации: %1$d из %2$d</string>
     <string name="conversion_report_alternative_rules">Не объединено правил альтернативных конфигураций: %1$d</string>
-    <string name="conversion_report_duplicates">Объединено одинаковых подключений: %1$d</string>
+    <string name="conversion_report_duplicates">Повторяющихся подключений: %1$d</string>
     <string name="conversion_report_complete">Все поддерживаемые настройки сохранены</string>
     <string name="conversion_report_warning_count">Замечаний при конвертации: %1$d</string>
     <string name="profile_auto_update_note">Android может отложить фоновое обновление для экономии заряда.</string>
@@ -540,11 +540,8 @@
     <string name="diagnostic_share">Поделиться отчётом</string>
     <string name="diagnostic_export_failed">Не удалось экспортировать отчёт. Попробуйте ещё раз.</string>
     <string name="diagnostic_detail_omitted">[скрыто]</string>
-    <string name="diagnostic_export_source">Экспортировать исходник</string>
-    <string name="diagnostic_source_title">Экспортировать чувствительные данные?</string>
-    <string name="diagnostic_source_warning">Исходник может содержать ссылки подписок, учётные данные, токены доступа, адреса узлов и другие чувствительные настройки. Передавайте его только доверенному человеку.</string>
-    <string name="diagnostic_source_confirm">Экспортировать исходник</string>
-    <string name="diagnostic_source_cancel">Отмена</string>
+    <string name="diagnostic_export_source">Экспортировать обезличенный исходник</string>
+    <string name="diagnostic_source_omitted">Исходник скрыт: неподдерживаемый или неверный формат.</string>
     <string name="conversion_report_unavailable">Для этого импорта нет подробного отчёта. Отсутствие потерь не подтверждено.</string>
     <string name="settings_core_incompatible">Ядро несовместимо с этой версией клиента или не прошло изолированную проверку совместимости. Установленное ядро не заменено.</string>
     <string name="root_notification_waiting_network">Ожидание сети…</string>
