@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import org.mihomet.app.core.BatteryHelper
 import org.mihomet.app.R
 import org.mihomet.app.data.preferences.AppSettings
 import org.mihomet.app.ui.components.accentContentColor
@@ -76,6 +77,28 @@ internal fun ConnectionModeSection(
                     viewModel.updateAutoStartOnBoot(it)
                 }
             )
+
+            if (settings.isRootMode) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                ExpressiveSwitchRow(
+                    icon = Icons.Default.AdminPanelSettings,
+                    iconBg = MaterialTheme.colorScheme.secondaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    title = stringResource(R.string.settings_root_persistent),
+                    subtitle = stringResource(R.string.settings_root_persistent_desc),
+                    checked = settings.rootPersistentMode,
+                    onCheckedChange = { enabled ->
+                        AppHaptics.perform(context, HapticType.CLICK, view)
+                        viewModel.updateRootPersistentMode(enabled)
+                        if (enabled) {
+                            runCatching {
+                                BatteryHelper.buildRequestIgnoreIntent(context)?.let(context::startActivity)
+                            }
+                        }
+                    }
+                )
+            }
         }
     }
 }

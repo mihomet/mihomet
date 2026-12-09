@@ -65,6 +65,7 @@ class SettingsRepository(
         val AUTO_BALANCER_PREFER_DEFAULT = booleanPreferencesKey("auto_balancer_prefer_default")
         val THEME_ACCENT = stringPreferencesKey("theme_accent")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
+        val ROOT_PERSISTENT_MODE = booleanPreferencesKey("root_persistent_mode")
         val LAST_MODE = stringPreferencesKey("last_mode")
         val TUN_STACK = stringPreferencesKey("tun_stack")
         val TUN_MTU = intPreferencesKey("tun_mtu")
@@ -134,6 +135,7 @@ class SettingsRepository(
                 ),
                 autoBalancerPreferDefault = preferences[PreferencesKeys.AUTO_BALANCER_PREFER_DEFAULT] ?: false,
                 autoStartOnBoot = preferences[PreferencesKeys.AUTO_START_ON_BOOT] ?: false,
+                rootPersistentMode = preferences[PreferencesKeys.ROOT_PERSISTENT_MODE] ?: false,
                 lastMode = preferences[PreferencesKeys.LAST_MODE]
                     ?.takeIf { it == LastRunMode.VPN || it == LastRunMode.ROOT }
                     .orEmpty(),
@@ -468,6 +470,11 @@ class SettingsRepository(
     /** Toggles the boot autostart feature (BootReceiver). */
     suspend fun updateAutoStartOnBoot(enabled: Boolean) {
         context.dataStore.edit { it[PreferencesKeys.AUTO_START_ON_BOOT] = enabled }
+    }
+
+    /** Enables the root-only persistence helper; the UI also opens battery settings. */
+    suspend fun updateRootPersistentMode(enabled: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.ROOT_PERSISTENT_MODE] = enabled }
     }
 
     /**

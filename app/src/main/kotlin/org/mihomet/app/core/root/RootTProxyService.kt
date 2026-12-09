@@ -755,6 +755,7 @@ class RootTProxyService : Service(), KoinComponent {
             .setContentIntent(pendingIntent)
             .setOngoing(ongoing)
             .setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
 
         if (ongoing) {
             builder.addAction(R.drawable.ic_proxy_tile, getString(R.string.action_disconnect), stopIntent)

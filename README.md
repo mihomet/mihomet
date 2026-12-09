@@ -13,14 +13,12 @@
 
 Bring your own subscription or configuration; Mihomet does not provide VPN servers. Most phones need the `arm64-v8a` APK. Normal VPN mode works without root. Import your subscription in **Profiles**, review the conversion report, select a server and connect. See the [quick start](docs/quick-start.md) for steps, troubleshooting and safe feedback.
 
-> **Stable APK and development code.** The feature list below follows `main`,
-> including changes prepared for 1.3.10 test builds. The stable download is
-> [v1.3.9](https://github.com/mihomet/mihomet/releases/tag/v1.3.9); some converter
-> fixes and core changes described here are not in that APK. See the
-> [v1.3.9 README](https://github.com/mihomet/mihomet/blob/v1.3.9/README.md)
-> for that version and the [changelog](CHANGELOG.md) for later changes.
+> **Stable APK and development code.** The feature list below follows the current stable release.
+> The stable download is
+> [v1.3.10](https://github.com/mihomet/mihomet/releases/tag/v1.3.10). See the
+> [changelog](CHANGELOG.md) for the release history and compatibility notes.
 
-> **Project status.** Version **1.3.9** builds on the restored working baseline with verified UI corrections. Automated checks cover API 26 and API 35; physical ARM64 installation, launch and clean root-service shutdown were also checked. Full physical-device VPN roaming and root/TProxy traffic coverage remains incomplete.
+> **Project status.** Version **1.3.10** builds on the restored working baseline with verified UI corrections. Automated checks cover API 26 and API 35; physical ARM64 installation, launch and clean root-service shutdown were also checked. Full physical-device VPN roaming and root/TProxy traffic coverage remains incomplete.
 
 ---
 
@@ -79,9 +77,9 @@ Bring your own subscription or configuration; Mihomet does not provide VPN serve
     signed minimum app version and run an isolated config/API/WebSocket/local
     forwarding check before replacing the installed binary. This checks client
     integration, not every transport or physical-device VPN/TProxy behavior.
-  - Starting with test build 1.3.10-beta1, the client trusts a new RSA-4096 core-manifest key. Install
+  - The client trusts the RSA-4096 core-manifest key used by the current core release. Install
     the new APK before updating to new-key cores; the APK certificate is unchanged.
-    Stable 1.3.9 remains a separate release and cannot verify the new signatures.
+    Older stable builds cannot verify newer signed core manifests.
   - In-app self-update with a fail-closed verifier: semver, version-info.json binding, versionCode monotonicity and signing-certificate equality before anything is installed.
   - [Optional usage analytics](docs/analytics.md) is off by default and only available
     in builds made with a supported Aptabase cloud key plus user opt-in. The tagged

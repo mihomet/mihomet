@@ -4,57 +4,39 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Mihomet brand glyph: scaled to standard 40dp safe size (centered in 108dp canvas) -->
-    <group
-        android:scaleX="0.72"
-        android:scaleY="0.72"
-        android:pivotX="54"
-        android:pivotY="54">
-        <!-- back plane (dim graphite) -->
-        <path
-            android:pathData="M37.6,48.8 L45.4,29.2 L54,45.6 L62.4,29.2 L70.4,48.8"
-            android:strokeColor="#52525E"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="4.9"
-            android:fillColor="#00000000" />
-        <!-- middle plane (silver) -->
-        <path
-            android:pathData="M32.2,61.2 L40.1,41.3 L54,54.6 L67.9,41.3 L75.8,61.2"
-            android:strokeColor="#9A9AA6"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="5.9"
-            android:fillColor="#00000000" />
-        <!-- front plane (near-white, largest) -->
-        <path
-            android:pathData="M28,74.2 L42.3,33.9 L54,63.8 L65.7,33.9 L80,74.2"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="6.8"
-            android:fillColor="#00000000">
-            <aapt:attr name="android:strokeColor">
-                <gradient
-                    android:startX="28"
-                    android:startY="34"
-                    android:endX="80"
-                    android:endY="74"
-                    android:type="linear">
-                    <item
-                        android:offset="0.0"
-                        android:color="#FFF4F4F7" />
-                    <item
-                        android:offset="1.0"
-                        android:color="#FFD9D9E0" />
-                </gradient>
-            </aapt:attr>
-        </path>
-        <!-- neutral endpoint nodes -->
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M24.1,74.2 a3.9,3.9 0 1,0 7.8,0 a3.9,3.9 0 1,0 -7.8,0" />
-        <path
-            android:fillColor="#FFA9A9B5"
-            android:pathData="M76.1,74.2 a3.9,3.9 0 1,0 7.8,0 a3.9,3.9 0 1,0 -7.8,0" />
-    </group>
+    <!-- Approved Telegram avatar artwork, normalized to the adaptive-icon canvas. -->
+    <path
+        android:pathData="M31.22,54.28 L41.34,27 L54,48.52 L66.66,27 L76.78,54.28"
+        android:strokeColor="#52525E"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6.33"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M25.73,70.88 L40.08,31.22 L54,61.17 L67.92,31.22 L82.27,70.88"
+        android:strokeColor="#9A9AA6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.59"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M20.25,87.75 L38.81,35.44 L54,74.25 L69.19,35.44 L87.75,87.75"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="8.86"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="20.25"
+                android:startY="35.44"
+                android:endX="87.75"
+                android:endY="87.75"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFF4F4F7" />
+                <item android:offset="1.0" android:color="#FFD9D9E0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M15.19,87.75 a5.06,5.06 0 1,0 10.12,0 a5.06,5.06 0 1,0 -10.12,0" />
+    <path android:fillColor="#FFA9A9B5" android:pathData="M82.69,87.75 a5.06,5.06 0 1,0 10.12,0 a5.06,5.06 0 1,0 -10.12,0" />
 </vector>

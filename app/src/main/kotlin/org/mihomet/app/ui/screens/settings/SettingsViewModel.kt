@@ -268,6 +268,13 @@ class SettingsViewModel(
         }
     }
 
+    fun updateRootPersistentMode(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.updateRootPersistentMode(enabled)
+            if (enabled) settingsRepository.updateAutoStartOnBoot(true)
+        }
+    }
+
     fun updateTunStack(stack: String) {
         viewModelScope.launch {
             settingsRepository.updateTunStack(stack)

@@ -3,24 +3,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Monochrome layer for Android 13+ themed icons: front M plane scaled to standard 40dp safe size -->
-    <group
-        android:scaleX="0.72"
-        android:scaleY="0.72"
-        android:pivotX="54"
-        android:pivotY="54">
-        <path
-            android:pathData="M28,74.2 L42.3,33.9 L54,63.8 L65.7,33.9 L80,74.2"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="6.8"
-            android:fillColor="#00000000" />
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M24.1,74.2 a3.9,3.9 0 1,0 7.8,0 a3.9,3.9 0 1,0 -7.8,0" />
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M76.1,74.2 a3.9,3.9 0 1,0 7.8,0 a3.9,3.9 0 1,0 -7.8,0" />
-    </group>
+    <!-- Monochrome form of the approved Telegram avatar artwork. -->
+    <path
+        android:pathData="M20.25,87.75 L38.81,35.44 L54,74.25 L69.19,35.44 L87.75,87.75"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="8.86"
+        android:fillColor="#00000000" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M15.19,87.75 a5.06,5.06 0 1,0 10.12,0 a5.06,5.06 0 1,0 -10.12,0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M82.69,87.75 a5.06,5.06 0 1,0 10.12,0 a5.06,5.06 0 1,0 -10.12,0" />
 </vector>

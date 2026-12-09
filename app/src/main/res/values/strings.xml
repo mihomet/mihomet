@@ -256,6 +256,8 @@
     <string name="settings_ipv6">IPv6 support</string>
     <string name="settings_autostart">Autostart on boot</string>
     <string name="settings_autostart_desc">Start the proxy automatically after the device boots (in the last running mode)</string>
+    <string name="settings_root_persistent">Keep Root TProxy alive</string>
+    <string name="settings_root_persistent_desc">Root mode helper: foreground service, boot restart and battery-exemption settings. Some OEMs still require their own autostart permission.</string>
     <string name="settings_tun_stack">TUN stack</string>
     <string name="settings_tun_stack_desc">Current value: %1$s</string>
     <string name="settings_tun_mtu">TUN MTU</string>
@@ -411,7 +413,7 @@
     <string name="widget_status_on">On</string>
     <string name="widget_status_off">Off</string>
     <string name="widget_mode_vpn">VPN</string>
-    <string name="widget_mode_root">Root</string>
+    <string name="widget_mode_root">Root TProxy</string>
 
     <!-- VPN service notifications -->
     <string name="vpn_channel_name">Mihomet VPN Service</string>

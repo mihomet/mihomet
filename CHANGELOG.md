@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## 1.3.10 (2026-12-10)
+
+### Converter and UI
+- Keep Xray/Happ balancer members dynamic: selector prefixes from the source
+  configuration determine both names and the number of members; no service-specific
+  `TIER` names or counts are embedded in the client.
+- Use the same approved Mihomet mark as the Telegram avatar for the launcher,
+  monochrome icon, Quick Settings tile and home-screen widget.
+- Keep the widget's active mode visible for both VPN and Root TProxy sessions.
+
+### Root TProxy
+- Add an opt-in root-only persistence helper that enables boot restart and opens
+  Android's battery-optimization exemption settings for the user.
+- Keep Root TProxy in an immediate foreground notification with the existing
+  watchdog and sticky-service recovery. OEM autostart permissions may still be
+  required on restrictive firmware.
+
+### Verification
+- `compileDebugKotlin` and `testDebugUnitTest` pass on JDK 21.
+- Bundled core remains `v1.19.34-mihomet.1`; this release does not change the core pin.
+
 ## 1.3.10-beta5 (2026-12-09)
 
 ### Converter and diagnostics

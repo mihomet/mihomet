@@ -258,6 +258,8 @@
     <string name="settings_ipv6">Поддержка IPv6</string>
     <string name="settings_autostart">Автозапуск при включении</string>
     <string name="settings_autostart_desc">Запускать прокси автоматически после загрузки устройства (в последнем запущенном режиме)</string>
+    <string name="settings_root_persistent">Не выгружать Root TProxy</string>
+    <string name="settings_root_persistent_desc">Помощник root-режима: foreground-сервис, запуск после перезагрузки и исключение из энергосбережения. На некоторых прошивках всё равно нужно отдельно разрешить автозапуск.</string>
     <string name="settings_tun_stack">Стек TUN</string>
     <string name="settings_tun_stack_desc">Текущее значение: %1$s</string>
     <string name="settings_tun_mtu">MTU TUN-интерфейса</string>
@@ -414,7 +416,7 @@
     <string name="widget_status_on">Вкл</string>
     <string name="widget_status_off">Выкл</string>
     <string name="widget_mode_vpn">VPN</string>
-    <string name="widget_mode_root">Root</string>
+    <string name="widget_mode_root">Root TProxy</string>
 
     <!-- VPN service notifications -->
     <string name="vpn_channel_name">Mihomet VPN Service</string>
