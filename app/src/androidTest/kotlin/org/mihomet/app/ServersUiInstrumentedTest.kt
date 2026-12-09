@@ -74,6 +74,10 @@ class ServersUiInstrumentedTest {
             compose.waitUntil(5000) { runBlocking { settings.settingsFlow.first().selectedNodeName == "Fixture two" } }
             server("Provider auto").performClick()
             compose.waitUntil(5000) { runBlocking { settings.settingsFlow.first().selectedNodeName == "Provider auto" } }
+            server("Fixture one").performClick()
+            compose.waitUntil(5000) { runBlocking { settings.settingsFlow.first().selectedNodeName == "Fixture one" } }
+            server("Provider auto").performClick()
+            compose.waitUntil(5000) { runBlocking { settings.settingsFlow.first().selectedNodeName == "Provider auto" } }
 
             // A second profile has no automatic choice; the UI must not invent one.
             file.writeText("""

@@ -18,6 +18,8 @@
   on synthetic identifiers.
 - Align source-export UI tests with the current file action and retain the
   cancellation/recreation safeguards without persisting the raw source.
+- Keep the root selector active after selecting a nested server, so switching
+  back to the subscription balancer and other branches continues to work.
 
 ## 1.3.10-beta4 (2026-12-08)
 

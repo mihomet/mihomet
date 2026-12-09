@@ -320,7 +320,8 @@ class ProxiesViewModel(
             val selections = path.toMap()
             _uiState.update { state ->
                 state.copy(
-                    selectedGroupName = path.lastOrNull()?.first ?: node.name,
+                    // Keep sibling servers and pools reachable after selecting a nested node.
+                    selectedGroupName = path.firstOrNull()?.first ?: node.name,
                     selectedNodeName = node.name,
                     groups = state.groups.map { group ->
                         selections[group.name]?.let { group.copy(selectedNode = it) } ?: group
