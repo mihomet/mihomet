@@ -46,7 +46,6 @@ import org.mihomet.app.core.firewall.FirewallManager
 import org.mihomet.app.data.db.ProfileDao
 import org.mihomet.app.data.preferences.SettingsRepository
 import org.mihomet.app.data.subs.ProfileValidation
-import org.mihomet.app.service.MihometWidgetProvider
 import org.mihomet.app.ui.MainActivity
 import java.io.File
 import java.lang.ref.WeakReference
@@ -192,6 +191,7 @@ class RootTProxyService : Service(), KoinComponent {
                     startForeground(NOTIFICATION_ID, notification)
                 }
                 isStopping = false
+                ServiceState.setStarting(RunningService.ROOT)
                 serviceScope.launch {
                     rootMutex.withLock {
                         if (!isStopping) startProxyLocked(isBootStart = intent.getBooleanExtra(EXTRA_BOOT_START, false))
@@ -203,6 +203,7 @@ class RootTProxyService : Service(), KoinComponent {
                 // in flight checks this flag and aborts at once instead of racing
                 // the queued stopProxy() below (VPN service parity).
                 isStopping = true
+                ServiceState.setStopping(RunningService.ROOT)
                 // Snapshot the deferred armed by stop() so THIS teardown completes
                 // exactly the deferred its requester is awaiting (a newer stop()
                 // may have re-armed the volatile field in the meantime).
@@ -227,6 +228,7 @@ class RootTProxyService : Service(), KoinComponent {
                     startForeground(NOTIFICATION_ID, notification)
                 }
                 isStopping = false
+                ServiceState.setStarting(RunningService.ROOT)
                 serviceScope.launch { startProxy() }
             }
         }
@@ -251,6 +253,7 @@ class RootTProxyService : Service(), KoinComponent {
         // idempotent — running it even before the daemon spawn is safe and also
         // recovers leftovers of a previously crashed session.
         var rootDaemonStarted = true
+        ServiceState.setStarting(RunningService.ROOT)
         try {
             // 0. Fail-closed profile gate (audit N01-services) BEFORE any system
             //    state is touched: read the active profile and validate it. A
@@ -417,8 +420,6 @@ class RootTProxyService : Service(), KoinComponent {
             }
 
             ServiceState.setRunning(org.mihomet.app.core.RunningService.ROOT)
-            // Refresh home screen widgets (RemoteViews cannot observe the state flow).
-            MihometWidgetProvider.updateAll(this@RootTProxyService)
             // Persist the mode as the autostart signal: the BootReceiver starts this
             // service on the next boot only when the daemon + firewall have started
             // successfully before (settings.autoStartOnBoot gates the feature).
@@ -598,8 +599,6 @@ class RootTProxyService : Service(), KoinComponent {
         runCatching { RootShellManager.maybeRestorePrivateDns() }
         runCatching { RootShellManager.maybeRestoreOplusChains() }
         ServiceState.stopService(org.mihomet.app.core.RunningService.ROOT)
-        // Refresh home screen widgets — every teardown path goes through here.
-        MihometWidgetProvider.updateAll(this@RootTProxyService)
     }
 
     /**
@@ -650,8 +649,6 @@ class RootTProxyService : Service(), KoinComponent {
             android.util.Log.e("RootTProxyService", "Root proxy teardown failed", e)
         } finally {
             ServiceState.stopService(org.mihomet.app.core.RunningService.ROOT)
-            // Refresh home screen widgets after the state flip.
-            MihometWidgetProvider.updateAll(this@RootTProxyService)
             // Release awaiters even when the teardown failed: they proceed with a
             // best-effort torn-down state instead of blocking until a timeout.
             completion?.complete(Unit)

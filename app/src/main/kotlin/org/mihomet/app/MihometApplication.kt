@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.koin.android.ext.koin.androidContext
@@ -26,6 +27,7 @@ import org.mihomet.app.core.ServiceState
 import org.mihomet.app.data.preferences.SettingsRepository
 import org.mihomet.app.data.subs.SubscriptionRefreshWorker
 import org.mihomet.app.di.appModule
+import org.mihomet.app.service.MihometWidgetProvider
 
 class MihometApplication : Application() {
 
@@ -104,6 +106,13 @@ class MihometApplication : Application() {
             SubscriptionRefreshWorker.schedulePeriodicRefresh(this)
         }.onFailure {
             Log.w("MihometApplication", "Failed to schedule subscription refresh", it)
+        }
+
+        // One application-owned collector serializes widget updates for every start/stop path.
+        appScope.launch {
+            combine(ServiceState.connectionPhase, ServiceState.runningService, settingsRepository.rootModeFlow) {
+                    _, _, rootMode -> rootMode
+            }.collect { rootMode -> MihometWidgetProvider.updateAll(this@MihometApplication, rootMode) }
         }
 
         // Persistent background logging controller

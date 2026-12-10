@@ -25,7 +25,6 @@ import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.data.db.ProfileDao
 import org.mihomet.app.data.preferences.SettingsRepository
 import org.mihomet.app.data.subs.ProfileValidation
-import org.mihomet.app.service.MihometWidgetProvider
 import org.mihomet.app.ui.MainActivity
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -103,6 +102,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
         when (intent?.action) {
             ACTION_START -> {
                 startForegroundWithNotification()
+                ServiceState.setStarting(org.mihomet.app.core.RunningService.VPN)
                 serviceScope.launch {
                     startVpn()
                 }
@@ -112,6 +112,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                 // in flight checks this flag and releases the start mutex at once,
                 // so the queued stopVpn() below never waits out the 15s budget.
                 isStopping = true
+                ServiceState.setStopping(org.mihomet.app.core.RunningService.VPN)
                 serviceScope.launch {
                     vpnMutex.withLock {
                         stopVpn()
@@ -124,6 +125,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             // restore the tunnel from persisted settings, like CMFA does
             null -> {
                 startForegroundWithNotification()
+                ServiceState.setStarting(org.mihomet.app.core.RunningService.VPN)
                 serviceScope.launch {
                     startVpn()
                 }
@@ -152,6 +154,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
         // (Happ et al.) connecting, which silently kills our tunnel otherwise.
         runCatching { notifications.showRevoked() }
         isStopping = true
+        ServiceState.setStopping(org.mihomet.app.core.RunningService.VPN)
         serviceScope.launch {
             vpnMutex.withLock {
                 stopVpn()
@@ -182,6 +185,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             // gate below would mistake the leftover flag for a stop during THIS start.
             isStopping = false
             cleanupVpnResources()
+            ServiceState.setStarting(org.mihomet.app.core.RunningService.VPN)
             runCatching {
                 if (org.mihomet.app.core.root.RootShellManager.isRootAvailable()) {
                     org.mihomet.app.core.root.RootShellManager.stopDaemon()
@@ -343,8 +347,6 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
 
             android.util.Log.d("MihometVpn", "Core ready — setting ServiceState.setRunning(VPN)")
             ServiceState.setRunning(org.mihomet.app.core.RunningService.VPN)
-            // Refresh home screen widgets (RemoteViews cannot observe the state flow).
-            MihometWidgetProvider.updateAll(this@MihometVpnService)
             // Persist the mode as the autostart signal: the BootReceiver starts this
             // service on the next boot only when the VPN has started successfully
             // before (settings.autoStartOnBoot gates the feature). Best-effort.
@@ -432,9 +434,6 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     // endregion
 
     override fun cleanupVpnResources() {
-        ServiceState.stopService(org.mihomet.app.core.RunningService.VPN)
-        // Refresh home screen widgets — every teardown path goes through here.
-        MihometWidgetProvider.updateAll(this@MihometVpnService)
         mihomoProcess?.let { proc ->
             proc.destroy()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -458,6 +457,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
         wakeLock = null
 
         notifications.unregisterScreenStateReceiver()
+        ServiceState.stopService(org.mihomet.app.core.RunningService.VPN)
     }
 
     private fun stopVpn() {

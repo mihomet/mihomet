@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mihomet.app.core.ConnectionPhase
 import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.ServiceState
 
@@ -210,6 +211,51 @@ class ServiceStateStrictTest {
         )
 
         assertEquals(now, start)
+    }
+
+    @Test
+    fun `both modes report progress without claiming readiness`() {
+        for (mode in listOf(RunningService.VPN, RunningService.ROOT)) {
+            ServiceState.setRunning(RunningService.NONE)
+            ServiceState.setStarting(mode)
+            assertEquals(ConnectionPhase.CONNECTING, ServiceState.connectionPhase.value)
+            assertFalse(ServiceState.isRunning.value)
+            ServiceState.setRunning(mode)
+            assertEquals(ConnectionPhase.CONNECTED, ServiceState.connectionPhase.value)
+            ServiceState.setStopping(mode)
+            assertEquals(ConnectionPhase.DISCONNECTING, ServiceState.connectionPhase.value)
+            assertTrue(ServiceState.isRunning.value)
+            ServiceState.stopService(mode)
+            assertEquals(ConnectionPhase.DISCONNECTED, ServiceState.connectionPhase.value)
+            assertFalse(ServiceState.isRunning.value)
+        }
+    }
+
+    @Test
+    fun `failed start clears progress even before a service is running`() {
+        for (mode in listOf(RunningService.VPN, RunningService.ROOT)) {
+            ServiceState.setStarting(mode)
+            ServiceState.stopService(mode)
+            assertEquals(ConnectionPhase.DISCONNECTED, ServiceState.connectionPhase.value)
+        }
+    }
+
+    @Test
+    fun `unrelated teardown cannot clear another modes pending start`() {
+        ServiceState.setStarting(RunningService.ROOT)
+        ServiceState.stopService(RunningService.VPN)
+        assertEquals(ConnectionPhase.CONNECTING, ServiceState.connectionPhase.value)
+        ServiceState.setStopping(RunningService.VPN)
+        assertEquals(ConnectionPhase.CONNECTING, ServiceState.connectionPhase.value)
+    }
+
+    @Test
+    fun `duplicate start does not turn a connected session into a spinner`() {
+        ServiceState.setRunning(RunningService.ROOT)
+        ServiceState.setStarting(RunningService.ROOT)
+        assertEquals(ConnectionPhase.CONNECTED, ServiceState.connectionPhase.value)
+        ServiceState.setStopping(RunningService.VPN)
+        assertEquals(ConnectionPhase.CONNECTED, ServiceState.connectionPhase.value)
     }
 
     @Test
