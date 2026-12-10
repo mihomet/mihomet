@@ -415,6 +415,9 @@
     <!-- Виджет на рабочем столе -->
     <string name="widget_status_on">Вкл</string>
     <string name="widget_status_off">Выкл</string>
+    <string name="widget_description">Подключение Mihomet, состояние соединения и режим VPN или Root TProxy.</string>
+    <string name="widget_connect">Подключить</string>
+    <string name="widget_accessibility">%1$s, %2$s, %3$s. %4$s</string>
     <string name="widget_mode_vpn">VPN</string>
     <string name="widget_mode_root">Root TProxy</string>
 

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+- Optically align the launcher and themed monochrome artwork with the Telegram
+  logo while keeping the full mark inside the circular adaptive-icon safe area.
+- Redesign the home-screen widget with a Material 3 Expressive surface, prominent
+  power control, mode chip, and separate light and dark palettes. Preserve compact
+  placed widgets and adapt the layout when the widget is resized.
+
 ## 1.3.10 (2026-12-10)
 
 ### Converter and UI

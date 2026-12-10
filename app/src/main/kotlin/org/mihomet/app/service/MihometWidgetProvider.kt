@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import android.os.Bundle
 import android.widget.RemoteViews
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,8 +26,8 @@ import org.mihomet.app.data.preferences.SettingsRepository
 import org.mihomet.app.ui.MainActivity
 
 /**
- * Classic (RemoteViews) home screen widget: brand icon + On/Off status + small
- * VPN/Root mode line. Tapping anywhere toggles the proxy exactly like
+ * Material 3 Expressive RemoteViews home-screen card with connection status and
+ * active/preferred VPN or Root TProxy mode. Tapping anywhere toggles the proxy like
  * [MihometTileService.onClick] (start/stop the active or preferred mode).
  *
  * State refresh model (RemoteViews cannot observe Flows):
@@ -40,9 +41,22 @@ class MihometWidgetProvider : AppWidgetProvider() {
         updateAll(context)
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        updateAll(context)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         // super first: dispatches APPWIDGET_UPDATE to onUpdate
         super.onReceive(context, intent)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            updateAll(context)
+            return
+        }
         if (intent.action != ACTION_WIDGET_TOGGLE) return
 
         val appContext = context.applicationContext
@@ -128,8 +142,12 @@ class MihometWidgetProvider : AppWidgetProvider() {
                         .onFailure { android.util.Log.w(TAG, "Failed to read settings for widget", it) }
                         .getOrNull()
                         ?.isRootMode
-                    val views = buildRemoteViews(appContext, preferredRootMode)
-                    manager.updateAppWidget(ids, views)
+                    ids.forEach { id ->
+                        val options = manager.getAppWidgetOptions(id)
+                        val compact = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 132) < 132 ||
+                            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180) < 180
+                        manager.updateAppWidget(id, buildRemoteViews(appContext, preferredRootMode, compact))
+                    }
                 } catch (e: Exception) {
                     android.util.Log.w(TAG, "Widget update failed", e)
                 } finally {
@@ -139,21 +157,36 @@ class MihometWidgetProvider : AppWidgetProvider() {
         }
 
         /**
-         * Status line: On (teal) / Off (grey). Mode line: the active service mode while
+         * Status line: connected (teal) / disconnected (neutral). Mode line: active while
          * running, otherwise the preferred mode for the next start; empty when unknown.
          */
-        private fun buildRemoteViews(context: Context, preferredRootMode: Boolean?): RemoteViews {
+        internal fun buildRemoteViews(
+            context: Context,
+            preferredRootMode: Boolean?,
+            compact: Boolean = false
+        ): RemoteViews {
             val running = ServiceState.isRunning.value
             val activeMode = ServiceState.runningService.value
-            val views = RemoteViews(context.packageName, R.layout.widget_mihomet)
-
-            views.setTextViewText(
-                R.id.widget_status,
-                context.getString(if (running) R.string.widget_status_on else R.string.widget_status_off)
+            val views = RemoteViews(
+                context.packageName,
+                if (compact) R.layout.widget_mihomet_compact else R.layout.widget_mihomet
             )
+            val statusText = context.getString(if (running) R.string.widget_status_on else R.string.widget_status_off)
+
+            views.setTextViewText(R.id.widget_status, statusText)
             views.setTextColor(
                 R.id.widget_status,
                 context.getColor(if (running) R.color.widget_status_on else R.color.widget_status_off)
+            )
+            views.setInt(
+                R.id.widget_power,
+                "setBackgroundResource",
+                if (running) R.drawable.widget_power_on else R.drawable.widget_power_off
+            )
+            views.setInt(
+                R.id.widget_power,
+                "setColorFilter",
+                context.getColor(if (running) R.color.widget_power_on_content else R.color.widget_power_off_content)
             )
             val modeText = when {
                 running && activeMode == RunningService.ROOT -> context.getString(R.string.widget_mode_root)
@@ -163,6 +196,14 @@ class MihometWidgetProvider : AppWidgetProvider() {
                 else -> ""
             }
             views.setTextViewText(R.id.widget_mode, modeText)
+            views.setContentDescription(
+                R.id.widget_root,
+                context.getString(
+                    R.string.widget_accessibility,
+                    context.getString(R.string.app_name), statusText, modeText,
+                    context.getString(if (running) R.string.action_disconnect else R.string.widget_connect)
+                )
+            )
             views.setOnClickPendingIntent(R.id.widget_root, pendingToggleIntent(context))
             return views
         }

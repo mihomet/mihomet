@@ -1,51 +1,104 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    Home screen widget (~2x1): brand icon + On/Off status + small VPN/Root mode line.
-    Classic Views only (RemoteViews does not support Compose); colors come from
-    res/color and the rounded graphite backdrop from drawable/widget_background.
--->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
+    android:orientation="vertical"
     android:background="@drawable/widget_background"
-    android:paddingStart="12dp"
-    android:paddingEnd="12dp">
-
-    <ImageView
-        android:id="@+id/widget_icon"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:contentDescription="@string/app_name"
-        android:importantForAccessibility="no"
-        android:src="@mipmap/ic_launcher" />
+    android:padding="16dp">
 
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:layout_width="match_parent"
+        android:layout_height="24dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:importantForAccessibility="noHideDescendants">
+
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:src="@mipmap/ic_launcher" />
 
         <TextView
-            android:id="@+id/widget_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="7sp"
+            android:autoSizeMaxTextSize="14sp"
+            android:autoSizeStepGranularity="1sp"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="@string/widget_status_off"
-            android:textColor="@color/widget_status_off"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_mode"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="@string/widget_mode_vpn"
+            android:ellipsize="end"
+            android:text="@string/app_name"
             android:textColor="@color/widget_mode_text"
-            android:textSize="11sp" />
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginEnd="12dp"
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_status"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="10sp"
+                android:autoSizeMaxTextSize="28sp"
+                android:autoSizeStepGranularity="1sp"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/widget_status_off"
+                android:textColor="@color/widget_status_off"
+                android:textSize="28sp" />
+
+            <TextView
+                android:id="@+id/widget_mode"
+                android:layout_width="match_parent"
+                android:layout_height="22dp"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="4sp"
+                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeStepGranularity="1sp"
+                android:gravity="center_vertical"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/widget_mode_background"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2dp"
+                android:text="@string/widget_mode_vpn"
+                android:textColor="@color/widget_mode_text"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_power"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="@drawable/widget_power_off"
+            android:importantForAccessibility="no"
+            android:padding="15dp"
+            android:src="@drawable/ic_widget_power" />
     </LinearLayout>
 </LinearLayout>

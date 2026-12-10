@@ -1,9 +1,16 @@
 <resources>
     <color name="ic_launcher_background">#17171A</color>
 
-    <!-- Home screen widget -->
-    <color name="widget_background">#17171A</color>
-    <color name="widget_status_on">#2DD4BF</color>
-    <color name="widget_status_off">#9E9E9E</color>
-    <color name="widget_mode_text">#8A8A8E</color>
+    <!-- Home screen widget: light surface, neutral graphite in values-night. -->
+    <color name="widget_background">#F0ECF4</color>
+    <color name="widget_mode_background">#E1DCE8</color>
+    <color name="widget_status_on">#006B5B</color>
+    <color name="widget_status_off">#25212D</color>
+    <color name="widget_mode_text">#5C5666</color>
+    <color name="widget_power_off">#DDCFF6</color>
+    <color name="widget_power_off_content">#493568</color>
+    <color name="widget_power_on">#006B5B</color>
+    <color name="widget_power_on_content">#FFFFFF</color>
+    <color name="widget_outline">#CAC4D0</color>
+    <color name="widget_ripple">#22000000</color>
 </resources>
