@@ -91,6 +91,7 @@ class ProxiesViewModel(
 
     private var loadServersJob: Job? = null
     private var parsedNodes: List<ProxyNodeInfo> = emptyList()
+    @Volatile private var runtimeConfigForProbe = ""
     private var currentTestUrl = "https://www.gstatic.com/generate_204"
     private var currentTestTimeoutMs = 5000
 
@@ -240,6 +241,7 @@ class ProxiesViewModel(
 
                 currentCoroutineContext().ensureActive()
                 parsedNodes = nodes
+                runtimeConfigForProbe = runtimeYaml
                 _uiState.update { state ->
                     val selGroup = defaultGroup.name
                     val selNode = settings.selectedNodeName.takeIf { it.isNotBlank() &&
@@ -352,6 +354,8 @@ class ProxiesViewModel(
         }
     }
 
+    internal fun configForDelayProbe(): String = runtimeConfigForProbe
+
     fun testCurrentConnection() {
         if (_uiState.value.isTestingCurrentConnection) return
         viewModelScope.launch {
@@ -393,7 +397,7 @@ class ProxiesViewModel(
                         val res = apiClientProvider.current().testNodeDelay(node.name, testUrl, timeout).getOrDefault(-1)
                         if (res > 0) res.toLong() else -1L
                     } else {
-                        val probeRes = coreManager.runTemporaryCoreProbe(_uiState.value.rawConfigYaml) { probeClient ->
+                        val probeRes = coreManager.runTemporaryCoreProbe(configForDelayProbe()) { probeClient ->
                             val r = probeClient.testNodeDelay(node.name, testUrl, timeout).getOrDefault(-1)
                             if (r > 0) r.toLong() else -1L
                         }.getOrNull()
@@ -436,7 +440,7 @@ class ProxiesViewModel(
                     runHttpApiTestAll(currentProtocol, apiClientProvider.current())
                 } else {
                     // Core is not running: launch lightweight background core probe
-                    val probeResult = coreManager.runTemporaryCoreProbe(_uiState.value.rawConfigYaml) { probeClient ->
+                    val probeResult = coreManager.runTemporaryCoreProbe(configForDelayProbe()) { probeClient ->
                         runHttpApiTestAll(currentProtocol, probeClient)
                     }
                     if (probeResult.isFailure) {

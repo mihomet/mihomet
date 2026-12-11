@@ -15,6 +15,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.*
 import org.junit.Test
 import org.mihomet.app.core.CoreManager
+import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.data.api.MihomoApiClientProvider
@@ -27,6 +28,7 @@ import org.mihomet.app.data.preferences.SettingsRepository
 import org.mihomet.app.ui.screens.dashboard.DashboardViewModel
 import org.mihomet.app.ui.screens.proxies.ProxiesUiState
 import org.mihomet.app.ui.screens.proxies.ProxiesViewModel
+import org.yaml.snakeyaml.Yaml
 import java.io.File
 import java.lang.reflect.Proxy
 import java.nio.file.Files
@@ -157,6 +159,31 @@ class ProxiesSelectionLifecycleTest {
                 val job = dashboard.viewModelScope.coroutineContext.job
                 store.clear()
                 withTimeout(5000) { job.join() }
+            }
+        }
+    }
+
+    @Test fun `offline delay probe receives the overridden runtime graph while source view stays original`() = runTest {
+        val patch = """
+            proxies:
+            - {name: PatchedNode, type: socks5, server: 127.0.0.1, port: 19080}
+            proxy-groups:
+            - {name: PatchedRoot, type: select, proxies: [PatchedNode]}
+            rules: ['MATCH,PatchedRoot']
+        """.trimIndent()
+        withClient(patch = patch) {
+            awaitState { !it.isLoading && it.groups.isNotEmpty() }
+            assertEquals("PatchedRoot", vm.uiState.value.selectedGroupName)
+            assertEquals(profile, vm.uiState.value.rawConfigYaml)
+            // The same production input and generator used by both offline probe callers, without spawning a core.
+            val probe = Yaml().load<Map<String, Any>>(ConfigGenerator.generateProbeConfig(vm.configForDelayProbe(),
+                AppSettings(controllerPort = 19876, controllerSecret = "synthetic-probe-secret")))
+            val nodes = (probe["proxies"] as List<*>).filterIsInstance<Map<*, *>>()
+            assertEquals(listOf("PatchedNode"), nodes.map { it["name"] })
+            assertEquals(listOf("MATCH,PatchedRoot"), probe["rules"])
+            assertEquals("127.0.0.1:19876", probe["external-controller"])
+            for (listener in listOf("mixed-port", "port", "socks-port", "tproxy-port", "redir-port", "tun")) {
+                assertFalse("Probe retained a traffic listener: $listener", probe.containsKey(listener))
             }
         }
     }
