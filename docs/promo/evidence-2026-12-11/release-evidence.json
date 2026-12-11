@@ -1,0 +1,40 @@
+{
+  "tag_name": "v1.3.10",
+  "name": "v1.3.10",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-09T20:49:10Z",
+  "html_url": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+  "body": "## Mihomet 1.3.10\n\nСтабильный релиз с обновлённым конвертером и улучшениями для root-пользователей.\n\n### Конвертер\n\n- Xray/Happ-балансировщики определяются по `routing.balancers[].selector` из исходной конфигурации.\n- Названия и количество участников не зашиты: работают схемы `TIER`, `premium`, `pool`, `node` и любые другие префиксы, которые передаёт сервис.\n- Технические участники остаются внутри балансировщика, а вложенный выбор сохраняет активную подписочную группу.\n- Отчёт конвертации продолжает показывать неподдержанные поля и потери переноса.\n\n### Интерфейс и root-режим\n\n- Launcher, монохромная иконка, Quick Settings и виджет используют один актуальный знак Mihomet, совпадающий с оформлением Telegram-канала.\n- Виджет показывает активный режим VPN или Root TProxy.\n- В режиме Root TProxy добавлена отдельная настройка «Не выгружать Root TProxy». Она включает автозапуск после перезагрузки и открывает системные настройки исключения из энергосбережения.\n- Root-сервис остаётся foreground/sticky и использует watchdog. На прошивках с агрессивным управлением фоном может понадобиться отдельно разрешить автозапуск в настройках производителя.\n\n### Ядро\n\n- Пин ядра не менялся: `v1.19.34-mihomet.1`.\n- Mihomet не содержит VPN-серверов: нужна собственная подписка или конфигурация.\n\nСкачать APK: https://github.com/mihomet/mihomet/releases/tag/v1.3.10\n",
+  "assets": [
+    {
+      "id": 857191935,
+      "name": "Mihomet-v1.3.10-arm64-v8a.apk",
+      "size": 30089164,
+      "digest": "sha256:c21e0d357dbed89c489bda74ccd74b84e81efb45f88be667782363f83be2ccaa",
+      "browser_download_url": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk"
+    },
+    {
+      "id": 857191910,
+      "name": "Mihomet-v1.3.10-armeabi-v7a.apk",
+      "size": 30391870,
+      "digest": "sha256:a77ace52e95d9a0daf0fcac3f39701b51f92fbc9c50e4a2fed2753acce45eded",
+      "browser_download_url": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-armeabi-v7a.apk"
+    },
+    {
+      "id": 857191912,
+      "name": "Mihomet-v1.3.10-x86_64.apk",
+      "size": 31678983,
+      "digest": "sha256:dc291cf1db852341f41ac531e0334284b90cb1967f4026d4decba4e444c5fd6d",
+      "browser_download_url": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-x86_64.apk"
+    },
+    {
+      "id": 857191906,
+      "name": "version-info.json",
+      "size": 51,
+      "digest": "sha256:9ef4f054c85b5605430872d6e2fd1d0a3418e2b35d35401685804e5cfba4f578",
+      "browser_download_url": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/version-info.json"
+    }
+  ],
+  "checked_at": "2026-12-11T22:57:03.173139+05:00"
+}

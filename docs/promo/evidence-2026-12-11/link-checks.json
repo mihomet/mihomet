@@ -1,0 +1,486 @@
+{
+  "local": [
+    {
+      "page": "docs/index.html",
+      "target": "site-assets/logo.png",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "site-assets/style.css",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "#main",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "./",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "site-assets/logo.png",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "#start",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "#downloads",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "en/",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "#start",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "#downloads",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "site-assets/conversion-report-v1.3.8.webp",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "quick-start.html",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "site-assets/clipboard-import-v1.3.9.jpg",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "site-assets/clipboard-import-v1.3.9.mp4",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "site-assets/clipboard-import.ru.vtt",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "site-assets/clipboard-import.en.vtt",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "site-assets/clipboard-import-v1.3.9.mp4",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "site-assets/clipboard-import-v1.3.9.mp4",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "quick-start.html#troubleshooting",
+      "ok": true
+    },
+    {
+      "page": "docs/index.html",
+      "target": "en/",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../site-assets/logo.png",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../site-assets/style.css",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "#main",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "./",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../site-assets/logo.png",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "#start",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "#downloads",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "#start",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "#downloads",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../site-assets/conversion-report-v1.3.8.webp",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "quick-start.html",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../site-assets/clipboard-import-v1.3.9.jpg",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../site-assets/clipboard-import-v1.3.9.mp4",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../site-assets/clipboard-import.ru.vtt",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../site-assets/clipboard-import.en.vtt",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../site-assets/clipboard-import-v1.3.9.mp4",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../site-assets/clipboard-import-v1.3.9.mp4",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "quick-start.html#troubleshooting",
+      "ok": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "target": "../",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "site-assets/logo.png",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "site-assets/style.css",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "#main",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "./",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "site-assets/logo.png",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "./",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "en/quick-start.html",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "en/quick-start.html",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "#install",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "#import",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "#connect",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "#troubleshooting",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "#feedback",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "./#downloads",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "./#import-demo",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "./",
+      "ok": true
+    },
+    {
+      "page": "docs/quick-start.html",
+      "target": "en/quick-start.html",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "../site-assets/logo.png",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "../site-assets/style.css",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "#main",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "./",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "../site-assets/logo.png",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "./",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "../quick-start.html",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "../quick-start.html",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "#install",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "#import",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "#connect",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "#troubleshooting",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "#feedback",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "./#downloads",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "./#import-demo",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "./",
+      "ok": true
+    },
+    {
+      "page": "docs/en/quick-start.html",
+      "target": "../quick-start.html",
+      "ok": true
+    }
+  ],
+  "external": [
+    {
+      "url": "https://api.github.com/repos/mihomet/mihomet/releases/tags/v1.3.10",
+      "status": 200,
+      "final_url": "https://api.github.com/repos/mihomet/mihomet/releases/tags/v1.3.10",
+      "ok": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet",
+      "status": 200,
+      "final_url": "https://github.com/mihomet/mihomet",
+      "ok": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet#-trust--threat-model-read-before-installing",
+      "status": 200,
+      "final_url": "https://github.com/mihomet/mihomet",
+      "ok": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/blob/main/SECURITY.md",
+      "status": 200,
+      "final_url": "https://github.com/mihomet/mihomet/blob/main/SECURITY.md",
+      "ok": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/blob/v1.3.10/README.md#-trust--threat-model-read-before-installing",
+      "status": 200,
+      "final_url": "https://github.com/mihomet/mihomet/blob/v1.3.10/README.md",
+      "ok": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/blob/v1.3.10/README.ru.md#-trust--threat-model-прочти-перед-установкой",
+      "status": 200,
+      "final_url": "https://github.com/mihomet/mihomet/blob/v1.3.10/README.ru.md",
+      "ok": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.md",
+      "status": 200,
+      "final_url": "https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.md",
+      "ok": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.ru.md",
+      "status": 200,
+      "final_url": "https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.ru.md",
+      "ok": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/issues/new/choose",
+      "status": 200,
+      "final_url": "https://github.com/login",
+      "ok": true,
+      "redirect_query_omitted": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/issues/new?template=first_use.yml",
+      "status": 200,
+      "final_url": "https://github.com/login",
+      "ok": true,
+      "redirect_query_omitted": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/issues/new?template=subscription_conversion.yml",
+      "status": 200,
+      "final_url": "https://github.com/login",
+      "ok": true,
+      "redirect_query_omitted": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk",
+      "status": 200,
+      "final_url": "https://release-assets.githubusercontent.com/github-production-release-asset/1437714061/fff38d8e-553f-4f42-90df-3eeb24958d0c",
+      "ok": true,
+      "redirect_query_omitted": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-armeabi-v7a.apk",
+      "status": 200,
+      "final_url": "https://release-assets.githubusercontent.com/github-production-release-asset/1437714061/8bb8c9cd-8b27-44c6-8889-30d0b86e2dda",
+      "ok": true,
+      "redirect_query_omitted": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-x86_64.apk",
+      "status": 200,
+      "final_url": "https://release-assets.githubusercontent.com/github-production-release-asset/1437714061/0a297c0d-3157-442a-84a2-699fc44749d9",
+      "ok": true,
+      "redirect_query_omitted": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+      "status": 200,
+      "final_url": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+      "ok": true
+    },
+    {
+      "url": "https://github.com/mihomet/mihomet/security/policy",
+      "status": 200,
+      "final_url": "https://github.com/mihomet/mihomet/security/policy",
+      "ok": true
+    },
+    {
+      "url": "https://t.me/Mihomet_VPN",
+      "status": 200,
+      "final_url": "https://t.me/Mihomet_VPN",
+      "ok": true
+    }
+  ],
+  "failures": [],
+  "passed": true
+}

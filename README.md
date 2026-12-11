@@ -5,7 +5,7 @@
 [![Min API](https://img.shields.io/badge/API-26%2B-green.svg)](https://developer.android.com/about/versions/oreo)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF.svg)](https://kotlinlang.org)
 
-**EN.** Mihomet is a modern, fast Android client for the [Mihomo](https://github.com/MetaCubeX/mihomo) core (`Clash.Meta` v1.19+) with a **Material 3 Expressive** interface. It supports both non-root VPN mode (`VpnService` + TUN/gVisor) and root transparent proxying (iptables/nftables), universal subscription conversion (Base64, Clash YAML, sing-box JSON, Xray JSON, share-link URIs incl. VLESS/Reality, VMess, SS/SS2022, Trojan, Hysteria 1/2, TUIC, Snell, WireGuard), per-app proxy, live traffic charts, a true AMOLED theme, and RU/EN localization. Grab a prebuilt APK from [Releases](../../releases) or build it yourself below.
+**EN.** Mihomet is an Android client for the [Mihomo](https://github.com/MetaCubeX/mihomo) core (`Clash.Meta` v1.19+) with a **Material 3 Expressive** interface. It supports both non-root VPN mode (`VpnService` + TUN/gVisor) and root transparent proxying (iptables/nftables), conversion of supported subscription formats (Base64, Clash YAML, sing-box JSON, Xray JSON, share-link URIs incl. VLESS/Reality, VMess, SS/SS2022, Trojan, Hysteria 1/2, TUIC, Snell, WireGuard), per-app proxy, live traffic charts, a true AMOLED theme, and RU/EN localization. Grab a prebuilt APK from [Releases](https://github.com/mihomet/mihomet/releases) or build it yourself below.
 
 **RU.** Русская версия этого README: [README.ru.md](README.ru.md).
 
@@ -18,15 +18,15 @@ Bring your own subscription or configuration; Mihomet does not provide VPN serve
 > [v1.3.10](https://github.com/mihomet/mihomet/releases/tag/v1.3.10). See the
 > [changelog](CHANGELOG.md) for the release history and compatibility notes.
 
-> **Project status.** Version **1.3.10** builds on the restored working baseline with verified UI corrections. Automated checks cover API 26 and API 35; physical ARM64 installation, launch and clean root-service shutdown were also checked. Full physical-device VPN roaming and root/TProxy traffic coverage remains incomplete.
+> **Project status.** Stable **1.3.10** was checked against GitHub Releases on December 11, 2026. The release updates Xray/Happ group conversion, the shared app mark and root-mode controls; the bundled core pin remains `core-v1.19.34-mihomet.1`. Earlier API 26/API 35 and physical-device checks have the limits documented below; these release notes do not establish full VPN roaming or root/TProxy traffic coverage.
 
 ---
 
 ## ⚡ Key features
 
 - **Two operating modes:**
-  - **Non-Root (VPN):** the standard Android `VpnService` with a TUN/gVisor stack (no root required).
-  - **Root (TProxy):** transparent proxying via `iptables` / `nftables` with minimal battery overhead.
+  - **No Root (VPN):** the standard Android `VpnService` with a TUN/gVisor stack (no root required).
+  - **Root (TProxy):** transparent proxying via `iptables` / `nftables` on rooted devices with compatible firmware.
 - **Material 3 Expressive interface:**
   - Native expressive navigation, button groups, floating controls and loading indicators; Material You on fresh installs.
   - A true deep **AMOLED theme** (pure OLED `#000000` with neutral graphite containers and no color tint).
@@ -58,7 +58,7 @@ Bring your own subscription or configuration; Mihomet does not provide VPN serve
   - VPN and root mode accept only physical networks with Internet capability; VPN interfaces are never selected as their own upstream. Wi-Fi/mobile changes refresh routing and close stale core connections.
   - Readiness requires a usable controller response (and TUN-enabled `/configs` in VPN mode), not merely a live process or PID. Watchdogs keep a bounded restart budget until the core is stable.
   - The VPN wake lock is held for the active session and released during teardown; OEM/root recovery paths remain fail-closed.
-- **Big-client reliability:**
+- **Recovery and background refresh:**
   - Core watchdog: a crashed mihomo restarts automatically with backoff (VPN and root daemon).
   - Background subscription auto-refresh by `profile-update-interval` (WorkManager).
   - Always-on VPN: system service restarts and `onRevoke` are handled correctly.
@@ -73,7 +73,7 @@ Bring your own subscription or configuration; Mihomet does not provide VPN serve
   - LAN access disabled; subscription URLs and headers are encrypted (AndroidKeyStore). New secret writes fail when encryption is unavailable; existing legacy data remains readable for migration. Panel URL migrations stay on the same scheme/host/effective port; changing origin requires an explicit URL edit.
   - External-link imports require explicit confirmation; panel hints (auto-select profile, per-app routing, mode switch) apply only after user consent.
   - The core binary is a patched build from [mihomet/core](https://github.com/mihomet/core), verified by sha256. In-app root-daemon updates additionally require a signed manifest and roll back on failure; VPN mode uses the core bundled in the APK.
-  - Development (not in the tagged 1.3.9 APK): root-core updates also enforce the
+  - Included in stable 1.3.10: root-core updates also enforce the
     signed minimum app version and run an isolated config/API/WebSocket/local
     forwarding check before replacing the installed binary. This checks client
     integration, not every transport or physical-device VPN/TProxy behavior.
@@ -112,7 +112,7 @@ profile names shown are synthetic test data.
 
 ## ⬇️ Download
 
-Grab a prebuilt APK from the [Releases](../../releases) page or build it yourself (below). Releases contain per-ABI APKs — most devices need `arm64-v8a`.
+Grab a prebuilt APK from the [Releases](https://github.com/mihomet/mihomet/releases) page or build it yourself (below). Releases contain per-ABI APKs — most devices need `arm64-v8a`.
 
 > GitHub Releases is the distribution channel for the project's signed APKs.
 
@@ -178,7 +178,7 @@ The GitHub release workflows keep the keystore in the `KEYSTORE_BASE64` reposito
   November 30, 2026; this does not establish full VPN roaming or root/TProxy
   traffic coverage across devices.
 - **Do not use it on your primary phone** for banking or work data. Use a separate profile/device, a throwaway subscription, and avoid the root mode.
-- Verify APKs: the per-release SHA-256 table and the certificate fingerprint `b85405a2fae2ef6df0ce370f8a89d6d68e1216380f919def5b32e060ae3110f4`.
+- Verify APKs against the [file SHA-256 values](https://api.github.com/repos/mihomet/mihomet/releases/tags/v1.3.10) from GitHub Release assets and the project signing-certificate fingerprint `b85405a2fae2ef6df0ce370f8a89d6d68e1216380f919def5b32e060ae3110f4`.
 - An `x-hwid` device header (a stable device identifier) is sent by default — if you distrust your panel, disable it in Settings → Subscriptions.
 
 ## ⚖️ License

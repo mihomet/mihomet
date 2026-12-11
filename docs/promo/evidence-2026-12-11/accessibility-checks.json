@@ -1,0 +1,58 @@
+{
+  "checked_at": "2026-12-11T18:25:50.760Z",
+  "scope": "Computed text/background contrast; 200% text-size stress; 320 CSS px reflow covered separately. No screen-reader claim.",
+  "contrast": [
+    {
+      "path": "/",
+      "count": 126,
+      "minimum": 7.69,
+      "failures": []
+    },
+    {
+      "path": "/en/",
+      "count": 126,
+      "minimum": 7.69,
+      "failures": []
+    },
+    {
+      "path": "/quick-start.html",
+      "count": 121,
+      "minimum": 8.53,
+      "failures": []
+    },
+    {
+      "path": "/en/quick-start.html",
+      "count": 121,
+      "minimum": 8.53,
+      "failures": []
+    }
+  ],
+  "text_resize": [
+    {
+      "path": "/",
+      "width": 1280,
+      "docWidth": 1280,
+      "overflow": []
+    },
+    {
+      "path": "/en/",
+      "width": 1280,
+      "docWidth": 1280,
+      "overflow": []
+    },
+    {
+      "path": "/quick-start.html",
+      "width": 1280,
+      "docWidth": 1280,
+      "overflow": []
+    },
+    {
+      "path": "/en/quick-start.html",
+      "width": 1280,
+      "docWidth": 1280,
+      "overflow": []
+    }
+  ],
+  "failures": [],
+  "passed": true
+}

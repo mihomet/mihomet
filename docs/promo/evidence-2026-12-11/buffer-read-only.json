@@ -1,0 +1,19 @@
+{
+  "checked_at": "2026-12-11T18:20:40.864441+00:00",
+  "operation": "get_post (read-only)",
+  "id": "6b1bd044c7ae215a67564a54",
+  "status": "scheduled",
+  "dueAt": "2026-12-12T07:00:00.000Z",
+  "schedule_local": "2026-12-12T12:00:00+05:00",
+  "timezone": "Asia/Yekaterinburg",
+  "channelId": "6b125a808541f09ecb3e7904",
+  "assetId": "6b1bd041020278f531e28ed6",
+  "durationMs": 20000,
+  "thumbnailOffsetMs": 1600,
+  "updatedAt": "2026-12-11T10:28:20.055Z",
+  "schedulingType": "automatic",
+  "shareMode": "customScheduled",
+  "sentAt": null,
+  "mutation_performed": false,
+  "scope": "Existing accepted post only. No new posts, uploads, schedule or account changes."
+}

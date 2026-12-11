@@ -26,16 +26,17 @@
 <div class="wrap">
   <header>
     <a class="brand" href="./" translate="no" aria-label="Mihomet — главная"><img src="site-assets/logo.png" alt="" width="44" height="44">Mihomet</a>
-    <nav aria-label="Основное меню"><a href="#start">Как начать</a><a class="desktop" href="https://github.com/mihomet/mihomet">GitHub</a><a class="language" href="en/" lang="en" hreflang="en">English</a></nav>
+    <nav aria-label="Основное меню"><a href="#start">Как начать</a><a class="desktop" href="#downloads">Скачать</a><a class="desktop" href="https://github.com/mihomet/mihomet">GitHub</a><a class="language" href="en/" lang="en" hreflang="en">English</a></nav>
   </header>
-  <main id="main">
+  <main id="main" tabindex="-1">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
+        <p class="eyebrow">Android-клиент · стабильная <a href="https://github.com/mihomet/mihomet/releases/tag/v1.3.10" translate="no">1.3.10</a></p>
         <h1 id="hero-title">Разные подписки.<br>Понятный импорт.</h1>
         <p class="lead"><span translate="no">Xray</span>, <span translate="no">sing-box</span>, <span translate="no">Clash</span> и ссылки — в одном Android-клиенте на <span translate="no">Mihomo</span>. Конвертер покажет, что удалось перенести и какие параметры требуют внимания.</p>
         <p class="platform">Android 8+ <span aria-hidden="true">/</span> Без обязательного root <span aria-hidden="true">/</span> Открытый код</p>
         <div class="actions"><a class="button primary" href="https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk">Скачать для Android <span aria-hidden="true">↓</span></a><a class="text-action" href="#start">Как начать</a></div>
-        <p class="small">Стабильная 1.3.10, ARM64, около 30&nbsp;МБ.<br><a href="#downloads">APK для других устройств</a></p>
+        <p class="small">Стабильная 1.3.10 · ARM64 · 30,1&nbsp;МБ.<br><a href="#downloads">APK для других устройств</a></p>
         <p class="requirement">Нужна своя подписка или конфигурация.<br><span translate="no">Mihomet</span> не предоставляет серверы.</p>
       </div>
       <figure class="conversion-desk" aria-labelledby="conversion-caption">
@@ -60,19 +61,27 @@
     <section class="section converter-section" aria-labelledby="converter">
       <div class="section-intro"><h2 id="converter">Видно, что перенеслось.<br>И что требует внимания.</h2><p>У сервисов разные настройки. Поэтому важен не только список серверов, но и результат конвертации.</p></div>
       <dl class="capabilities">
-        <div><dt>Разные источники</dt><dd>Подписки по ссылке, Base64/URI-списки, Clash YAML, Xray и sing-box JSON. Собственные параметры панели могут влиять на совместимость.</dd></div>
+        <div><dt>Разные источники</dt><dd>URL подписки, URI/Base64-списки, Clash/Mihomo YAML, Xray/Happ и sing-box JSON, файлы WireGuard/AmneziaWG. Переносятся поддерживаемые параметры; формат сам по себе не гарантирует совместимость.</dd></div>
         <div><dt>Отчёт о переносе</dt><dd>Проверьте импортированные узлы, правила и замечания. Если что-то не перенеслось, отчёт поможет объяснить проблему разработчику.</dd></div>
-        <div><dt>VPN без root</dt><dd>Выбирайте приложения для проксирования и тему оформления. Для опытных пользователей есть дополнительный root/TProxy-режим.</dd></div>
+        <div><dt>VPN без root</dt><dd>Обычный VPN-режим не требует root. Можно настроить исключения приложений и выбрать светлую, тёмную или AMOLED-тему. Root/TProxy — отдельный режим для устройств с root-доступом.</dd></div>
       </dl>
+    </section>
+    <section class="section" aria-labelledby="modes" id="connection-modes">
+      <div class="section-intro"><p class="eyebrow">Два режима, одна подписка</p><h2 id="modes">Для первого подключения<br>root не нужен.</h2><p>Режим выбирается в настройках. Он определяет способ проксирования, а не добавляет серверы.</p></div>
+      <div class="mode-options">
+        <article><span class="mode-label">Для обычного запуска</span><h3>Без Root (VPN)</h3><p>Подтвердите системный запрос Android на VPN. Root-доступ, Magisk и KernelSU этому режиму не нужны.</p><p class="small">Если другой VPN уже работает, сначала выберите, какой клиент должен использовать VPN Android.</p></article>
+        <article><span class="mode-label">Для опытных пользователей</span><h3>Root (TProxy)</h3><p>Требует root-доступа и совместимой прошивки. Использует прозрачное проксирование через iptables/nftables.</p><p class="small">Это дополнительный режим. Наличие root не означает, что его нужно включать для первого запуска.</p></article>
+      </div>
     </section>
     <section class="section" aria-labelledby="start">
       <h2 id="start">От APK до первого подключения.</h2>
       <ol class="steps">
         <li><h3>Установите Mihomet</h3><p>Для большинства современных телефонов нужен ARM64. Разрешите установку APK для браузера или файлового менеджера, которым открываете файл.</p></li>
         <li><h3>Добавьте свою подписку</h3><p>Скопируйте ссылку своего сервиса. Откройте «Подписки» → «Импорт из буфера», подтвердите импорт и проверьте отчёт. Выберите нужный профиль.</p></li>
-        <li><h3>Выберите сервер и подключитесь</h3><p>Откройте «Серверы», выберите узел или группу подписки. На главном экране нажмите кнопку подключения и подтвердите системный запрос VPN.</p></li>
+        <li><h3>Выберите сервер и подключитесь</h3><p>Выберите «Без Root (VPN)» в настройках, затем узел или группу в «Серверах». Нажмите подключение на главном экране, подтвердите запрос Android и проверьте нужный сайт или приложение.</p></li>
       </ol>
-      <p><a href="https://github.com/mihomet/mihomet/blob/main/docs/quick-start.ru.md">Подробная инструкция и решение частых проблем</a></p>
+      <p class="connection-check"><strong>Импорт — ещё не подключение.</strong> Отчёт описывает перенос конфигурации. Значок VPN и результат ping не заменяют проверку нужного сайта или приложения.</p>
+      <p><a href="quick-start.html">Подробная инструкция и решение частых проблем →</a></p>
       <details class="import-demo" id="import-demo">
         <summary>Посмотреть импорт из буфера — 24 секунды</summary>
         <div class="demo-content">
@@ -95,19 +104,24 @@
     </section>
     <section class="section" id="downloads" aria-labelledby="download-title">
       <h2 id="download-title">Выберите свой APK.</h2>
-      <p>Все файлы ниже — подписанные APK стабильной 1.3.10 из GitHub Releases. Не удаляйте уже установленное приложение ради обновления: при несовпадении подписи сначала проверьте источник сборки.</p>
+      <p>Прямые загрузки стабильной 1.3.10 с официального GitHub Releases. Если архитектура неизвестна, начните с ARM64 для современного телефона; при ошибке уточните ABI своего устройства. Обновление устанавливается поверх приложения — при ошибке подписи сначала проверьте источник APK, сохранив данные.</p>
       <ul class="download-options">
-        <li><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk"><strong translate="no">ARM64</strong><span>Большинство современных телефонов</span><span class="download-arrow" aria-hidden="true">↓</span></a></li>
-        <li><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-armeabi-v7a.apk"><strong translate="no">ARMv7</strong><span>Старые 32-битные устройства</span><span class="download-arrow" aria-hidden="true">↓</span></a></li>
-        <li><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-x86_64.apk"><strong translate="no">x86_64</strong><span>Эмуляторы и устройства Intel</span><span class="download-arrow" aria-hidden="true">↓</span></a></li>
+        <li><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk"><strong translate="no">ARM64<small>arm64-v8a · 30,1 МБ</small></strong><span>Большинство современных телефонов</span><span class="download-arrow" aria-hidden="true">↓</span></a></li>
+        <li><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-armeabi-v7a.apk"><strong translate="no">ARMv7<small>armeabi-v7a · 30,4 МБ</small></strong><span>Старые 32-битные устройства</span><span class="download-arrow" aria-hidden="true">↓</span></a></li>
+        <li><a href="https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-x86_64.apk"><strong translate="no">x86_64<small>x86_64 · 31,7 МБ</small></strong><span>Эмуляторы и устройства Intel</span><span class="download-arrow" aria-hidden="true">↓</span></a></li>
       </ul>
-      <p><a href="https://github.com/mihomet/mihomet/releases/latest">Последний стабильный релиз и контрольные суммы</a></p>
+      <details class="checksums"><summary>SHA-256 файлов · сверить перед установкой</summary><p>Значения из GitHub Release API, проверены 11 декабря 2026. Сравнивайте с SHA-256 скачанного файла; контрольная сумма проверяет совпадение файла, а не безопасность приложения.</p><dl>
+        <div><dt translate="no">arm64-v8a</dt><dd><code>c21e0d357dbed89c489bda74ccd74b84e81efb45f88be667782363f83be2ccaa</code></dd></div>
+        <div><dt translate="no">armeabi-v7a</dt><dd><code>a77ace52e95d9a0daf0fcac3f39701b51f92fbc9c50e4a2fed2753acce45eded</code></dd></div>
+        <div><dt translate="no">x86_64</dt><dd><code>dc291cf1db852341f41ac531e0334284b90cb1967f4026d4decba4e444c5fd6d</code></dd></div>
+      </dl></details>
+      <p><a href="https://github.com/mihomet/mihomet/releases/tag/v1.3.10">Открыть официальный релиз 1.3.10</a></p>
     </section>
     <section class="section" aria-labelledby="questions">
       <h2 id="questions">Перед установкой.</h2>
       <details><summary>Это бесплатный VPN с серверами?</summary><p>Это открытый Android-клиент для ядра Mihomo. Собственные серверы и подписки в комплект не входят. Нужна конфигурация от вашего сервиса или вашего сервера.</p></details>
       <details><summary>Перенесётся ли моя подписка без изменений?</summary><p>Это зависит от формата, настроек панели и возможностей ядра. Xray и Mihomo не эквивалентны. Смотрите отчёт о конвертации и <a href="https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.ru.md">ограничения версии 1.3.10</a>; сложные стратегии балансировки и отдельные транспорты могут требовать другой конфигурации.</p></details>
-      <details><summary>Что делать, если импорт или подключение не работают?</summary><p>Укажите версию приложения, Android, VPN/root-режим, формат подписки и ожидаемый результат. Перед отправкой отчёта уберите секреты. Не публикуйте ссылку подписки или исходный конфиг с ключами. <a href="https://github.com/mihomet/mihomet/issues/new/choose">Сообщить о проблеме на GitHub ↗</a></p></details>
+      <details><summary>Что делать, если импорт или подключение не работают?</summary><p>Начните с <a href="quick-start.html#troubleshooting">проверок по шагам</a>. Для отзыва достаточно версии приложения, Android и результата: «установил», «импортировал», «подключился» или «остановился на шаге». Обычный отчёт не включает исходник; всё равно проверьте его и снимки перед отправкой. Ссылки подписок, UUID, пароли, ключи и HWID публично не нужны. <a href="https://github.com/mihomet/mihomet/issues/new/choose">Сообщить о проблеме на GitHub ↗</a></p></details>
       <details><summary>Что известно о безопасности?</summary><p>Проект экспериментальный, код сгенерирован ИИ. Независимого аудита безопасности не было. Не используйте для банковских и рабочих данных на основном телефоне; для проверки подойдут отдельное устройство/профиль и тестовая подписка. <a href="https://github.com/mihomet/mihomet#-trust--threat-model-read-before-installing">Модель угроз и проверка APK ↗</a></p></details>
     </section>
     <section class="section feedback-section" aria-labelledby="follow">
@@ -117,7 +131,7 @@
       <p class="small">Публичная форма GitHub, нужен аккаунт. Не указывайте ссылку подписки и ключи.</p>
     </section>
   </main>
-  <footer><p>Mihomet · Android-клиент для Mihomo · GPL-3.0</p><p><a href="https://github.com/mihomet/mihomet">Исходники</a><a href="https://github.com/mihomet/mihomet/blob/main/SECURITY.md">Безопасность</a><a href="en/" lang="en">English</a></p></footer>
+  <footer><p>Mihomet · Android-клиент для Mihomo · GPL-3.0</p><p><a href="https://github.com/mihomet/mihomet">Исходники</a><a href="https://github.com/mihomet/mihomet/blob/main/SECURITY.md">Безопасность</a><a href="en/" lang="en" hreflang="en">English</a></p></footer>
 </div>
 </body>
 </html>
