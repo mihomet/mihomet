@@ -191,7 +191,9 @@ class DashboardViewModel(
                         return@launch
                     }
                 }
-                MihometVpnService.start(context)
+                if (!MihometVpnService.start(context)) {
+                    _uiState.update { it.copy(isConnecting = false, isDisconnecting = false) }
+                }
             }
         }
     }

@@ -236,18 +236,7 @@ class WidgetBoundHostInstrumentedTest {
             for ((index, color) in listOf(Color.rgb(185, 25, 50), Color.rgb(15, 100, 230)).withIndex()) {
                 val old = context.getColor(android.R.color.system_accent1_600)
                 val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
-                val colorsReceived = java.util.concurrent.CountDownLatch(1)
-                val listener = WallpaperManager.OnColorsChangedListener { _, which ->
-                    if (which and WallpaperManager.FLAG_SYSTEM != 0) colorsReceived.countDown()
-                }
-                wallpaper.addOnColorsChangedListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
-                try {
-                    wallpaper.setBitmap(bitmap)
-                    assertTrue("No actual wallpaper color callback", colorsReceived.await(10, TimeUnit.SECONDS))
-                } finally {
-                    wallpaper.removeOnColorsChangedListener(listener)
-                    bitmap.recycle()
-                }
+                WallpaperColorsApi27.setAndAwait(wallpaper, bitmap)
                 // Android15 defers a second background color event until screen-off.
                 shell("input keyevent 223")
                 val sleeping = SystemClock.uptimeMillis() + 5000
@@ -308,6 +297,25 @@ class WidgetBoundHostInstrumentedTest {
             assertNotEquals(palettes[0], palettes[1])
             assertEquals(160, evidence.length())
         } finally { instrumentation.uiAutomation.dropShellPermissionIdentity() }
+    }
+
+    /** Keep API27 callback signatures out of the test class reflected by JUnit on API26. */
+    @androidx.annotation.RequiresApi(27)
+    private object WallpaperColorsApi27 {
+        fun setAndAwait(wallpaper: WallpaperManager, bitmap: Bitmap) {
+            val colorsReceived = java.util.concurrent.CountDownLatch(1)
+            val listener = WallpaperManager.OnColorsChangedListener { _, which ->
+                if (which and WallpaperManager.FLAG_SYSTEM != 0) colorsReceived.countDown()
+            }
+            wallpaper.addOnColorsChangedListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+            try {
+                wallpaper.setBitmap(bitmap)
+                assertTrue("No actual wallpaper color callback", colorsReceived.await(10, TimeUnit.SECONDS))
+            } finally {
+                wallpaper.removeOnColorsChangedListener(listener)
+                bitmap.recycle()
+            }
+        }
     }
 
     private fun phase(mode: RunningService, phase: ConnectionPhase) {

@@ -50,41 +50,6 @@ class WidgetActionInstrumentedTest {
         settings.updateRootMode(previousRoot)
     }
 
-    @Test fun actualServiceHandlersRejectForeignConnectedPendingAndStoppingOwnersBeforeLaunchingWork() {
-        for ((owner, rejected) in listOf(RunningService.ROOT to RunningService.VPN,
-                RunningService.VPN to RunningService.ROOT)) {
-            for (phase in listOf(ConnectionPhase.CONNECTED, ConnectionPhase.CONNECTING, ConnectionPhase.DISCONNECTING)) {
-                ServiceState.stopService(RunningService.NONE)
-                if (phase == ConnectionPhase.CONNECTING) ServiceState.setStarting(owner) else ServiceState.setRunning(owner)
-                if (phase == ConnectionPhase.DISCONNECTING) ServiceState.setStopping(owner)
-                val service: android.app.Service = if (rejected == RunningService.VPN) MihometVpnService() else RootTProxyService()
-                try {
-                    val action = if (rejected == RunningService.VPN) MihometVpnService.ACTION_START else RootTProxyService.ACTION_START
-                    assertEquals(android.app.Service.START_NOT_STICKY, service.onStartCommand(Intent(action), 0, 1))
-                    assertEquals(owner, ServiceState.connectionService)
-                    assertEquals(phase, ServiceState.connectionPhase.value)
-                    val startup = service.javaClass.getDeclaredField("startJob").apply { isAccessible = true }
-                    assertNull("Rejected $rejected START launched startup work", startup.get(service))
-                    val teardownFlag = if (rejected == RunningService.VPN) "ownsSession" else "needsTeardown"
-                    assertFalse("Rejected $rejected START armed teardown", service.javaClass.getDeclaredField(teardownFlag)
-                        .apply { isAccessible = true }.getBoolean(service))
-                    service.onDestroy()
-                    assertEquals(owner, ServiceState.connectionService)
-                    assertEquals(phase, ServiceState.connectionPhase.value)
-                } finally {
-                    val scope = service.javaClass.getDeclaredField("serviceScope").apply { isAccessible = true }
-                        .get(service) as kotlinx.coroutines.CoroutineScope
-                    scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
-                }
-            }
-            ServiceState.stopService(owner)
-            assertTrue("Fully completed $owner stop did not admit $rejected", ServiceState.setStarting(rejected))
-            ServiceState.stopService(owner)
-            assertEquals(rejected, ServiceState.connectionService)
-            ServiceState.stopService(rejected)
-        }
-    }
-
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun ownedRootDestroyRejectsReplacementBeforeQueuedCleanupWhileForeignDestroyIsANoOp() = runTest {
         for (owns in listOf(false, true)) {

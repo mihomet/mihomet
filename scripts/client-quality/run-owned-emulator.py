@@ -200,19 +200,27 @@ try:
                     runtime=adb('logcat','-d','-v','threadtime','-s','MihometWidget:*','RootTProxy:*').stdout
                     connect='true' if mode=='VPN' else 'false'
                     decoded=any(f'toggle mode={mode} connect={connect} pid={pid}' in runtime for pid in new_pids)
-                    delivered=mode!='ROOT' or any(f'ROOT STOP accepted pid={pid}' in runtime for pid in new_pids)
+                    delivered=mode!='ROOT' or all(any(f'ROOT STOP {event} pid={pid}' in runtime for pid in new_pids) for event in ['accepted','finished'])
                     if after.get('rendered') and not after.get('progress') and decoded and delivered: break
             assert after and after.get('rendered') and not after.get('progress'), f'Cached busy action did not recover: {after}'
             new_pids=adb('shell','pidof','org.mihomet.app',check=False).stdout.split()
             assert new_pids and old_pid not in new_pids, f'App process was not recreated: {old_pid}, {new_pids}'
+            # A reset spinner must not conceal a crashed STOP followed by sticky START recovery.
+            recovered_pids=list(new_pids)
+            stability_deadline=time.monotonic()+10
+            while time.monotonic()<stability_deadline:
+                time.sleep(1)
+                assert adb('shell','pidof','org.mihomet.app',check=False).stdout.split()==recovered_pids, 'Recovered widget process crashed or restarted'
             runtime=adb('logcat','-d','-v','threadtime','-s','MihometApplication:*','MihometWidget:*','MihometVpn:*','RootTProxy:*','RootTProxyService:*','AndroidRuntime:*').stdout
             (output/f'{label}-runtime.log').write_text(runtime)
             connect='true' if mode=='VPN' else 'false'
             assert any(f'toggle mode={mode} connect={connect} pid={pid}' in runtime for pid in new_pids), 'Cached widget action did not preserve its rendered mode/action in the recreated process'
             if mode=='ROOT':
-                assert any(f'ROOT STOP accepted pid={pid}' in runtime for pid in new_pids), 'Rendered ROOT STOP never reached its actual recreated service handler (UI cleanup is insufficient)'
+                for event in ['accepted','finished']:
+                    assert any(f'ROOT STOP {event} pid={pid}' in runtime for pid in new_pids), f'Rendered ROOT STOP never {event} in its actual recreated service handler'
+            assert not any(f'Process: org.mihomet.app, PID: {pid}' in runtime for pid in new_pids), 'Recovered app PID has a fatal runtime exception'
             receipt={'case':label,'before':before,'after':after,'newAppPids':new_pids,'oldAppPid':old_pid,'passed':True,
-                'decodedModeAndActionInNewPid':True,'actualRootStopHandler':mode=='ROOT',
+                'decodedModeAndActionInNewPid':True,'actualRootStopHandler':mode=='ROOT','actualRootStopFinished':mode=='ROOT','recoveredPidStableSeconds':10,
                 'scope':'Cached RemoteViews PendingIntent after actual app process death; ROOT state is synthetic but STOP reaches the real service handler, no physical daemon/firewall claim'}
             report['recreation'].append(receipt)
             (output/f'{label}.json').write_text(json.dumps(receipt,indent=2)+'\n')

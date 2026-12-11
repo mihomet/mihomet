@@ -46,19 +46,22 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
         const val ACTION_START = "org.mihomet.app.action.VPN_START"
         const val ACTION_STOP = "org.mihomet.app.action.VPN_STOP"
 
-        fun start(context: Context) {
+        fun start(context: Context): Boolean {
+            if (VpnService.prepare(context) != null) {
+                android.util.Log.i("MihometVpn", "VPN START not dispatched: consent required")
+                ServiceState.stopService(org.mihomet.app.core.RunningService.VPN)
+                return false
+            }
             val intent = Intent(context, MihometVpnService::class.java).apply {
                 action = ACTION_START
             }
-            // startForegroundService (like RootTProxyService.start): the BootReceiver
-            // starts the service from the background, where a plain startService()
-            // throws IllegalStateException. The service always calls startForeground()
-            // from onCreate after consent, before command admission can reject it.
+            // Background callers need foreground delivery; the command handler acknowledges it.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
                 context.startService(intent)
             }
+            return true
         }
 
         fun stop(context: Context) {
@@ -79,6 +82,8 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     private val vpnMutex = Mutex()
     private var startJob: Job? = null
     private var ownsSession = false
+    @Volatile
+    private var foregroundStarted = false
 
     private val notifications by lazy {
         VpnNotificationController(this, serviceScope, apiClientProvider, settingsRepository)
@@ -98,14 +103,28 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
 
     override fun onCreate() {
         super.onCreate()
+        // The system may create this service only to bind its VPN interface.
         notifications.createChannel()
-        // Binding the VPN interface before user consent must not start a systemExempted FGS.
-        if (VpnService.prepare(this) == null) startForegroundWithNotification()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_START, null -> {
+        val action = intent?.action
+        if (action != null && action != ACTION_START && action != ACTION_STOP && action != SERVICE_INTERFACE) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        android.util.Log.d("MihometVpn", "VPN command action=$action startId=$startId pid=${android.os.Process.myPid()}")
+        if (VpnService.prepare(this) != null) {
+            android.util.Log.i("MihometVpn", "VPN command rejected: consent missing action=$action")
+            isStopping = true
+            ServiceState.stopService(org.mihomet.app.core.RunningService.VPN)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        // A real foreground command must be acknowledged even if another mode owns admission.
+        startForegroundWithNotification()
+        when (action) {
+            ACTION_START, SERVICE_INTERFACE, null -> {
                 if (isStopping || startJob?.isActive == true ||
                     (startJob != null && ServiceState.runningService.value == org.mihomet.app.core.RunningService.VPN)) {
                     return START_STICKY
@@ -116,7 +135,6 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                     return START_NOT_STICKY
                 }
                 ownsSession = true
-                startForegroundWithNotification()
                 startJob = serviceScope.launch { startVpn() }
             }
             ACTION_STOP -> {
@@ -125,6 +143,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                 // so the queued stopVpn() below never waits out the 15s budget.
                 if (ServiceState.connectionService !in listOf(org.mihomet.app.core.RunningService.NONE,
                         org.mihomet.app.core.RunningService.VPN)) {
+                    android.util.Log.d("MihometVpn", "VPN STOP rejected before teardown: connection owned")
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
@@ -135,15 +154,17 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                     vpnMutex.withLock {
                         stopVpn()
                     }
-                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopForegroundNotification()
                     stopSelf()
                 }
+                return START_NOT_STICKY
             }
         }
         return START_STICKY
     }
 
     private fun startForegroundWithNotification() {
+        if (foregroundStarted) return
         val notification = notifications.build(getString(R.string.vpn_notification_starting))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
@@ -154,6 +175,13 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
         } else {
             startForeground(VpnNotificationController.NOTIFICATION_ID, notification)
         }
+        foregroundStarted = true
+        android.util.Log.d("MihometVpn", "VPN foreground acknowledged pid=${android.os.Process.myPid()}")
+    }
+
+    private fun stopForegroundNotification() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        foregroundStarted = false
     }
 
     override fun onRevoke() {
@@ -168,7 +196,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             vpnMutex.withLock {
                 stopVpn()
             }
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopForegroundNotification()
             stopSelf()
         }
         super.onRevoke()
@@ -386,10 +414,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             // Release whatever was already acquired (TUN interface, wake lock) so a
             // failed start (e.g. broken profile with no last known-good config)
             // does not leak resources until the next start attempt.
-            cleanupVpnResources()
-            ServiceState.stopService(org.mihomet.app.core.RunningService.VPN)
-            notifications.update(getString(R.string.vpn_error, e.message ?: "null"))
-            e.printStackTrace()
+            abortStart(getString(R.string.vpn_error, e.message ?: "null"))
         }
     }
 
@@ -403,8 +428,9 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
      * and the user can dismiss it (same pattern as the readiness-fail path).
      */
     private fun abortStart(message: String) {
+        isStopping = true
         cleanupVpnResources()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopForegroundNotification()
         stopSelf()
         notifications.update(message, ongoing = false)
     }
@@ -424,7 +450,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     }
 
     override fun teardownForegroundService() {
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopForegroundNotification()
         stopSelf()
     }
 

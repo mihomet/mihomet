@@ -246,6 +246,9 @@ class ClientFirstConnectionInstrumentedTest {
             assertNotEquals(marker, after.optString("body"))
             evidence.put("afterStop", after)
 
+            stage = "consented-bind-and-foreign-vpn-commands"
+            evidence.put("consentedVpnLifecycle", VpnServiceLifecycleChecks.rejectConsentedForegroundCommandsForSyntheticRoot(context))
+
             stage = "actual-widget-start-stop"
             widgetHost("widget-bind", tap = false)
             val startTap = widgetHost("widget-connect", tap = true)

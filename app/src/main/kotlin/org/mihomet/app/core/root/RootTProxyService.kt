@@ -227,9 +227,11 @@ class RootTProxyService : Service(), KoinComponent {
                 val completion = teardownCompleted
                 serviceScope.launch {
                     stopProxy(completion)
+                    android.util.Log.d("RootTProxy", "ROOT STOP finished pid=${android.os.Process.myPid()}")
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
+                return START_NOT_STICKY
             }
 
         }

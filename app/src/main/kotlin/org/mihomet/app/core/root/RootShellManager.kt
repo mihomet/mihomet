@@ -5,15 +5,6 @@ import org.mihomet.app.core.CoreConstants
 
 object RootShellManager {
 
-    init {
-        Shell.enableVerboseLogging = false
-        Shell.setDefaultBuilder(
-            Shell.Builder.create()
-                .setFlags(Shell.FLAG_REDIRECT_STDERR)
-                .setTimeout(10)
-        )
-    }
-
     fun isRootAvailable(): Boolean {
         return runCatching {
             Shell.isAppGrantedRoot() == true ||
