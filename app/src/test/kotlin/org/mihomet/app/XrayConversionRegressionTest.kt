@@ -245,6 +245,25 @@ class XrayConversionRegressionTest {
         }
     }
 
+    @Test fun `balancer membership survives arbitrary prefixes and pool sizes`() {
+        for (prefix in listOf("europe-", "pool.+[a]-", "узлы-", "東京-")) {
+            for (count in listOf(1, 2, 7, 11, 37)) {
+                val members = (1..count).map { "$prefix$it" }
+                val nodes = members.mapIndexed { index, tag -> node(tag, "credential-$index") } + node("independent", "separate")
+                val source = config(nodes.joinToString(","),
+                    """, "routing":{"balancers":[{"tag":"chosen pool","selector":["$prefix"],"strategy":{"type":"leastPing"}}]}""")
+                val result = outcome(source)
+                val output = Yaml().load<Map<String, Any>>(result.yaml)
+                val groups = output["proxy-groups"] as List<Map<String, Any>>
+                assertEquals(members, groups.first { it["name"] == "chosen pool" }["proxies"])
+                assertEquals(listOf("chosen pool", "independent"), groups.first { it["name"] == "PROXY" }["proxies"])
+                assertEquals(count + 1, result.report!!.importedNodes)
+                assertEquals(0, result.report.duplicateNodes)
+                assertTrue(org.mihomet.app.data.subs.ProfileValidation.isValid(result.yaml))
+            }
+        }
+    }
+
     @Test fun `balancer members and duplicate aliases stay inside the balancer`() {
         val tiers = (9..11).joinToString(",") { index ->
             node("TIER1-$index", "credential-$index").replace("example.com", "node-$index.example.com")

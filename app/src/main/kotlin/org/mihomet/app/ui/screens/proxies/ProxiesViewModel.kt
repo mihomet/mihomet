@@ -14,7 +14,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.mihomet.app.R
-import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.resolveSelectedProxyName
@@ -130,7 +129,7 @@ class ProxiesViewModel(
     }
 
     fun loadServers() {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val profile = profileDao.getSelectedProfile()
@@ -140,13 +139,12 @@ class ProxiesViewModel(
                     context.assets.open("default_config.yaml").bufferedReader().use { it.readText() }
                 }
 
-                // 1. Parse offline nodes
-                parsedNodes = NodePingTester.parseNodesFromYaml(rawYaml)
-                val nodeMap = parsedNodes.associateBy { it.name }
+                val settings = settingsRepository.settingsFlow.first()
+                val runtimeYaml = ConfigGenerator.generateRuntimeConfig(rawYaml, settings)
+                parsedNodes = NodePingTester.parseNodesFromYaml(runtimeYaml)
 
-                // 2. Parse YAML groups
-                val yaml = Yaml()
-                val parsed = runCatching { yaml.load<Map<String, Any>>(rawYaml) }.getOrNull()
+                // Show the same groups, pool and defaults that the running core receives.
+                val parsed = Yaml().load<Map<String, Any>>(runtimeYaml)
                 val rawGroups = parsed?.get("proxy-groups") as? List<*>
 
                 val groupsList = mutableListOf<ProxyGroupUiModel>()
@@ -183,29 +181,6 @@ class ProxiesViewModel(
                     )
                 }
 
-                // Synthesize AUTO group if subscription lacks balancer and auto balancer is enabled
-                val settings = settingsRepository.settingsFlow.first()
-                if (autoGroupSet.isEmpty() && settings.autoBalancerEnabled && parsedNodes.size >= 2) {
-                    val excludes = settings.autoBalancerExcludes.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                    val pool = parsedNodes.map { it.name }.filter { name -> excludes.none { name.contains(it, ignoreCase = true) } }
-                    if (pool.size >= 2) {
-                        autoGroupSet.add(CoreConstants.AUTO_GROUP_NAME)
-                        val selectorGroup = groupsList.firstOrNull { it.type == "select" || it.type == "selector" }
-                        if (selectorGroup != null) {
-                            val updatedNodes = if (settings.autoBalancerPreferDefault) {
-                                listOf(CoreConstants.AUTO_GROUP_NAME) + selectorGroup.nodeNames
-                            } else {
-                                selectorGroup.nodeNames + CoreConstants.AUTO_GROUP_NAME
-                            }
-                            val idx = groupsList.indexOf(selectorGroup)
-                            groupsList[idx] = selectorGroup.copy(
-                                nodeNames = updatedNodes,
-                                selectedNode = if (settings.autoBalancerPreferDefault) CoreConstants.AUTO_GROUP_NAME else selectorGroup.selectedNode
-                            )
-                        }
-                    }
-                }
-
                 val defaultGroup = groupsList.firstOrNull { it.type == "select" || it.type == "selector" }
                     ?: groupsList.first()
 
@@ -217,7 +192,7 @@ class ProxiesViewModel(
                     serverItems.add(
                         ServerNodeItem(
                             name = autoName,
-                            type = "URL-TEST",
+                            type = groupsList.first { it.name == autoName }.type.uppercase(),
                             isAutoSelect = true
                         )
                     )

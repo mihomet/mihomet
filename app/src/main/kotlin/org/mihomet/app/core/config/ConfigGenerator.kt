@@ -343,9 +343,10 @@ object ConfigGenerator {
             g
         }?.toMutableList() ?: mutableListOf()
 
-        if (groupsList.isEmpty() && realProxyNames.isNotEmpty()) {
+        val createsFallbackGroup = groupsList.isEmpty() && realProxyNames.isNotEmpty()
+        if (createsFallbackGroup) {
             val mainGroup = mutableMapOf<String, Any>(
-                "name" to "PROXY",
+                "name" to availableGroupName("PROXY", realProxyNames.toSet()),
                 "type" to "select",
                 "udp" to true,
                 "proxies" to realProxyNames
@@ -367,8 +368,10 @@ object ConfigGenerator {
                     .filter { it.isNotEmpty() }
                 val pool = realProxyNames.filter { name -> excludes.none { name.contains(it, ignoreCase = true) } }
                 if (pool.size >= 2) {
+                    val occupiedNames = (realProxyNames + groupsList.map { it["name"]?.toString() }).toSet()
+                    val autoName = availableGroupName(CoreConstants.AUTO_GROUP_NAME, occupiedNames.filterNotNull().toSet())
                     val autoGroup = mutableMapOf<String, Any>(
-                        "name" to CoreConstants.AUTO_GROUP_NAME,
+                        "name" to autoName,
                         "type" to "url-test",
                         "udp" to true,
                         "url" to settings.testUrl.ifBlank { CoreConstants.AUTO_PROBE_URL },
@@ -376,14 +379,12 @@ object ConfigGenerator {
                         "tolerance" to CoreConstants.AUTO_PROBE_TOLERANCE_MS,
                         "proxies" to pool
                     )
-                    val fallbackProxy = groupsList.firstOrNull {
-                        it["name"] == "PROXY" && it["type"] == "select"
-                    }
+                    val fallbackProxy = groupsList.firstOrNull().takeIf { createsFallbackGroup }
                     if (fallbackProxy != null) {
                         // App-generated fallback group: AUTO leads the list (default pick).
                         val list = (fallbackProxy["proxies"] as? List<*>)?.toMutableList()
                             ?: mutableListOf()
-                        list.add(0, CoreConstants.AUTO_GROUP_NAME)
+                        list.add(0, autoName)
                         fallbackProxy["proxies"] = list
                     } else {
                         // Panel-provided select groups: offer AUTO without hijacking
@@ -393,9 +394,9 @@ object ConfigGenerator {
                                 val list = (g["proxies"] as? List<*>)?.toMutableList()
                                     ?: mutableListOf()
                                 if (settings.autoBalancerPreferDefault) {
-                                    list.add(0, CoreConstants.AUTO_GROUP_NAME)
+                                    list.add(0, autoName)
                                 } else {
-                                    list.add(CoreConstants.AUTO_GROUP_NAME)
+                                    list.add(autoName)
                                 }
                                 g["proxies"] = list
                             }
@@ -472,4 +473,7 @@ object ConfigGenerator {
         }
         return dst
     }
+    private fun availableGroupName(base: String, occupied: Set<String>): String =
+        generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base ($it)" }.first { it !in occupied }
+
 }
