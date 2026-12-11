@@ -1,0 +1,106 @@
+{
+  "checked_at": "2026-12-11T18:50:59.449484+00:00",
+  "phase": "draft",
+  "scope": "Whole complete low-resolution files, stream/geometry/duration and complete video+audio decode. Final masters retain separate gates.",
+  "items": [
+    {
+      "id": "01-subscription-url",
+      "sha256": "cab01950a981dd50ee455e1e5fba590820aaf5271d7142903ca326ef01ec4d6d",
+      "duration": 20.011,
+      "checks": {
+        "duration": true,
+        "geometry": true,
+        "fps": true,
+        "frames": true,
+        "stereo48k": true,
+        "fullDecode": true
+      },
+      "passed": true
+    },
+    {
+      "id": "02-native-format",
+      "sha256": "57e5a20d565d349bd1459660e73d666e9483fc33976a83af6004536655a4cddf",
+      "duration": 20.011,
+      "checks": {
+        "duration": true,
+        "geometry": true,
+        "fps": true,
+        "frames": true,
+        "stereo48k": true,
+        "fullDecode": true
+      },
+      "passed": true
+    },
+    {
+      "id": "03-read-report",
+      "sha256": "3d10547cfbf7b8605581a87590434125b833f5498a6d30c771c1be80e2687f8c",
+      "duration": 20.011,
+      "checks": {
+        "duration": true,
+        "geometry": true,
+        "fps": true,
+        "frames": true,
+        "stereo48k": true,
+        "fullDecode": true
+      },
+      "passed": true
+    },
+    {
+      "id": "04-no-root",
+      "sha256": "9fe4546498126b180fb413853f313475d72146bd55d627d393d2ad7b2dcd1469",
+      "duration": 20.011,
+      "checks": {
+        "duration": true,
+        "geometry": true,
+        "fps": true,
+        "frames": true,
+        "stereo48k": true,
+        "fullDecode": true
+      },
+      "passed": true
+    },
+    {
+      "id": "05-apk-abi",
+      "sha256": "006a14047a8c2da8e87e4b760e29c35b981ee56c2eaadf8f95b2fc302d934395",
+      "duration": 20.011,
+      "checks": {
+        "duration": true,
+        "geometry": true,
+        "fps": true,
+        "frames": true,
+        "stereo48k": true,
+        "fullDecode": true
+      },
+      "passed": true
+    },
+    {
+      "id": "06-safe-feedback",
+      "sha256": "8987e57597163262643dfd2d8e2358b57d556e00e68fc9a2d71d8fc1de77ad15",
+      "duration": 20.011,
+      "checks": {
+        "duration": true,
+        "geometry": true,
+        "fps": true,
+        "frames": true,
+        "stereo48k": true,
+        "fullDecode": true
+      },
+      "passed": true
+    },
+    {
+      "id": "07-three-checks",
+      "sha256": "06c90e517a027a36851c49211bf3bacbb6e2c2c3c433931b152fccdafdb95601",
+      "duration": 20.011,
+      "checks": {
+        "duration": true,
+        "geometry": true,
+        "fps": true,
+        "frames": true,
+        "stereo48k": true,
+        "fullDecode": true
+      },
+      "passed": true
+    }
+  ],
+  "passed": true
+}

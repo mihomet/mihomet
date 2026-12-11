@@ -1,0 +1,58 @@
+[
+  {
+    "file": "public/ui/profiles-empty.png",
+    "source": "/home/misha/Видео/Mihomet/production/2026-12-06/prep/11-profiles-empty.png",
+    "source_sha256": "69ef74dfc0439f1a5842c8d1fd032646ab554e1cf533cd0047543e5efc75d0bd",
+    "crop": [
+      0,
+      42,
+      720,
+      1502
+    ],
+    "label": "1.3.9 · учебный профиль · без подключения",
+    "origin": "Previously verified stable 1.3.9 API29 emulator with synthetic fixture; production/2026-12-06/prep/capture-provenance.json",
+    "capture_version": "1.3.9"
+  },
+  {
+    "file": "public/ui/report.png",
+    "source": "/home/misha/Видео/Mihomet/production/2026-12-06/prep/14-conversion-report.png",
+    "source_sha256": "52ab108e2ec6d995622337895a2ffd85250640056474ade5782eec31b58caf91",
+    "crop": [
+      0,
+      42,
+      720,
+      1502
+    ],
+    "label": "1.3.9 · 2 учебных узла · 0 исходных правил",
+    "origin": "Previously verified stable 1.3.9 API29 emulator with synthetic fixture; production/2026-12-06/prep/capture-provenance.json",
+    "capture_version": "1.3.9"
+  },
+  {
+    "file": "public/ui/profile-menu.png",
+    "source": "/home/misha/Видео/Mihomet/production/2026-12-06/prep/13-profile-menu.png",
+    "source_sha256": "6c99f3b19d90c0b20a741f268420e1fa40e723899aa2b769d5b66d13867a6872",
+    "crop": [
+      0,
+      42,
+      720,
+      1502
+    ],
+    "label": "1.3.9 · учебный профиль · отчёт без исходника",
+    "origin": "Previously verified stable 1.3.9 API29 emulator with synthetic fixture; production/2026-12-06/prep/capture-provenance.json",
+    "capture_version": "1.3.9"
+  },
+  {
+    "file": "public/ui/modes.png",
+    "source": "docs/screenshots/settings.png at v1.3.10",
+    "source_sha256": "724ed2ccb35ea3d9af87d1203d0f847200a5cce0a7291a099e8dfceb4e64add8",
+    "crop": [
+      36,
+      430,
+      1044,
+      1066
+    ],
+    "label": "Экран из репозитория v1.3.10 · только режимы",
+    "origin": "git show v1.3.10:docs/screenshots/settings.png",
+    "capture_version": "unknown; repository tag v1.3.10"
+  }
+]

@@ -1,0 +1,79 @@
+{
+  "created_at": "2026-12-11T23:13:38.162929+05:00",
+  "purpose": "Seven distinct reserve productions without publication dates",
+  "protected_buffer_post_id": "6b1bd044c7ae215a67564a54",
+  "protected_schedule": "2026-12-12T12:00:00+05:00",
+  "items": [
+    {
+      "id": "01-subscription-url",
+      "title": "Ссылка подписки или личный кабинет?",
+      "text_status": "ready",
+      "video_status": "ready",
+      "manifest": "01-subscription-url/manifest.json",
+      "source_status": "ready",
+      "publication_status": "not_scheduled",
+      "master_sha256": "e237bbbcf69adaa8a14e60c5a0390df5bad28de39023774792aba1ca546552b2"
+    },
+    {
+      "id": "02-native-format",
+      "title": "Какой формат выбрать у сервиса?",
+      "text_status": "ready",
+      "video_status": "ready",
+      "manifest": "02-native-format/manifest.json",
+      "source_status": "ready",
+      "publication_status": "not_scheduled",
+      "master_sha256": "d1a7353828a5db893bb3607b80702b4ad49aa8e2946bc4fe3815b041db7f2a8a"
+    },
+    {
+      "id": "03-read-report",
+      "title": "Что на самом деле значит 2 из 2?",
+      "text_status": "ready",
+      "video_status": "ready",
+      "manifest": "03-read-report/manifest.json",
+      "source_status": "ready",
+      "publication_status": "not_scheduled",
+      "master_sha256": "6994a7d92012d46ea24f5ffd8b6a6790ac33a78ab5f2d73fa66498790a1e42fc"
+    },
+    {
+      "id": "04-no-root",
+      "title": "Нужно ли выдавать root?",
+      "text_status": "ready",
+      "video_status": "ready",
+      "manifest": "04-no-root/manifest.json",
+      "source_status": "ready",
+      "publication_status": "not_scheduled",
+      "master_sha256": "ff3428c09832d9a3b7746ba9a0a67f28f6e2aa9fee8fa1d979e737418e2050fd"
+    },
+    {
+      "id": "05-apk-abi",
+      "title": "Какой APK скачать?",
+      "text_status": "ready",
+      "video_status": "ready",
+      "manifest": "05-apk-abi/manifest.json",
+      "source_status": "ready",
+      "publication_status": "not_scheduled",
+      "master_sha256": "da5b4131f226274a51c419e6ecc9a7de74bcffaa1e5003efa64ffe7d47678af7"
+    },
+    {
+      "id": "06-safe-feedback",
+      "title": "Отзыв без ссылки подписки",
+      "text_status": "ready",
+      "video_status": "ready",
+      "manifest": "06-safe-feedback/manifest.json",
+      "source_status": "ready",
+      "publication_status": "not_scheduled",
+      "master_sha256": "26c5204349c1df29d37cd3e8d7a8764cf9a3af5d543e6a2d26f85a901bf35ce7"
+    },
+    {
+      "id": "07-three-checks",
+      "title": "Импортировалось — значит работает?",
+      "text_status": "ready",
+      "video_status": "ready",
+      "manifest": "07-three-checks/manifest.json",
+      "source_status": "ready",
+      "publication_status": "not_scheduled",
+      "master_sha256": "d1efe5a6b72fd086ad9390b9b74bd034c6faae18a5b6c3dc201b5e2d55d96eac"
+    }
+  ],
+  "updated_at": "2026-12-11T19:05:41.543113+00:00"
+}

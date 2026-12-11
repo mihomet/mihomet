@@ -1,0 +1,25 @@
+{
+  "checked_at": "2026-12-11T19:05:41.460920+00:00",
+  "passed": true,
+  "master_sha256": "d1efe5a6b72fd086ad9390b9b74bd034c6faae18a5b6c3dc201b5e2d55d96eac",
+  "cover_sha256": "a78a31eafbac1814e55b16aadb70ed2c98bb89a0869ca2830f8350ee1bd225c1",
+  "reviewed_artifacts": [
+    "review/final-contact.jpg",
+    "review/final-transitions.jpg",
+    "review/final-ui.jpg",
+    "cover.jpg"
+  ],
+  "findings": [],
+  "checks": [
+    "The diagram distinguishes imported profile, VPN startup and actual target-service traffic",
+    "The genuine report is explicitly a synthetic 1.3.9 import; visible disclosure says VPN was not started",
+    "No speed, universal compatibility, privacy or successful live-connectivity claim",
+    "Headlines, screenshot, label, canonical whole logo, upper wordmark and all three transition masks inspected",
+    "Actual 1600 ms cover inspected; final AAC passed full decode, loudness/peak and source-stem correlation"
+  ],
+  "limits": [
+    "No live connection test is demonstrated",
+    "Automated audio measurements are not a subjective speaker/listening test",
+    "Current TikTok platform overlay preview must be checked at a future authorised scheduling step"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "title": "Какой APK скачать?",
+  "composition": "Reserve05",
+  "shots": [
+    {
+      "seconds": "0–3.6",
+      "on_screen": "Три APK.\nКакой твой? / Выбирай архитектуру, а не наугад.",
+      "visual": "Whole canonical logo spring, large headline, dark flower"
+    },
+    {
+      "seconds": "3–9.6",
+      "on_screen": "Для большинства\nтелефонов — ARM64. / ARM64 · arm64-v8a; ARMv7 · armeabi-v7a; Intel · x86_64 / Архитектуру неизвестного устройства\nуточни у производителя.",
+      "visual": "abi editorial diagram, explicitly labeled"
+    },
+    {
+      "seconds": "9–15.6",
+      "on_screen": "При обновлении\nсохрани данные. / Ошибка подписи? Проверь источник.\nНе удаляй рабочую установку.",
+      "visual": "Editorial update guidance; no fake application screen",
+      "disclosure": "Схема выбора · APK релиза 1.3.10"
+    },
+    {
+      "seconds": "15–20",
+      "on_screen": "Открой\nофициальный релиз. / Telegram: Mihomet_VPN / Android 8+ · своя подписка",
+      "visual": "One Telegram call to action; own-subscription note"
+    }
+  ],
+  "source_evidence": [
+    "Live GitHub release v1.3.10 assets, three ABIs, sizes and digests; official signing/source guidance."
+  ]
+}

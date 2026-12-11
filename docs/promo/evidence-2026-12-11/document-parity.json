@@ -1,0 +1,195 @@
+{
+  "checks": [
+    {
+      "language": "ru",
+      "markdown_html_text_identical": true,
+      "headings": 5,
+      "lists": 4
+    },
+    {
+      "language": "en",
+      "markdown_html_text_identical": true,
+      "headings": 5,
+      "lists": 4
+    },
+    {
+      "page": "docs/index.html",
+      "release_download_links_match": true,
+      "digests_match": true
+    },
+    {
+      "page": "docs/en/index.html",
+      "release_download_links_match": true,
+      "digests_match": true
+    }
+  ],
+  "local_markdown_links": [
+    {
+      "file": "README.md",
+      "target": "LICENSE",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "README.ru.md",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "docs/quick-start.md",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "docs/quick-start.ru.md",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "docs/quick-start.md",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "CHANGELOG.md",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "docs/compatibility-research.md",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "docs/converter-plan.md",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "docs/analytics.md",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "docs/promo/media/v1.3.8-servers-api35.png",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "docs/promo/media/v1.3.8-conversion-report-api35.png",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "docs/promo/media/v1.3.8-amoled-api35.png",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "AGENTS.md",
+      "exists": true
+    },
+    {
+      "file": "README.md",
+      "target": "LICENSE",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "LICENSE",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "README.md",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "docs/quick-start.ru.md",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "docs/quick-start.ru.md",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "CHANGELOG.md",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "docs/compatibility-research.ru.md",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "docs/converter-plan.md",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "docs/analytics.md",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "docs/promo/media/v1.3.8-servers-api35.png",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "docs/promo/media/v1.3.8-conversion-report-api35.png",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "docs/promo/media/v1.3.8-amoled-api35.png",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "AGENTS.md",
+      "exists": true
+    },
+    {
+      "file": "README.ru.md",
+      "target": "LICENSE",
+      "exists": true
+    },
+    {
+      "file": "docs/quick-start.md",
+      "target": "quick-start.ru.md",
+      "exists": true
+    },
+    {
+      "file": "docs/quick-start.md",
+      "target": "../README.md#-trust--threat-model-read-before-installing",
+      "exists": true
+    },
+    {
+      "file": "docs/quick-start.md",
+      "target": "../SECURITY.md",
+      "exists": true
+    },
+    {
+      "file": "docs/quick-start.ru.md",
+      "target": "quick-start.md",
+      "exists": true
+    },
+    {
+      "file": "docs/quick-start.ru.md",
+      "target": "../README.ru.md#-trust--threat-model-прочти-перед-установкой",
+      "exists": true
+    },
+    {
+      "file": "docs/quick-start.ru.md",
+      "target": "../SECURITY.md",
+      "exists": true
+    }
+  ],
+  "passed": true,
+  "scope": "Semantic RU/EN headings and exact Markdown/HTML text parity; released download links and digest values; local Markdown paths."
+}

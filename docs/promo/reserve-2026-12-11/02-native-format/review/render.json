@@ -1,0 +1,38 @@
+{
+  "composition": "Reserve02",
+  "command": [
+    "/home/misha/Видео/Mihomet/production/reserve/2026-12-11/source/node_modules/.bin/remotion",
+    "render",
+    "Reserve02",
+    "/home/misha/Видео/Mihomet/production/reserve/2026-12-11/02-native-format/review/raw.mp4",
+    "--concurrency=1",
+    "--crf=18",
+    "--x264-preset=medium",
+    "--pixel-format=yuv420p",
+    "--license-key=free-license",
+    "--log=error",
+    "--browser-executable=/home/misha/Видео/Mihomet/production/2026-12-08/node_modules/.remotion/chrome-headless-shell/158.0.8127.2-remotion-v3/linux64/chrome-headless-shell-linux64/chrome-headless-shell",
+    "--offthreadvideo-threads=1"
+  ],
+  "started_at": "2026-12-11T18:52:25.800664+00:00",
+  "finished_at": "2026-12-11T18:53:15.631531+00:00",
+  "score_measurement": {
+    "input_i": "-27.86",
+    "input_tp": "-15.10",
+    "input_lra": "1.40",
+    "input_thresh": "-37.91",
+    "output_i": "-16.01",
+    "output_tp": "-3.20",
+    "output_lra": "1.60",
+    "output_thresh": "-26.05",
+    "normalization_type": "dynamic",
+    "target_offset": "0.01"
+  },
+  "normalization_filter": "loudnorm=I=-16:TP=-1.8:LRA=8:measured_I=-27.86:measured_TP=-15.10:measured_LRA=1.40:measured_thresh=-37.91:offset=0.01:linear=true",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "duration": 20,
+  "resource_lock": "/home/misha/Projects/mihomet-collaboration/build-resources.lock",
+  "concurrency": 1
+}

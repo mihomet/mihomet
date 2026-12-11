@@ -1,0 +1,76 @@
+{
+  "checked_at": "2026-12-11T18:42:12.219101+00:00",
+  "checks": [
+    {
+      "id": "01-subscription-url",
+      "TG_matches_source": true,
+      "caption_matches_source": true,
+      "hashtags_3": true,
+      "own_subscription_note": true,
+      "not_scheduled": true,
+      "actual_draft_reviewed": true,
+      "music_and_effects_stems_present": true
+    },
+    {
+      "id": "02-native-format",
+      "TG_matches_source": true,
+      "caption_matches_source": true,
+      "hashtags_3": true,
+      "own_subscription_note": true,
+      "not_scheduled": true,
+      "actual_draft_reviewed": true,
+      "music_and_effects_stems_present": true
+    },
+    {
+      "id": "03-read-report",
+      "TG_matches_source": true,
+      "caption_matches_source": true,
+      "hashtags_3": true,
+      "own_subscription_note": true,
+      "not_scheduled": true,
+      "actual_draft_reviewed": true,
+      "music_and_effects_stems_present": true
+    },
+    {
+      "id": "04-no-root",
+      "TG_matches_source": true,
+      "caption_matches_source": true,
+      "hashtags_3": true,
+      "own_subscription_note": true,
+      "not_scheduled": true,
+      "actual_draft_reviewed": true,
+      "music_and_effects_stems_present": true
+    },
+    {
+      "id": "05-apk-abi",
+      "TG_matches_source": true,
+      "caption_matches_source": true,
+      "hashtags_3": true,
+      "own_subscription_note": true,
+      "not_scheduled": true,
+      "actual_draft_reviewed": true,
+      "music_and_effects_stems_present": true
+    },
+    {
+      "id": "06-safe-feedback",
+      "TG_matches_source": true,
+      "caption_matches_source": true,
+      "hashtags_3": true,
+      "own_subscription_note": true,
+      "not_scheduled": true,
+      "actual_draft_reviewed": true,
+      "music_and_effects_stems_present": true
+    },
+    {
+      "id": "07-three-checks",
+      "TG_matches_source": true,
+      "caption_matches_source": true,
+      "hashtags_3": true,
+      "own_subscription_note": true,
+      "not_scheduled": true,
+      "actual_draft_reviewed": true,
+      "music_and_effects_stems_present": true
+    }
+  ],
+  "passed": true
+}

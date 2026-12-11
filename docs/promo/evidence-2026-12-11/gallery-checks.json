@@ -1,0 +1,415 @@
+{
+  "checked_at": "2026-12-11T19:10:01.313Z",
+  "gallery_viewports": [
+    {
+      "width": 360,
+      "docWidth": 360,
+      "videos": 7,
+      "brokenImages": 0
+    },
+    {
+      "width": 1440,
+      "docWidth": 1440,
+      "videos": 7,
+      "brokenImages": 0
+    }
+  ],
+  "local_links": [
+    {
+      "path": "site-preview/index.html",
+      "status": 200
+    },
+    {
+      "path": "site-preview/en/index.html",
+      "status": 200
+    },
+    {
+      "path": "editorial-reserve.md",
+      "status": 200
+    },
+    {
+      "path": "site-review.md",
+      "status": 200
+    },
+    {
+      "path": "mihomet-reserve-source.tar.gz",
+      "status": 200
+    },
+    {
+      "path": "source-manifest.json",
+      "status": 200
+    },
+    {
+      "path": "reserve-delivery.json",
+      "status": 200
+    },
+    {
+      "path": "README.md",
+      "status": 200
+    },
+    {
+      "path": "reserve-final-overview.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/01-subscription-url/video.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/01-subscription-url/cover.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/01-subscription-url/video-effects-only.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/01-subscription-url/telegram.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/01-subscription-url/caption.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/01-subscription-url/script.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/01-subscription-url/review/final-contact.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/01-subscription-url/review/final-transitions.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/01-subscription-url/manifest.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/01-subscription-url/review/validation.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/01-subscription-url/review/final-review.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/02-native-format/video.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/02-native-format/cover.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/02-native-format/video-effects-only.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/02-native-format/telegram.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/02-native-format/caption.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/02-native-format/script.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/02-native-format/review/final-contact.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/02-native-format/review/final-transitions.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/02-native-format/manifest.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/02-native-format/review/validation.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/02-native-format/review/final-review.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/03-read-report/video.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/03-read-report/cover.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/03-read-report/video-effects-only.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/03-read-report/telegram.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/03-read-report/caption.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/03-read-report/script.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/03-read-report/review/final-contact.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/03-read-report/review/final-transitions.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/03-read-report/manifest.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/03-read-report/review/validation.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/03-read-report/review/final-review.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/04-no-root/video.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/04-no-root/cover.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/04-no-root/video-effects-only.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/04-no-root/telegram.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/04-no-root/caption.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/04-no-root/script.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/04-no-root/review/final-contact.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/04-no-root/review/final-transitions.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/04-no-root/manifest.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/04-no-root/review/validation.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/04-no-root/review/final-review.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/05-apk-abi/video.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/05-apk-abi/cover.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/05-apk-abi/video-effects-only.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/05-apk-abi/telegram.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/05-apk-abi/caption.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/05-apk-abi/script.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/05-apk-abi/review/final-contact.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/05-apk-abi/review/final-transitions.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/05-apk-abi/manifest.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/05-apk-abi/review/validation.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/05-apk-abi/review/final-review.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/06-safe-feedback/video.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/06-safe-feedback/cover.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/06-safe-feedback/video-effects-only.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/06-safe-feedback/telegram.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/06-safe-feedback/caption.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/06-safe-feedback/script.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/06-safe-feedback/review/final-contact.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/06-safe-feedback/review/final-transitions.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/06-safe-feedback/manifest.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/06-safe-feedback/review/validation.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/06-safe-feedback/review/final-review.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/07-three-checks/video.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/07-three-checks/cover.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/07-three-checks/video-effects-only.mp4",
+      "status": 200
+    },
+    {
+      "path": "reserve/07-three-checks/telegram.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/07-three-checks/caption.txt",
+      "status": 200
+    },
+    {
+      "path": "reserve/07-three-checks/script.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/07-three-checks/review/final-contact.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/07-three-checks/review/final-transitions.jpg",
+      "status": 200
+    },
+    {
+      "path": "reserve/07-three-checks/manifest.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/07-three-checks/review/validation.json",
+      "status": 200
+    },
+    {
+      "path": "reserve/07-three-checks/review/final-review.json",
+      "status": 200
+    }
+  ],
+  "videos": [
+    {
+      "index": 1,
+      "duration": 20,
+      "width": 1080,
+      "height": 1920,
+      "readyState": 4
+    },
+    {
+      "index": 2,
+      "duration": 20,
+      "width": 1080,
+      "height": 1920,
+      "readyState": 4
+    },
+    {
+      "index": 3,
+      "duration": 20,
+      "width": 1080,
+      "height": 1920,
+      "readyState": 4
+    },
+    {
+      "index": 4,
+      "duration": 20,
+      "width": 1080,
+      "height": 1920,
+      "readyState": 4
+    },
+    {
+      "index": 5,
+      "duration": 20,
+      "width": 1080,
+      "height": 1920,
+      "readyState": 4
+    },
+    {
+      "index": 6,
+      "duration": 20,
+      "width": 1080,
+      "height": 1920,
+      "readyState": 4
+    },
+    {
+      "index": 7,
+      "duration": 20,
+      "width": 1080,
+      "height": 1920,
+      "readyState": 4
+    }
+  ],
+  "passed": true
+}

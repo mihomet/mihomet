@@ -10,6 +10,7 @@ node docs/promo/verification/browser.mjs
 node docs/promo/verification/accessibility.mjs
 node docs/promo/verification/keyboard-video.mjs
 python3 docs/promo/verification/links.py
+python3 docs/promo/verification/document-parity.py
 ```
 
 To reuse tools installed outside this checkout, pass the optional overrides explicitly (replace the generic paths with your installation):
@@ -25,3 +26,5 @@ node docs/promo/verification/keyboard-video.mjs
 `accessibility.mjs`: computed text contrast in expanded details and 200% text-size stress at 1280 CSS px. Decorative aria-hidden content is excluded; this is not a complete WCAG or screen-reader audit. Mobile 320 px reflow is covered by browser.mjs. Links.py checks local anchors/assets and live external status using HEAD, without downloading APK bodies. A passing response alone does not verify the content of an external page. Evidence removes temporary query strings from GitHub asset redirect URLs.
 
 `keyboard-video.mjs` traverses the entire Tab sequence at 360 CSS px and asserts visible/in-viewport focus. It opens and starts each embedded home-page MP4, then confirms the actual duration/geometry and parsed cue counts in both caption tracks.
+
+`document-parity.py` checks exact Markdown/HTML quick-start text, corresponding heading IDs, the published APK/digest inventory and local Markdown paths. Python Markdown is used only by this verification tool.

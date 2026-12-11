@@ -1,0 +1,104 @@
+{
+  "checked_at": "2026-12-11T19:03:05.303971+00:00",
+  "item": "06-safe-feedback",
+  "validation_method": "ffprobe; complete video+audio decode (-xerror, threads=1); loudnorm scan of final AAC; decoded PCM correlation to original score and individual stems; SHA-256. No live VPN/connectivity claim.",
+  "files": [
+    {
+      "path": "video.mp4",
+      "bytes": 1412809,
+      "sha256": "26c5204349c1df29d37cd3e8d7a8764cf9a3af5d543e6a2d26f85a901bf35ce7",
+      "duration": 20.0,
+      "video": {
+        "codec_name": "h264",
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "30/1",
+        "pix_fmt": "yuv420p",
+        "nb_frames": "600"
+      },
+      "audio": {
+        "codec_name": "aac",
+        "sample_rate": "48000",
+        "channels": 2
+      },
+      "fullDecode": "passed",
+      "loudness_lufs": -16.0,
+      "true_peak_dbtp": -3.44,
+      "lra": 1.5,
+      "decoded_peak": 0.6681118607521057,
+      "decoded_rms": 0.13011637711466598,
+      "sound_identity": {
+        "correlation_to_expected_mix": 0.9997746395147171,
+        "correlation_to_music_stem": 0.9898093608146752,
+        "correlation_to_effects_stem": 0.14072245758133176,
+        "music_rms": 0.03330429594937584,
+        "effects_rms": 0.004823066522737246
+      },
+      "checks": {
+        "geometry": true,
+        "fps": true,
+        "duration": true,
+        "video_codec": true,
+        "audio_stream": true,
+        "frames": true,
+        "fullDecode": true,
+        "finite_audio": true,
+        "no_clipping": true,
+        "soundtrack_identity": true,
+        "audible_signal": true,
+        "true_peak_below_minus1": true,
+        "music_loudness": true,
+        "music_present": true
+      },
+      "passed": true
+    },
+    {
+      "path": "video-effects-only.mp4",
+      "bytes": 1001075,
+      "sha256": "8726aecd991b9251128f84f777f1f9cda072d401388bc88a50e4aa0106fe3f71",
+      "duration": 20.0,
+      "video": {
+        "codec_name": "h264",
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "30/1",
+        "pix_fmt": "yuv420p",
+        "nb_frames": "600"
+      },
+      "audio": {
+        "codec_name": "aac",
+        "sample_rate": "48000",
+        "channels": 2
+      },
+      "fullDecode": "passed",
+      "loudness_lufs": -37.95,
+      "true_peak_dbtp": -19.84,
+      "lra": 13.6,
+      "decoded_peak": 0.10163763165473938,
+      "decoded_rms": 0.004745198714019997,
+      "sound_identity": {
+        "correlation_to_expected_mix": 0.9882156620564129,
+        "correlation_to_music_stem": 0.00029007510316399025,
+        "correlation_to_effects_stem": 0.9882156620564129,
+        "music_rms": 0.03330429594937584,
+        "effects_rms": 0.004823066522737246
+      },
+      "checks": {
+        "geometry": true,
+        "fps": true,
+        "duration": true,
+        "video_codec": true,
+        "audio_stream": true,
+        "frames": true,
+        "fullDecode": true,
+        "finite_audio": true,
+        "no_clipping": true,
+        "soundtrack_identity": true,
+        "audible_signal": true,
+        "true_peak_below_minus1": true
+      },
+      "passed": true
+    }
+  ],
+  "passed": true
+}

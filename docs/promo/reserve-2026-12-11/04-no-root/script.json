@@ -1,0 +1,30 @@
+{
+  "title": "Нужно ли выдавать root?",
+  "composition": "Reserve04",
+  "shots": [
+    {
+      "seconds": "0–3.6",
+      "on_screen": "Root?\nНе обязателен. / Для обычного запуска есть VPN-режим.",
+      "visual": "Whole canonical logo spring, large headline, dark flower"
+    },
+    {
+      "seconds": "3–9.6",
+      "on_screen": "Два режима.\nРазные условия. / Без Root (VPN); Root (TProxy) / Обычный VPN — запрос Android.\nTProxy — root и совместимая прошивка.",
+      "visual": "modes editorial diagram, explicitly labeled"
+    },
+    {
+      "seconds": "9–15.6",
+      "on_screen": "Для первого запуска —\nБез Root (VPN). / Запрос Android разрешает VPN.\nПроверь соединение отдельно.",
+      "visual": "modes.png",
+      "disclosure": "Экран из репозитория v1.3.10 · дата снимка не указана"
+    },
+    {
+      "seconds": "15–20",
+      "on_screen": "Начни\nбез root. / Telegram: Mihomet_VPN / Нужны свои серверы или подписка.",
+      "visual": "One Telegram call to action; own-subscription note"
+    }
+  ],
+  "source_evidence": [
+    "settings_mode_vpn_title/settings_mode_root_title in the stable v1.3.10 source; source-tag screenshot."
+  ]
+}

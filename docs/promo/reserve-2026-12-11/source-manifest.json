@@ -1,0 +1,295 @@
+{
+  "checked_at": "2026-12-11T19:06:24.989035+00:00",
+  "source": "source",
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 27,
+      "sha256": "cbb5f48f40c7dec187984aa5d39385d8ddfe697143a5b5c126b3798acfcc5c62"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2718,
+      "sha256": "df04fb66d879f37da717537ff62ad451cd42fcb47bc5c4df0d7b24d22093058e"
+    },
+    {
+      "path": "edit/asset-provenance.json",
+      "bytes": 2148,
+      "sha256": "c26f6953791149ad34676117f4657df931afdc226c332c3c7480abff3905d685"
+    },
+    {
+      "path": "edit/make_audio.py",
+      "bytes": 5001,
+      "sha256": "2afb689d7f0079ff15713e2fc7ba15eff0c702845a664aecc53f19a042fd0883"
+    },
+    {
+      "path": "edit/mark_ready.py",
+      "bytes": 2715,
+      "sha256": "3a436e299e059a56a1c4c8288755e04d9b4e035fc228526988ef1333c54b2d87"
+    },
+    {
+      "path": "edit/render.py",
+      "bytes": 4359,
+      "sha256": "a197ed478053e8a4eaef694fe359e2734b045223299d460b055d89c98fd303a0"
+    },
+    {
+      "path": "edit/review.py",
+      "bytes": 2058,
+      "sha256": "496c07558d08b13a8ecbb2fb32135c9b721b7270c3cdc53233cc341415b1174a"
+    },
+    {
+      "path": "edit/validate.py",
+      "bytes": 4707,
+      "sha256": "b7c84e7c8cee5605b5187d29dde0f68867a80bc2aa85b9f9abe34020b3ed44b4"
+    },
+    {
+      "path": "eslint.config.mjs",
+      "bytes": 79,
+      "sha256": "7f2ca640409fd597965bedf929073b9a74f143643e1711150c4cac3b6ec5c80d"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 187680,
+      "sha256": "119c7ea96419a62eb6e7f787b0da5cd373653ba480c1c9843a2f739ff97fd673"
+    },
+    {
+      "path": "package.json",
+      "bytes": 893,
+      "sha256": "00c62d50b8949eaf915bd285a30c22a0bb9726bc03ff7a83dafb5bfecdef102f"
+    },
+    {
+      "path": "public/audio/01-subscription-url/audio-provenance.json",
+      "bytes": 690,
+      "sha256": "b19940ee19f6ee9a2961f9557f2ab5091b9641ef979ead580760a2134fb1815b"
+    },
+    {
+      "path": "public/audio/01-subscription-url/effects.wav",
+      "bytes": 3840044,
+      "sha256": "a253deb188a2cf3ab0c7ad58b6ff86070efa2c3bc22b3bc84a50d3eeeba6054a"
+    },
+    {
+      "path": "public/audio/01-subscription-url/music-original.wav",
+      "bytes": 3840044,
+      "sha256": "3afe7f6440e2d82a5dedd8bef4119215221dede497c88fe8ea8659bf636e9e90"
+    },
+    {
+      "path": "public/audio/01-subscription-url/score.wav",
+      "bytes": 3840044,
+      "sha256": "c08bcaaee19886ba6f4c1141567b3ff11804aaed9fb24e79de24bdf0269a9acd"
+    },
+    {
+      "path": "public/audio/02-native-format/audio-provenance.json",
+      "bytes": 687,
+      "sha256": "3acd1b03e1d996c0233c9b72b1a8f896cd70aad11ac7830872b417bbda9f031b"
+    },
+    {
+      "path": "public/audio/02-native-format/effects.wav",
+      "bytes": 3840044,
+      "sha256": "c59f90acd6e0f51cf02aaab594eda3e027cecb8b4d80fccacf19735e89ee8b85"
+    },
+    {
+      "path": "public/audio/02-native-format/music-original.wav",
+      "bytes": 3840044,
+      "sha256": "3ba4667a2853d5043ffb19d1f2f6c9b05f379072fef1eec6b804793b248d8637"
+    },
+    {
+      "path": "public/audio/02-native-format/score.wav",
+      "bytes": 3840044,
+      "sha256": "329bb93a35c25b7dd2312e9f6321e359cdba10660d495c2329f7ee91137efab3"
+    },
+    {
+      "path": "public/audio/03-read-report/audio-provenance.json",
+      "bytes": 686,
+      "sha256": "f5c1c3378bd942eeea20f0b0f62c2eb160181d6f652003245a754b1e1c26f227"
+    },
+    {
+      "path": "public/audio/03-read-report/effects.wav",
+      "bytes": 3840044,
+      "sha256": "da93cc118d24bc3cd8b93fcf7e610929a9f2e0e707bbf0ddd19c8350727ebfaf"
+    },
+    {
+      "path": "public/audio/03-read-report/music-original.wav",
+      "bytes": 3840044,
+      "sha256": "e4f1799014aee73285cd244450969a9335eae4b1141b1d43281f66a501619515"
+    },
+    {
+      "path": "public/audio/03-read-report/score.wav",
+      "bytes": 3840044,
+      "sha256": "b445c83edb282643c25177eded6358e10c962624a31246aa2cbb4b6ac73c4070"
+    },
+    {
+      "path": "public/audio/04-no-root/audio-provenance.json",
+      "bytes": 682,
+      "sha256": "05d6f3bfeac9f15b273a7597c6b43f8119cc5cfcbdce13c360341fc67af8a967"
+    },
+    {
+      "path": "public/audio/04-no-root/effects.wav",
+      "bytes": 3840044,
+      "sha256": "ead7e246def4e2d3ef58763a475983ce77f6a6ae3834c578b4097824abf086df"
+    },
+    {
+      "path": "public/audio/04-no-root/music-original.wav",
+      "bytes": 3840044,
+      "sha256": "117e298b52bc7d0aeffc58896c0189e2e8fe267cf148b1a08a3019dfcfb58367"
+    },
+    {
+      "path": "public/audio/04-no-root/score.wav",
+      "bytes": 3840044,
+      "sha256": "5834570df49aacd961b2a5063d5c6e48ecda96e16ff75fe04d9bafe613ab57bb"
+    },
+    {
+      "path": "public/audio/05-apk-abi/audio-provenance.json",
+      "bytes": 683,
+      "sha256": "3199c82192e12c1726b4e2401125633b71aa6c6b1263c48cd74be3e04634ed1d"
+    },
+    {
+      "path": "public/audio/05-apk-abi/effects.wav",
+      "bytes": 3840044,
+      "sha256": "fbf64e3f88b0cef0c429013cbe6aa9d75fc6ac5eb44b84940c3fa206d19cadad"
+    },
+    {
+      "path": "public/audio/05-apk-abi/music-original.wav",
+      "bytes": 3840044,
+      "sha256": "d63a104b66eb8d0bc02afabe7396f8019a34be21119f72763ae84f8789d6572f"
+    },
+    {
+      "path": "public/audio/05-apk-abi/score.wav",
+      "bytes": 3840044,
+      "sha256": "13e22888494c3c899416c4a133c81fb3e3c4c12b029307d9fc7bf9be334692a8"
+    },
+    {
+      "path": "public/audio/06-safe-feedback/audio-provenance.json",
+      "bytes": 688,
+      "sha256": "b0cde4d9b848b302b894b4bda37e15f2c79f6868615ad3969dc5d0b7ee74d1db"
+    },
+    {
+      "path": "public/audio/06-safe-feedback/effects.wav",
+      "bytes": 3840044,
+      "sha256": "176b26d1612d2aefebdc8fef2329c14f1cb6b2edccf62e89bf4a261bd8d59e93"
+    },
+    {
+      "path": "public/audio/06-safe-feedback/music-original.wav",
+      "bytes": 3840044,
+      "sha256": "340f10ccc5c0d3bfaacca58141f8a8fb9b3801e48e7eb694446871abebd4eaa2"
+    },
+    {
+      "path": "public/audio/06-safe-feedback/score.wav",
+      "bytes": 3840044,
+      "sha256": "89121dc11d36b349230b3257585f8c6aeb26cf120761ee45c1e8dcb78b73eea5"
+    },
+    {
+      "path": "public/audio/07-three-checks/audio-provenance.json",
+      "bytes": 687,
+      "sha256": "8084b1f9bfde4f9b3c01528dd74b21df5b490e1a26905e737df74a1af6ea9b30"
+    },
+    {
+      "path": "public/audio/07-three-checks/effects.wav",
+      "bytes": 3840044,
+      "sha256": "fe09779784bcc2706b69c14f14c26824148b260636d6b6baf6d27d09c7be2667"
+    },
+    {
+      "path": "public/audio/07-three-checks/music-original.wav",
+      "bytes": 3840044,
+      "sha256": "3e20ff388c3fc49ebe3ae427df9b926d91689619cf7a34d44c1b50f84249c862"
+    },
+    {
+      "path": "public/audio/07-three-checks/score.wav",
+      "bytes": 3840044,
+      "sha256": "4962379b4c78b186bdb7f2e39c6c39cd1160f489fe7d811c2aa9cc9775e98296"
+    },
+    {
+      "path": "public/fonts/FiraSans-Regular.ttf",
+      "bytes": 487472,
+      "sha256": "43c240a110cf888686d13cd17400fd0ca376ce55656150e52abff95f67a9532e"
+    },
+    {
+      "path": "public/fonts/FiraSans-SemiBold.ttf",
+      "bytes": 520896,
+      "sha256": "4509358c476fa900ad504a3fcd24d660e01e5bee977f6536eea0a7ac896f290d"
+    },
+    {
+      "path": "public/fonts/OFL.txt",
+      "bytes": 4512,
+      "sha256": "5c29650250730778eccb5475b112d32a8e0c9dd1860d9509693329652bf8e9eb"
+    },
+    {
+      "path": "public/logo.png",
+      "bytes": 35400,
+      "sha256": "c71b568461327f9c2f6be844c9cd3abfad32fc950e2a2d9082503613542afba5"
+    },
+    {
+      "path": "public/ui/modes.png",
+      "bytes": 70362,
+      "sha256": "99f211d2c34e6dd8cb00d89d5bd115aed85047d37daa51958acb0140eaa58c1f"
+    },
+    {
+      "path": "public/ui/profile-menu.png",
+      "bytes": 72319,
+      "sha256": "2b811c2f8851c63b45ac9593d24089f198e5b50c76911657e98e6df2807f8d52"
+    },
+    {
+      "path": "public/ui/profiles-empty.png",
+      "bytes": 67588,
+      "sha256": "a8623193e58433088e31d04078e28348369d7f2d7e7d68536cc348336ebd765d"
+    },
+    {
+      "path": "public/ui/report.png",
+      "bytes": 103033,
+      "sha256": "f4aa400a31a4705bb2bdf6a682b9c64deb43c8b5079ca776420f73af5af35cb2"
+    },
+    {
+      "path": "remotion.config.ts",
+      "bytes": 371,
+      "sha256": "af5ce97f98b2c91a7891f2bef4801f7dc700843f010fd81e1566d9eebf6f5ad1"
+    },
+    {
+      "path": "src/ReserveFilm.tsx",
+      "bytes": 8158,
+      "sha256": "feaeff7daf967f923c5f44f43905426dbdd20889247d98424d54fece44002284"
+    },
+    {
+      "path": "src/Root.tsx",
+      "bytes": 1195,
+      "sha256": "b8f3b78b67e871d59cfc1d1a7cb5858b0c0b30d29d4a83977b4d983e53291653"
+    },
+    {
+      "path": "src/Shared.tsx",
+      "bytes": 4221,
+      "sha256": "437deef05bd7dc246259e7dfe7c2fe2f5ab339da6e8b29798d929e16acd43421"
+    },
+    {
+      "path": "src/content.json",
+      "bytes": 17656,
+      "sha256": "cec852404d984030d8e8e55c5d08a57392b86ec2b6c70e043055fb8c36911175"
+    },
+    {
+      "path": "src/fonts.ts",
+      "bytes": 289,
+      "sha256": "8da3cf889e18b2f75ab876aa4e5de988039f6c553ca5c182b58c7cff51afc286"
+    },
+    {
+      "path": "src/index.ts",
+      "bytes": 109,
+      "sha256": "957e481dd33a29b4a55ae0e95dbf763b7e48c37c427ca4bd1275faf34bc07a74"
+    },
+    {
+      "path": "tsconfig.json",
+      "bytes": 419,
+      "sha256": "7b66f49fe4ae3f7aaab3e8ea37325b845fd61fb0c897a68f760fc092ecd7030e"
+    }
+  ],
+  "archive": {
+    "path": "mihomet-reserve-source.tar.gz",
+    "bytes": 59695595,
+    "sha256": "01dca410c9eb1f524fca59393a3bdad70e21ee39c4f6816fee1648d5c09d88c3"
+  },
+  "excluded": [
+    ".git",
+    ".render-tmp",
+    "__pycache__",
+    "build",
+    "dist",
+    "node_modules"
+  ],
+  "runtime_dependencies_installed_by_this_task": false
+}

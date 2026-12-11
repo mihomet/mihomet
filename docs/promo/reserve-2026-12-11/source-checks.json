@@ -1,0 +1,52 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "command": [
+        "node_modules/.bin/tsc",
+        "--noEmit"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "node_modules/.bin/eslint",
+        "src"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "receipt_updated_at": "2026-12-11T19:03:18.970019+00:00",
+  "checked_source_files": [
+    {
+      "path": "src/ReserveFilm.tsx",
+      "sha256": "feaeff7daf967f923c5f44f43905426dbdd20889247d98424d54fece44002284"
+    },
+    {
+      "path": "src/Root.tsx",
+      "sha256": "b8f3b78b67e871d59cfc1d1a7cb5858b0c0b30d29d4a83977b4d983e53291653"
+    },
+    {
+      "path": "src/Shared.tsx",
+      "sha256": "437deef05bd7dc246259e7dfe7c2fe2f5ab339da6e8b29798d929e16acd43421"
+    },
+    {
+      "path": "src/content.json",
+      "sha256": "cec852404d984030d8e8e55c5d08a57392b86ec2b6c70e043055fb8c36911175"
+    },
+    {
+      "path": "src/fonts.ts",
+      "sha256": "8da3cf889e18b2f75ab876aa4e5de988039f6c553ca5c182b58c7cff51afc286"
+    },
+    {
+      "path": "src/index.ts",
+      "sha256": "957e481dd33a29b4a55ae0e95dbf763b7e48c37c427ca4bd1275faf34bc07a74"
+    }
+  ],
+  "pinned_dependencies_sha256": "119c7ea96419a62eb6e7f787b0da5cd373653ba480c1c9843a2f739ff97fd673",
+  "runtime_dependencies_installed_by_this_task": false
+}

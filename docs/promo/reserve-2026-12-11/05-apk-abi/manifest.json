@@ -1,0 +1,192 @@
+{
+  "id": "05-apk-abi",
+  "title": "Какой APK скачать?",
+  "account": "cashu807",
+  "prepared_at": "2026-12-11T23:13:38.162929+05:00",
+  "state": "ready",
+  "text_status": "ready",
+  "video_status": "ready",
+  "local_files_verified": true,
+  "publication_status": "not_scheduled",
+  "publication_route": null,
+  "schedule_target_local": null,
+  "buffer_post_id": null,
+  "is_ai_generated": false,
+  "source_release": "v1.3.10",
+  "screen_label": "Схема выбора · APK релиза 1.3.10",
+  "source_project": "../source",
+  "composition": "Reserve05",
+  "proof": [
+    "Live GitHub release v1.3.10 assets, three ABIs, sizes and digests; official signing/source guidance."
+  ],
+  "distinct_angle": "Загрузка и обновление, без демонстрации новой функции приложения.",
+  "shots": [
+    {
+      "seconds": "0–3.6",
+      "on_screen": "Три APK.\nКакой твой? / Выбирай архитектуру, а не наугад.",
+      "visual": "Whole canonical logo spring, large headline, dark flower"
+    },
+    {
+      "seconds": "3–9.6",
+      "on_screen": "Для большинства\nтелефонов — ARM64. / ARM64 · arm64-v8a; ARMv7 · armeabi-v7a; Intel · x86_64 / Архитектуру неизвестного устройства\nуточни у производителя.",
+      "visual": "abi editorial diagram, explicitly labeled"
+    },
+    {
+      "seconds": "9–15.6",
+      "on_screen": "При обновлении\nсохрани данные. / Ошибка подписи? Проверь источник.\nНе удаляй рабочую установку.",
+      "visual": "Editorial update guidance; no fake application screen",
+      "disclosure": "Схема выбора · APK релиза 1.3.10"
+    },
+    {
+      "seconds": "15–20",
+      "on_screen": "Открой\nофициальный релиз. / Telegram: Mihomet_VPN / Android 8+ · своя подписка",
+      "visual": "One Telegram call to action; own-subscription note"
+    }
+  ],
+  "music_plan": {
+    "source": "Original synthesis, new key/voicing and motif for each reserve item",
+    "seed": 202612114,
+    "external_samples": false,
+    "master_target_lufs": -16,
+    "true_peak_ceiling_dbtp": -1
+  },
+  "files": [
+    {
+      "path": "video.mp4",
+      "size_bytes": 1344808,
+      "sha256": "da5b4131f226274a51c419e6ecc9a7de74bcffaa1e5003efa64ffe7d47678af7"
+    },
+    {
+      "path": "video-effects-only.mp4",
+      "size_bytes": 937101,
+      "sha256": "bd5a7edf81ee2b7a5db922bae0b5b1936784960022b7728c1198baa360640078"
+    },
+    {
+      "path": "cover.jpg",
+      "size_bytes": 41668,
+      "sha256": "d55bc2d943c0565571e1f7934cdc516735591d19a347ff982c084530ccb0c42b"
+    },
+    {
+      "path": "caption.txt",
+      "size_bytes": 281,
+      "sha256": "6f022500e8a482fb17d2ffffbe7e98415dacf5b378f3ec725c8cf2ee5ea3c3c0"
+    },
+    {
+      "path": "telegram.txt",
+      "size_bytes": 832,
+      "sha256": "7e13959537a271f481d9717e90461a79a83af56b4ce4e0bf575b82a48188feac"
+    },
+    {
+      "path": "script.json",
+      "size_bytes": 1458,
+      "sha256": "d43f406e8cb6bf135bd9f82f88304c23371c9880bcd07eb6dc9f4723fa34d148"
+    }
+  ],
+  "validation": [
+    {
+      "path": "video.mp4",
+      "bytes": 1344808,
+      "sha256": "da5b4131f226274a51c419e6ecc9a7de74bcffaa1e5003efa64ffe7d47678af7",
+      "duration": 20.0,
+      "video": {
+        "codec_name": "h264",
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "30/1",
+        "pix_fmt": "yuv420p",
+        "nb_frames": "600"
+      },
+      "audio": {
+        "codec_name": "aac",
+        "sample_rate": "48000",
+        "channels": 2
+      },
+      "fullDecode": "passed",
+      "loudness_lufs": -16.0,
+      "true_peak_dbtp": -3.24,
+      "lra": 1.5,
+      "decoded_peak": 0.6883348822593689,
+      "decoded_rms": 0.14201607131030364,
+      "sound_identity": {
+        "correlation_to_expected_mix": 0.9997715995013281,
+        "correlation_to_music_stem": 0.9901450617722369,
+        "correlation_to_effects_stem": 0.1438069757402293,
+        "music_rms": 0.03336659848382626,
+        "effects_rms": 0.004765224997114093
+      },
+      "checks": {
+        "geometry": true,
+        "fps": true,
+        "duration": true,
+        "video_codec": true,
+        "audio_stream": true,
+        "frames": true,
+        "fullDecode": true,
+        "finite_audio": true,
+        "no_clipping": true,
+        "soundtrack_identity": true,
+        "audible_signal": true,
+        "true_peak_below_minus1": true,
+        "music_loudness": true,
+        "music_present": true
+      },
+      "passed": true
+    },
+    {
+      "path": "video-effects-only.mp4",
+      "bytes": 937101,
+      "sha256": "bd5a7edf81ee2b7a5db922bae0b5b1936784960022b7728c1198baa360640078",
+      "duration": 20.0,
+      "video": {
+        "codec_name": "h264",
+        "width": 1080,
+        "height": 1920,
+        "r_frame_rate": "30/1",
+        "pix_fmt": "yuv420p",
+        "nb_frames": "600"
+      },
+      "audio": {
+        "codec_name": "aac",
+        "sample_rate": "48000",
+        "channels": 2
+      },
+      "fullDecode": "passed",
+      "loudness_lufs": -38.05,
+      "true_peak_dbtp": -18.57,
+      "lra": 13.4,
+      "decoded_peak": 0.11736778914928436,
+      "decoded_rms": 0.004690234669141866,
+      "sound_identity": {
+        "correlation_to_expected_mix": 0.9873247917145025,
+        "correlation_to_music_stem": 0.005727084132761253,
+        "correlation_to_effects_stem": 0.9873247917145025,
+        "music_rms": 0.03336659848382626,
+        "effects_rms": 0.004765224997114093
+      },
+      "checks": {
+        "geometry": true,
+        "fps": true,
+        "duration": true,
+        "video_codec": true,
+        "audio_stream": true,
+        "frames": true,
+        "fullDecode": true,
+        "finite_audio": true,
+        "no_clipping": true,
+        "soundtrack_identity": true,
+        "audible_signal": true,
+        "true_peak_below_minus1": true
+      },
+      "passed": true
+    }
+  ],
+  "remaining_steps": [],
+  "posting_guard": "Reserve only; no date assigned. Never use it to replace/recreate accepted Buffer post 6b1bd044c7ae215a67564a54.",
+  "draft_review": "review/draft-review.json",
+  "draft_file_sha256": "006a14047a8c2da8e87e4b760e29c35b981ee56c2eaadf8f95b2fc302d934395",
+  "source_status": "ready",
+  "verified_at": "2026-12-11T19:00:53.696227+00:00",
+  "cover_frame_ms": 1600,
+  "visual_review": "review/final-review.json",
+  "readiness_scope": "Local media/copy/source preparation only. Before any future scheduling: recheck stable release and claims/links, account/channel, date, full ledger and live queue. No schedule assigned and no upload/create operation performed."
+}

@@ -1,0 +1,23 @@
+{
+  "checked_at": "2026-12-11T18:59:22.215127+00:00",
+  "commit": "f13257a",
+  "node_syntax": [
+    "browser.mjs",
+    "accessibility.mjs",
+    "keyboard-video.mjs"
+  ],
+  "python_syntax": [
+    "links.py"
+  ],
+  "result": "passed",
+  "redirect_test": "check() called with a mocked 200 redirect response containing query+fragment; saved final_url retained only scheme/host/path",
+  "personal_fallback_paths_in_public_mjs": false,
+  "existing_env_invocation": {
+    "script": "keyboard-video.mjs",
+    "explicit_playwright_and_chromium_overrides": true,
+    "passed": true,
+    "keyboard_pages": 4,
+    "video_cases": 2
+  },
+  "full_matrix_rerun": false
+}

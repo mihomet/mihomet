@@ -1,0 +1,565 @@
+{
+  "checked_at": "2026-12-11T18:57:04.248Z",
+  "keyboard": [
+    {
+      "path": "/",
+      "count": 24,
+      "visible_focus_for_all": true,
+      "focus_in_viewport": true,
+      "sequence": [
+        {
+          "tag": "A",
+          "text": "К содержимому",
+          "href": "#main"
+        },
+        {
+          "tag": "A",
+          "text": "Mihomet",
+          "href": "./"
+        },
+        {
+          "tag": "A",
+          "text": "Как начать",
+          "href": "#start"
+        },
+        {
+          "tag": "A",
+          "text": "English",
+          "href": "en/"
+        },
+        {
+          "tag": "A",
+          "text": "1.3.10",
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10"
+        },
+        {
+          "tag": "A",
+          "text": "Скачать для Android ↓",
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk"
+        },
+        {
+          "tag": "A",
+          "text": "APK для других устройств",
+          "href": "#downloads"
+        },
+        {
+          "tag": "A",
+          "text": "Подробная инструкция и решение частых проблем →",
+          "href": "quick-start.html"
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "Посмотреть импорт из буфера — 24 секунды",
+          "href": null
+        },
+        {
+          "tag": "A",
+          "text": "заметки и ограничения релиза",
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10"
+        },
+        {
+          "tag": "A",
+          "text": "ARM64arm64-v8a · 30,1 МББольшинство современных телефонов↓",
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk"
+        },
+        {
+          "tag": "A",
+          "text": "ARMv7armeabi-v7a · 30,4 МБСтарые 32-битные устройства↓",
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-armeabi-v7a.apk"
+        },
+        {
+          "tag": "A",
+          "text": "x86_64x86_64 · 31,7 МБЭмуляторы и устройства Intel↓",
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-x86_64.apk"
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "SHA-256 файлов · сверить перед установкой",
+          "href": null
+        },
+        {
+          "tag": "A",
+          "text": "Открыть официальный релиз 1.3.10",
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10"
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "Это бесплатный VPN с серверами?",
+          "href": null
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "Перенесётся ли моя подписка без изменений?",
+          "href": null
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "Что делать, если импорт или подключение не работают?",
+          "href": null
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "Что известно о безопасности?",
+          "href": null
+        },
+        {
+          "tag": "A",
+          "text": "Оставить отзыв ↗",
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=first_use.yml"
+        },
+        {
+          "tag": "A",
+          "text": "Следить за обновлениями ↗",
+          "href": "https://t.me/Mihomet_VPN"
+        },
+        {
+          "tag": "A",
+          "text": "Исходники",
+          "href": "https://github.com/mihomet/mihomet"
+        },
+        {
+          "tag": "A",
+          "text": "Безопасность",
+          "href": "https://github.com/mihomet/mihomet/blob/main/SECURITY.md"
+        },
+        {
+          "tag": "A",
+          "text": "English",
+          "href": "en/"
+        }
+      ]
+    },
+    {
+      "path": "/en/",
+      "count": 24,
+      "visible_focus_for_all": true,
+      "focus_in_viewport": true,
+      "sequence": [
+        {
+          "tag": "A",
+          "text": "Skip to content",
+          "href": "#main"
+        },
+        {
+          "tag": "A",
+          "text": "Mihomet",
+          "href": "./"
+        },
+        {
+          "tag": "A",
+          "text": "Get started",
+          "href": "#start"
+        },
+        {
+          "tag": "A",
+          "text": "Русский",
+          "href": "../"
+        },
+        {
+          "tag": "A",
+          "text": "1.3.10",
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10"
+        },
+        {
+          "tag": "A",
+          "text": "Download for Android ↓",
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk"
+        },
+        {
+          "tag": "A",
+          "text": "APKs for other devices",
+          "href": "#downloads"
+        },
+        {
+          "tag": "A",
+          "text": "Detailed setup and troubleshooting →",
+          "href": "quick-start.html"
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "Watch a clipboard import — 24 seconds, Russian UI",
+          "href": null
+        },
+        {
+          "tag": "A",
+          "text": "release notes and limitations",
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10"
+        },
+        {
+          "tag": "A",
+          "text": "ARM64arm64-v8a · 30.1 MBMost modern phones↓",
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk"
+        },
+        {
+          "tag": "A",
+          "text": "ARMv7armeabi-v7a · 30.4 MBOlder 32-bit devices↓",
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-armeabi-v7a.apk"
+        },
+        {
+          "tag": "A",
+          "text": "x86_64x86_64 · 31.7 MBEmulators and Intel devices↓",
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-x86_64.apk"
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "File SHA-256 · verify before installing",
+          "href": null
+        },
+        {
+          "tag": "A",
+          "text": "Open the official 1.3.10 release",
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10"
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "Does this include VPN servers?",
+          "href": null
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "Will my subscription transfer unchanged?",
+          "href": null
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "What if importing or connecting fails?",
+          "href": null
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "What about security?",
+          "href": null
+        },
+        {
+          "tag": "A",
+          "text": "Share feedback ↗",
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=first_use.yml"
+        },
+        {
+          "tag": "A",
+          "text": "Follow updates ↗",
+          "href": "https://t.me/Mihomet_VPN"
+        },
+        {
+          "tag": "A",
+          "text": "Source",
+          "href": "https://github.com/mihomet/mihomet"
+        },
+        {
+          "tag": "A",
+          "text": "Security",
+          "href": "https://github.com/mihomet/mihomet/blob/main/SECURITY.md"
+        },
+        {
+          "tag": "A",
+          "text": "Русский",
+          "href": "../"
+        }
+      ]
+    },
+    {
+      "path": "/quick-start.html",
+      "count": 24,
+      "visible_focus_for_all": true,
+      "focus_in_viewport": true,
+      "sequence": [
+        {
+          "tag": "A",
+          "text": "К содержимому",
+          "href": "#main"
+        },
+        {
+          "tag": "A",
+          "text": "Mihomet",
+          "href": "./"
+        },
+        {
+          "tag": "A",
+          "text": "Главная",
+          "href": "./"
+        },
+        {
+          "tag": "A",
+          "text": "English",
+          "href": "en/quick-start.html"
+        },
+        {
+          "tag": "A",
+          "text": "English",
+          "href": "en/quick-start.html"
+        },
+        {
+          "tag": "A",
+          "text": "Скачать APK 1.3.10",
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10"
+        },
+        {
+          "tag": "A",
+          "text": "Новости проекта",
+          "href": "https://t.me/Mihomet_VPN"
+        },
+        {
+          "tag": "A",
+          "text": "Установка",
+          "href": "#install"
+        },
+        {
+          "tag": "A",
+          "text": "Импорт",
+          "href": "#import"
+        },
+        {
+          "tag": "A",
+          "text": "Подключение",
+          "href": "#connect"
+        },
+        {
+          "tag": "A",
+          "text": "Проблемы",
+          "href": "#troubleshooting"
+        },
+        {
+          "tag": "A",
+          "text": "Отзыв",
+          "href": "#feedback"
+        },
+        {
+          "tag": "A",
+          "text": "загрузки на сайте",
+          "href": "./#downloads"
+        },
+        {
+          "tag": "A",
+          "text": "релиз 1.3.10",
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10"
+        },
+        {
+          "tag": "A",
+          "text": "официальном API релиза",
+          "href": "https://api.github.com/repos/mihomet/mihomet/releases/tags/v1.3.10"
+        },
+        {
+          "tag": "A",
+          "text": "модель угроз",
+          "href": "https://github.com/mihomet/mihomet/blob/v1.3.10/README.ru.md#-trust--threat-model-прочти-перед-установкой"
+        },
+        {
+          "tag": "A",
+          "text": "ограничения в исходниках релиза",
+          "href": "https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.ru.md"
+        },
+        {
+          "tag": "A",
+          "text": "Посмотреть импорт из буфера — 24 секунды",
+          "href": "./#import-demo"
+        },
+        {
+          "tag": "A",
+          "text": "Оставьте короткий результат",
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=first_use.yml"
+        },
+        {
+          "tag": "A",
+          "text": "форма проблемы импорта",
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=subscription_conversion.yml"
+        },
+        {
+          "tag": "A",
+          "text": "SECURITY.md",
+          "href": "https://github.com/mihomet/mihomet/security/policy"
+        },
+        {
+          "tag": "A",
+          "text": "Главная",
+          "href": "./"
+        },
+        {
+          "tag": "A",
+          "text": "English",
+          "href": "en/quick-start.html"
+        },
+        {
+          "tag": "A",
+          "text": "Telegram",
+          "href": "https://t.me/Mihomet_VPN"
+        }
+      ]
+    },
+    {
+      "path": "/en/quick-start.html",
+      "count": 24,
+      "visible_focus_for_all": true,
+      "focus_in_viewport": true,
+      "sequence": [
+        {
+          "tag": "A",
+          "text": "Skip to content",
+          "href": "#main"
+        },
+        {
+          "tag": "A",
+          "text": "Mihomet",
+          "href": "./"
+        },
+        {
+          "tag": "A",
+          "text": "Home",
+          "href": "./"
+        },
+        {
+          "tag": "A",
+          "text": "Русский",
+          "href": "../quick-start.html"
+        },
+        {
+          "tag": "A",
+          "text": "Русский",
+          "href": "../quick-start.html"
+        },
+        {
+          "tag": "A",
+          "text": "Download APK 1.3.10",
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10"
+        },
+        {
+          "tag": "A",
+          "text": "Project updates",
+          "href": "https://t.me/Mihomet_VPN"
+        },
+        {
+          "tag": "A",
+          "text": "Install",
+          "href": "#install"
+        },
+        {
+          "tag": "A",
+          "text": "Import",
+          "href": "#import"
+        },
+        {
+          "tag": "A",
+          "text": "Connect",
+          "href": "#connect"
+        },
+        {
+          "tag": "A",
+          "text": "Troubleshoot",
+          "href": "#troubleshooting"
+        },
+        {
+          "tag": "A",
+          "text": "Feedback",
+          "href": "#feedback"
+        },
+        {
+          "tag": "A",
+          "text": "website downloads",
+          "href": "./#downloads"
+        },
+        {
+          "tag": "A",
+          "text": "1.3.10 release",
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10"
+        },
+        {
+          "tag": "A",
+          "text": "official release API",
+          "href": "https://api.github.com/repos/mihomet/mihomet/releases/tags/v1.3.10"
+        },
+        {
+          "tag": "A",
+          "text": "threat model",
+          "href": "https://github.com/mihomet/mihomet/blob/v1.3.10/README.md#-trust--threat-model-read-before-installing"
+        },
+        {
+          "tag": "A",
+          "text": "limitations in the release source",
+          "href": "https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.md"
+        },
+        {
+          "tag": "A",
+          "text": "Watch a 24-second clipboard import",
+          "href": "./#import-demo"
+        },
+        {
+          "tag": "A",
+          "text": "Leave a short first-use result",
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=first_use.yml"
+        },
+        {
+          "tag": "A",
+          "text": "subscription/converter issue form",
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=subscription_conversion.yml"
+        },
+        {
+          "tag": "A",
+          "text": "SECURITY.md",
+          "href": "https://github.com/mihomet/mihomet/security/policy"
+        },
+        {
+          "tag": "A",
+          "text": "Home",
+          "href": "./"
+        },
+        {
+          "tag": "A",
+          "text": "Русский",
+          "href": "../quick-start.html"
+        },
+        {
+          "tag": "A",
+          "text": "Telegram",
+          "href": "https://t.me/Mihomet_VPN"
+        }
+      ]
+    }
+  ],
+  "video": [
+    {
+      "path": "/",
+      "currentTime": 0,
+      "readyState": 4,
+      "duration": 24,
+      "width": 1080,
+      "height": 1920,
+      "tracks": [
+        {
+          "language": "ru",
+          "label": "Русский",
+          "cues": 5,
+          "first": "Подписка есть. А дальше?\n[Тихие эффекты, без речи]"
+        },
+        {
+          "language": "en",
+          "label": "English",
+          "cues": 5,
+          "first": "Already have a subscription. What's next?\n[Quiet effects, no speech]"
+        }
+      ]
+    },
+    {
+      "path": "/en/",
+      "currentTime": 0,
+      "readyState": 4,
+      "duration": 24,
+      "width": 1080,
+      "height": 1920,
+      "tracks": [
+        {
+          "language": "ru",
+          "label": "Русский",
+          "cues": 5,
+          "first": "Подписка есть. А дальше?\n[Тихие эффекты, без речи]"
+        },
+        {
+          "language": "en",
+          "label": "English",
+          "cues": 5,
+          "first": "Already have a subscription. What's next?\n[Quiet effects, no speech]"
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "passed": true
+}
