@@ -19,6 +19,38 @@ class DiagnosticSourceSemanticsTest {
         assertEquals("vless", root["outbounds"]!!.jsonArray.single().jsonObject["protocol"]!!.jsonPrimitive.content)
     }
 
+    @Test fun `familiar numeric fields in VLESS settings stay private outside their schema paths`() {
+        val canary = "9876543210123"
+        val source = """{"outbounds":[{"tag":"fixture-leaf","protocol":"vless","settings":{"id":"11111111-2222-4333-8444-555555555555","value":$canary,"expected":$canary,"version":"$canary","mtu":$canary,"interval":$canary,"v":$canary,"costs":[{"match":"fixture-leaf","value":$canary}]},"streamSettings":{"wsSettings":{"headers":{"version":"$canary","value":$canary,"type":"vless"}}}}]}"""
+        val output = requireNotNull(anonymizeDiagnosticSource(source))
+        assertFalse("A familiar key in the wrong context leaked its value", output.contains(canary))
+        val outbound = Json.parseToJsonElement(output).jsonObject["outbounds"]!!.jsonArray.single().jsonObject
+        val settings = outbound["settings"]!!.jsonObject
+        for (key in listOf("value", "expected", "version", "mtu", "interval", "v")) {
+            assertEquals(key, "[redacted]", settings[key]!!.jsonPrimitive.content)
+        }
+        assertFalse("Misplaced costs must not generate public numeric metadata", settings.containsKey("_mihometDiagnosticCosts"))
+        val headers = outbound["streamSettings"]!!.jsonObject["wsSettings"]!!.jsonObject["headers"]!!.jsonObject
+        assertTrue(headers.values.all { it.jsonPrimitive.content == "[redacted]" })
+        assertEquals("vless", outbound["protocol"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `public numbers keep their meaning in actual strategy WireGuard and group contexts`() {
+        val source = """{"outbounds":[{"tag":"private-wg","protocol":"wireguard","settings":{"mtu":1420}}],"routing":{"balancers":[{"strategy":{"type":"leastLoad","settings":{"expected":2,"maxRTT":1500,"tolerance":0.25,"costs":[{"match":"private-wg","value":2.5}]}}}]},"proxies":[{"name":"private-snell","type":"snell","version":"3"},{"name":"private-wg","type":"wireguard","mtu":1280}],"proxy-groups":[{"name":"private-group","type":"url-test","interval":45,"tolerance":50}]}"""
+        val root = Json.parseToJsonElement(requireNotNull(anonymizeDiagnosticSource(source))).jsonObject
+        val strategy = settings(root)
+        assertEquals(2, strategy["expected"]!!.jsonPrimitive.int)
+        assertEquals(1500, strategy["maxRTT"]!!.jsonPrimitive.int)
+        assertEquals(0.25, strategy["tolerance"]!!.jsonPrimitive.double, 0.0)
+        assertEquals(2.5, strategy["costs"]!!.jsonArray.single().jsonObject["value"]!!.jsonPrimitive.double, 0.0)
+        assertEquals(1420, root["outbounds"]!!.jsonArray.single().jsonObject["settings"]!!.jsonObject["mtu"]!!.jsonPrimitive.int)
+        assertEquals("3", root["proxies"]!!.jsonArray[0].jsonObject["version"]!!.jsonPrimitive.content)
+        assertEquals(1280, root["proxies"]!!.jsonArray[1].jsonObject["mtu"]!!.jsonPrimitive.int)
+        val group = root["proxy-groups"]!!.jsonArray.single().jsonObject
+        assertEquals(45, group["interval"]!!.jsonPrimitive.int)
+        assertEquals(50, group["tolerance"]!!.jsonPrimitive.int)
+    }
+
     @Test fun `Xray user and client array entries keep public schema keys`() {
         for (container in listOf("users", "clients")) {
             val source = """{"outbounds":[{"tag":"private-node","protocol":"vless","settings":{"vnext":[{"address":"private.example","port":443,"$container":[{"id":"11111111-2222-4333-8444-555555555555","flow":"xtls-rprx-vision","encryption":"none","private-field":89123456789}]}]}}]}"""

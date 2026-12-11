@@ -271,13 +271,19 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     fun redact(
         value: JsonElement,
         key: String = "",
-        parentKey: String = "",
-        regexpMatch: Boolean = false,
-        schemaContext: Boolean = true
+        schemaContext: Boolean = true,
+        path: String = "",
+        protocol: String = "",
+        publicNumber: Boolean = false
     ): JsonElement = when (value) {
         JsonNull -> JsonNull
         is JsonObject -> buildJsonObject {
-            val costMatch = if (schemaContext && key.normalized() == "costs") {
+            val sourceProtocol = if (path in setOf("", "source", "outbounds", "inbounds", "proxies")) {
+                (value["protocol"] ?: value["type"])?.let { (it as? JsonPrimitive)?.content?.lowercase() }
+                    ?: if (path in setOf("", "source") && "v" in value && "add" in value) "vmess" else protocol
+            } else protocol
+            val publicNumbers = numericFields(path, sourceProtocol)
+            val costMatch = if (schemaContext && path == "routing/balancers/strategy/settings/costs") {
                 (value["match"] as? JsonPrimitive)?.takeIf { it.isString }?.let {
                     matcher(it.content, (value["regexp"] as? JsonPrimitive)?.booleanOrNull == true)
                 }
@@ -289,20 +295,21 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                     else -> childKey.takeIf { it in schemaKeys }
                         ?: fieldMappings.getOrPut(childKey) { "field-${fieldMappings.size + 1}" }
                 }
-                val childIsRegexpMatch = childKey.normalized() == "match" &&
-                    value["regexp"]?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
                 val valueKey = if (key.normalized() == "headers") "" else childKey
                 val redacted = when {
                     costMatch != null && childKey == "match" -> JsonPrimitive(costMatch.first)
                     costMatch != null && childKey == "regexp" -> JsonPrimitive(costMatch.second)
-                    else -> redact(child, valueKey, key, childIsRegexpMatch,
+                    else -> redact(child, valueKey,
                         schemaContext && key.normalized() != "headers" &&
-                            (childKey in schemaKeys || key.normalized() == "hosts" || key.normalized() in labelMapKeys))
+                            (childKey in schemaKeys || key.normalized() == "hosts" || key.normalized() in labelMapKeys),
+                        path = listOf(path, childKey.normalized()).filter(String::isNotEmpty).joinToString("/"),
+                        protocol = sourceProtocol,
+                        publicNumber = childKey.normalized() in publicNumbers)
                 }
                 put(safeKey, redacted)
             }
             if (costMatch != null) put("regexp", JsonPrimitive(costMatch.second))
-            if (schemaContext) (value["costs"] as? JsonArray)?.let { costs ->
+            if (schemaContext && path == "routing/balancers/strategy/settings") (value["costs"] as? JsonArray)?.let { costs ->
                 costDiagnostics(costs)?.let { put("_mihometDiagnosticCosts", it) }
             }
         }
@@ -313,11 +320,11 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                 } else if (schemaContext && key.normalized() in nameReferenceKeys && child is JsonPrimitive && child.isString) {
                     add(JsonPrimitive(label(child.content)))
                 } else {
-                    add(redact(child, key, parentKey, regexpMatch, schemaContext))
+                    add(redact(child, key, schemaContext, path, protocol, publicNumber))
                 }
             }
         }
-        is JsonPrimitive -> if (schemaContext) redactPrimitive(value, key, parentKey, regexpMatch) else JsonPrimitive("[redacted]")
+        is JsonPrimitive -> if (schemaContext) redactPrimitive(value, key, publicNumber) else JsonPrimitive("[redacted]")
     }
 
     private fun collect(value: JsonElement, key: String = "") {
@@ -345,15 +352,13 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     private fun redactPrimitive(
         value: JsonPrimitive,
         key: String,
-        parentKey: String,
-        regexpMatch: Boolean
+        publicNumber: Boolean
     ): JsonElement {
         if (value.isString) {
             val raw = value.content
             if (raw.isEmpty()) return value
             val normalized = key.normalized()
             val replacement = when {
-                normalized == "match" && parentKey.normalized() == "costs" -> matcher(raw, regexpMatch).first
                 normalized in tagReferenceKeys -> tag(raw)
                 normalized in labelKeys -> label(raw)
                 normalized in endpointKeys -> endpoint(raw)
@@ -364,6 +369,7 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                 normalized == "path" || normalized.endsWith("path") -> "/redacted"
                 normalized.contains("url") || normalized == "destination" -> safeUrl(raw)
                 normalized == "email" -> credential(normalized, raw)
+                publicNumber && raw.toDoubleOrNull()?.isFinite() == true -> raw
                 safeEnumValue(normalized, raw) != null -> raw
                 else -> "[redacted]"
             }
@@ -373,8 +379,35 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
         val normalized = key.normalized()
         if (normalized == "port" || normalized.endsWith("port")) return JsonPrimitive(port(value.content))
         if (value.booleanOrNull != null && normalized in booleanKeys) return value
-        if (normalized in numericKeys && value.content.toDoubleOrNull()?.isFinite() == true) return value
+        if (publicNumber && value.content.toDoubleOrNull()?.isFinite() == true) return value
         return JsonPrimitive("[redacted]")
+    }
+
+    // A familiar leaf name is public only in its actual source schema, never in arbitrary settings.
+    private fun numericFields(path: String, protocol: String): Set<String> = when (path) {
+        "routing/balancers/strategy/settings" -> setOf("expected", "maxrtt", "tolerance", "baselines")
+        "routing/balancers/strategy/settings/costs" -> setOf("value")
+        "proxygroups" -> setOf("interval", "tolerance", "timeout")
+        "burstobservatory/pingconfig" -> setOf("timeout", "sampling", "interval")
+        "outbounds/settings" -> if (protocol == "wireguard") setOf("mtu") else emptySet()
+        "outbounds/settings/peers" -> if (protocol == "wireguard") setOf("persistentkeepalive") else emptySet()
+        "outbounds/settings/vnext/users", "inbounds/settings/clients" -> when (protocol) {
+            "vmess" -> setOf("alterid", "level")
+            "vless" -> setOf("level")
+            else -> emptySet()
+        }
+        "outbounds/settings/servers" -> if (protocol in setOf("trojan", "shadowsocks")) setOf("level") else emptySet()
+        "interface" -> if (protocol == "wireguard") setOf("mtu") else emptySet()
+        "peers" -> if (protocol == "wireguard") setOf("persistentkeepalive") else emptySet()
+        "", "source", "proxies", "outbounds", "options" -> when (protocol) {
+            "vmess" -> setOf("v", "alterid", "aid")
+            "wireguard", "awg" -> setOf("mtu", "persistentkeepalive")
+            "snell", "tuic" -> setOf("version")
+            "hysteria", "hysteria2" -> setOf("up", "down")
+            else -> emptySet()
+        }
+        "proxies/wsopts", "outbounds/streamsettings/wssettings" -> setOf("maxearlydata")
+        else -> emptySet()
     }
 
     private fun safeEnumValue(key: String, raw: String): String? {
@@ -398,7 +431,6 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
             "mode" -> setOf("default", "unshaped", "unsafe-raw")
             "obfs", "headertype", "header" -> setOf("none", "http", "tls", "utp", "srtp", "wechat-video", "dtls", "wireguard")
             "fingerprint" -> setOf("chrome", "firefox", "safari", "edge", "random", "ios", "android")
-            "version" -> return raw.takeIf { it.all(Char::isDigit) }
             "allowinsecure", "insecure", "tls" -> return raw.takeIf { it.lowercase() in setOf("true", "false", "1", "0") }
             "alpn" -> return raw.takeIf {
                 it.split(',').map(String::trim).filter(String::isNotEmpty).all { item ->
@@ -528,8 +560,6 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
         val secretKeys = setOf("id", "uuid", "password", "passwd", "token", "secret", "auth", "authstr", "privatekey", "publickey", "presharedkey", "shortid", "psk", "username", "user", "key", "email")
         val booleanKeys = setOf("regexp", "enabled", "enable", "udp", "tls", "allowinsecure", "insecure", "skipcertverify",
             "multimode", "tcpfastopen", "tcpmptcp", "disablemtudiscovery", "disableudp", "lazy", "tfo", "mptcp", "useconcurrent")
-        val numericKeys = setOf("version", "v", "alterid", "aid", "level", "mtu", "interval", "tolerance", "value", "expected",
-            "maxrtt", "timeout", "persistentkeepalive", "up", "down", "minpacketsize", "maxpacketsize", "maxearlydata", "ed")
         // Only schema keys may leave the device; user-defined keys can themselves be credentials.
         val schemaKeys = """
             outbounds inbounds routing route rules balancers strategy settings streamSettings proxySettings mux
