@@ -53,7 +53,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             // startForegroundService (like RootTProxyService.start): the BootReceiver
             // starts the service from the background, where a plain startService()
             // throws IllegalStateException. The service always calls startForeground()
-            // first thing in onStartCommand, so the FGS contract is never violated.
+            // from onCreate after consent, before command admission can reject it.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
@@ -99,8 +99,8 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     override fun onCreate() {
         super.onCreate()
         notifications.createChannel()
-        // A rejected foreground START still has Android's foreground deadline.
-        startForegroundWithNotification()
+        // Binding the VPN interface before user consent must not start a systemExempted FGS.
+        if (VpnService.prepare(this) == null) startForegroundWithNotification()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

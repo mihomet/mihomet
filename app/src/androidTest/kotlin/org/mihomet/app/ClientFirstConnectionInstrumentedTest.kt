@@ -320,10 +320,14 @@ class ClientFirstConnectionInstrumentedTest {
             context.startActivity(Intent().setComponent(ComponentName("org.mihomet.clientquality.probe", "org.mihomet.clientquality.probe.ProbeActivity"))
                 .putExtra("url", "http://203.0.113.42:19808/$id").putExtra("requestId", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             waitUntil(15_000) { received.get() != null }
-            waitUntil(5000) { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == context.packageName }
-            return requireNotNull(received.get()).also {
-                assertEquals(context.packageManager.getApplicationInfo("org.mihomet.clientquality.probe", 0).uid, it.getInt("uid"))
-            }
+            val result = requireNotNull(received.get())
+            assertEquals(context.packageManager.getApplicationInfo("org.mihomet.clientquality.probe", 0).uid, result.getInt("uid"))
+            File(output, "$id-helper-result.json").writeText(result.toString(2))
+            // A singleTask host can remain behind the helper; explicitly restore the app task.
+            context.startActivity(Intent(context, org.mihomet.app.ui.MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            compose.waitForIdle()
+            return result
         } finally { context.unregisterReceiver(receiver) }
     }
 

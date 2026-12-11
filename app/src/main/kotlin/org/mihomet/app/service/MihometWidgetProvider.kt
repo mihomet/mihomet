@@ -85,6 +85,7 @@ class MihometWidgetProvider : AppWidgetProvider() {
         } ?: activeMode.takeIf { it != RunningService.NONE }
             ?: if (settingsRepository.rootModeFlow.first()) RunningService.ROOT else RunningService.VPN
         val connect = intent.getBooleanExtra(EXTRA_CONNECT, !ServiceState.isRunning.value)
+        android.util.Log.d(TAG, "toggle mode=$mode connect=$connect pid=${android.os.Process.myPid()}")
         if (connect && ServiceState.isRunning.value) return
         if (!connect && activeMode != RunningService.NONE && activeMode != mode) return
         if (connect && mode == RunningService.VPN && VpnService.prepare(context) != null) {

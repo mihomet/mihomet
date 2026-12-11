@@ -117,7 +117,12 @@ class RootTProxyService : Service(), KoinComponent {
             val intent = Intent(context, RootTProxyService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            // A daemon can outlive this process; the cached widget STOP may arrive in background.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && currentInstance?.get() == null) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
         }
 
         internal fun restartAfterCoreUpdate(expectedConnectionStartTime: Long): Job? {
@@ -212,6 +217,7 @@ class RootTProxyService : Service(), KoinComponent {
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
+                android.util.Log.d("RootTProxy", "ROOT STOP accepted pid=${android.os.Process.myPid()}")
                 needsTeardown = true // A cached STOP may address a daemon surviving this app process.
                 isStopping = true
                 ServiceState.setStopping(RunningService.ROOT)

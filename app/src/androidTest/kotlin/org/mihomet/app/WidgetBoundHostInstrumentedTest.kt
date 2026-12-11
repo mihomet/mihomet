@@ -51,6 +51,7 @@ class WidgetBoundHostInstrumentedTest {
     private val output = File(context.getExternalFilesDir(null), "widget-host").apply { mkdirs() }
     private val evidence = JSONArray()
     private var serial = 0
+    private val runId = java.util.UUID.randomUUID().toString()
     private val originalSystemNight = context.getSystemService(UiModeManager::class.java).nightMode
     private var previousRoot = false
     private var widgetId = 0
@@ -235,8 +236,26 @@ class WidgetBoundHostInstrumentedTest {
             for ((index, color) in listOf(Color.rgb(185, 25, 50), Color.rgb(15, 100, 230)).withIndex()) {
                 val old = context.getColor(android.R.color.system_accent1_600)
                 val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
-                wallpaper.setBitmap(bitmap)
-                bitmap.recycle()
+                val colorsReceived = java.util.concurrent.CountDownLatch(1)
+                val listener = WallpaperManager.OnColorsChangedListener { _, which ->
+                    if (which and WallpaperManager.FLAG_SYSTEM != 0) colorsReceived.countDown()
+                }
+                wallpaper.addOnColorsChangedListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+                try {
+                    wallpaper.setBitmap(bitmap)
+                    assertTrue("No actual wallpaper color callback", colorsReceived.await(10, TimeUnit.SECONDS))
+                } finally {
+                    wallpaper.removeOnColorsChangedListener(listener)
+                    bitmap.recycle()
+                }
+                // Android15 defers a second background color event until screen-off.
+                shell("input keyevent 223")
+                val sleeping = SystemClock.uptimeMillis() + 5000
+                val power = context.getSystemService(android.os.PowerManager::class.java)
+                while (power.isInteractive && SystemClock.uptimeMillis() < sleeping) SystemClock.sleep(50)
+                assertFalse("Wallpaper fixture did not reach actual screen-off", power.isInteractive)
+                shell("input keyevent 224")
+                shell("input keyevent 82")
                 val deadline = SystemClock.uptimeMillis() + 30_000
                 while (context.getColor(android.R.color.system_accent1_600) == old && SystemClock.uptimeMillis() < deadline) {
                     SystemClock.sleep(250)
@@ -308,7 +327,7 @@ class WidgetBoundHostInstrumentedTest {
         .putExtra("landscape", landscape).putExtra("width", width).putExtra("height", height)
 
     private fun host(command: Intent): Intent {
-        val request = "host-${Build.VERSION.SDK_INT}-${++serial}"
+        val request = "host-${Build.VERSION.SDK_INT}-$runId-${++serial}"
         context.startActivity(Intent(command).putExtra("requestId", request))
         val deadline = SystemClock.uptimeMillis() + 15_000
         while (SystemClock.uptimeMillis() < deadline) {
@@ -319,6 +338,12 @@ class WidgetBoundHostInstrumentedTest {
             }
         }
         error("No response from the actual widget host: $request")
+    }
+
+    private fun shell(command: String) {
+        instrumentation.uiAutomation.executeShellCommand(command).use { descriptor ->
+            java.io.FileInputStream(descriptor.fileDescriptor).bufferedReader().use { it.readText() }
+        }
     }
 
     private fun systemNight(value: String) {

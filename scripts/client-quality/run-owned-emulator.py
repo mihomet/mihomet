@@ -84,6 +84,8 @@ try:
     else: raise TimeoutError('Owned emulator boot did not complete')
     assert adb('shell','getprop','ro.kernel.qemu').stdout.strip()=='1'
     assert adb('shell','getprop','ro.build.version.sdk').stdout.strip()==str(args.api)
+    for filename in ['config.ini','hardware-qemu.ini']:
+        if (avd/filename).exists(): shutil.copy2(avd/filename,output/('owned-'+filename))
     # First boot starts package setup/Google jobs well after sys.boot_completed. Measure
     # a quiet window before subjecting a new app process to the OS startup deadline.
     boot_started=time.monotonic()
@@ -194,16 +196,24 @@ try:
                 snapshot=adb('shell','cat',f'/sdcard/Android/data/org.mihomet.clientquality.probe/files/{label}-after.json',check=False)
                 if snapshot.returncode==0:
                     after=json.loads(snapshot.stdout)
-                    if after.get('rendered') and not after.get('progress'): break
+                    new_pids=adb('shell','pidof','org.mihomet.app',check=False).stdout.split()
+                    runtime=adb('logcat','-d','-v','threadtime','-s','MihometWidget:*','RootTProxy:*').stdout
+                    connect='true' if mode=='VPN' else 'false'
+                    decoded=any(f'toggle mode={mode} connect={connect} pid={pid}' in runtime for pid in new_pids)
+                    delivered=mode!='ROOT' or any(f'ROOT STOP accepted pid={pid}' in runtime for pid in new_pids)
+                    if after.get('rendered') and not after.get('progress') and decoded and delivered: break
             assert after and after.get('rendered') and not after.get('progress'), f'Cached busy action did not recover: {after}'
             new_pids=adb('shell','pidof','org.mihomet.app',check=False).stdout.split()
             assert new_pids and old_pid not in new_pids, f'App process was not recreated: {old_pid}, {new_pids}'
-            runtime=adb('logcat','-d','-v','threadtime','-s','MihometApplication:*','MihometWidget:*','MihometVpn:*','RootTProxyService:*','AndroidRuntime:*').stdout
+            runtime=adb('logcat','-d','-v','threadtime','-s','MihometApplication:*','MihometWidget:*','MihometVpn:*','RootTProxy:*','RootTProxyService:*','AndroidRuntime:*').stdout
             (output/f'{label}-runtime.log').write_text(runtime)
+            connect='true' if mode=='VPN' else 'false'
+            assert any(f'toggle mode={mode} connect={connect} pid={pid}' in runtime for pid in new_pids), 'Cached widget action did not preserve its rendered mode/action in the recreated process'
             if mode=='ROOT':
-                assert 'ServiceState.stopService(service=ROOT' in runtime, 'Rendered ROOT STOP was not dispatched after process recreation'
+                assert any(f'ROOT STOP accepted pid={pid}' in runtime for pid in new_pids), 'Rendered ROOT STOP never reached its actual recreated service handler (UI cleanup is insufficient)'
             receipt={'case':label,'before':before,'after':after,'newAppPids':new_pids,'oldAppPid':old_pid,'passed':True,
-                'scope':'Cached RemoteViews PendingIntent after actual app process death; ROOT is a synthetic state and stop-command check, no physical daemon/firewall claim'}
+                'decodedModeAndActionInNewPid':True,'actualRootStopHandler':mode=='ROOT',
+                'scope':'Cached RemoteViews PendingIntent after actual app process death; ROOT state is synthetic but STOP reaches the real service handler, no physical daemon/firewall claim'}
             report['recreation'].append(receipt)
             (output/f'{label}.json').write_text(json.dumps(receipt,indent=2)+'\n')
     classes=['ImportFlowInstrumentedTest','ClientFirstConnectionInstrumentedTest','UnderlyingNetworkTrackerInstrumentedTest','BootSettingsInstrumentedTest','ConversionSourceExportInstrumentedTest','ServersUiInstrumentedTest']
@@ -228,16 +238,21 @@ try:
         adb('pull','/sdcard/Android/data/org.mihomet.clientquality.probe/files',str(output/'host-files'),timeout=90,check=False)
         (output/'appwidget-state.txt').write_text(adb('shell','dumpsys','appwidget').stdout)
     (output/'package-uids.txt').write_text(adb('shell','pm','list','packages','-U','org.mihomet').stdout)
+    (output/'wallpaper-state.txt').write_text(adb('shell','dumpsys','wallpaper').stdout)
+    (output/'theme-overlay-state.txt').write_text(adb('shell','cmd','overlay','list','--user','0',check=False).stdout)
+    (output/'theme-runtime.log').write_text(adb('logcat','-d','-v','threadtime','-s','ThemeOverlayController:*','ThemeOverlayApplier:*','WallpaperManagerService:*').stdout)
     (output/'final-vpn-state.txt').write_text(adb('shell','dumpsys','connectivity').stdout)
     (output/'app-services-after-tests.txt').write_text(adb('shell','dumpsys','activity','services','org.mihomet.app').stdout)
-    (output/'app-runtime.log').write_text(adb('logcat','-d','-v','threadtime','-s','MihometVpn:*','AndroidRuntime:*','UnderlyingNetworkTracker:*',timeout=30).stdout)
+    (output/'app-runtime.log').write_text(adb('logcat','-d','-v','threadtime','-s','MihometApplication:*','MihometWidget:*','RootTProxy:*','RootTProxyService:*','MihometVpn:*','AndroidRuntime:*','UnderlyingNetworkTracker:*',timeout=30).stdout)
     report['passed']=all(item['passed'] for item in report['instrumentation']) and all(item['passed'] for item in report.get('recreation', []))
+    if not report['passed']:
+        raise AssertionError('Requested instrumentation failed; retain owned-AVD runtime/ANR diagnostics before cleanup')
 except Exception as error:
     report['passed']=False
     report['error']=repr(error)
     try:
         (output/'failure-runtime.log').write_text(adb('logcat','-d','-v','threadtime','-s',
-            'AndroidRuntime:*','ActivityTaskManager:*','ActivityManager:*','MihometWidget:*','MihometApplication:*','MihometVpn:*','RootTProxy:*','RootTProxyService:*',timeout=30,check=False).stdout)
+            'AndroidRuntime:*','ActivityTaskManager:*','ActivityManager:*','MihometWidget:*','MihometApplication:*','MihometVpn:*','RootTProxy:*','RootTProxyService:*','ThemeOverlayController:*','ThemeOverlayApplier:*','WallpaperManagerService:*',timeout=30,check=False).stdout)
         (output/'failure-activities.txt').write_text(adb('shell','dumpsys','activity','activities',timeout=20,check=False).stdout)
         for label,command in [('lastanr',['shell','dumpsys','activity','lastanr']),
                 ('anr-dropbox',['shell','dumpsys','dropbox','--print','data_app_anr']),

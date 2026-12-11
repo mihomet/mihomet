@@ -182,7 +182,7 @@ public final class WidgetHostActivity extends Activity {
             View indicator = root.findViewById(id("widget_indicator"));
             if (indicator != null) result.putExtra("indicatorColor", surfaceColor(indicator.getBackground()));
             if (request != null && request.matches("[a-zA-Z0-9_-]{1,100}")) {
-                File file = new File(getExternalFilesDir(null), request + ".png");
+                File file = new File(getExternalFilesDir(null), request + "-" + java.util.UUID.randomUUID() + ".png");
                 try (FileOutputStream stream = new FileOutputStream(file)) {
                     Bitmap image = Bitmap.createBitmap(widget.getWidth(), widget.getHeight(), Bitmap.Config.ARGB_8888);
                     widget.draw(new Canvas(image));
@@ -190,6 +190,10 @@ public final class WidgetHostActivity extends Activity {
                     image.compress(Bitmap.CompressFormat.PNG, 100, stream);
                     image.recycle();
                     result.putExtra("image", file.getName());
+                    byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(java.nio.file.Files.readAllBytes(file.toPath()));
+                    StringBuilder hex = new StringBuilder();
+                    for (byte value : digest) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+                    result.putExtra("imageSha256", hex.toString());
                 } catch (Exception failure) { result.putExtra("error", failure.toString()); }
             }
         }

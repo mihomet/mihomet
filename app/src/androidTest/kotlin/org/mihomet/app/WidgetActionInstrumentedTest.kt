@@ -150,6 +150,7 @@ class WidgetActionInstrumentedTest {
             val context = RecordingContext(instrumentation.targetContext)
             MihometWidgetProvider().toggle(context, command(mode, false))
             assertEquals(1, context.commands.size)
+            assertEquals(if (mode == RunningService.ROOT) 1 else 0, context.foregroundCommands.size)
             assertEquals(if (mode == RunningService.ROOT) RootTProxyService.ACTION_STOP else MihometVpnService.ACTION_STOP,
                 context.commands.single().action)
             assertEquals(ConnectionPhase.DISCONNECTING, ServiceState.connectionPhase.value)
@@ -258,11 +259,16 @@ class WidgetActionInstrumentedTest {
 
     private class RecordingContext(base: Context) : ContextWrapper(base) {
         val commands = CopyOnWriteArrayList<Intent>()
+        val foregroundCommands = CopyOnWriteArrayList<Intent>()
         val dispatched = CountDownLatch(1)
         var rejectCommands = false
         override fun getApplicationContext(): Context = this
         override fun startService(service: Intent): ComponentName = record(service)
-        override fun startForegroundService(service: Intent): ComponentName = record(service)
+        override fun startForegroundService(service: Intent): ComponentName {
+            val component = record(service)
+            foregroundCommands += Intent(service)
+            return component
+        }
         private fun record(intent: Intent): ComponentName {
             if (rejectCommands) throw IllegalStateException("Synthetic dispatch rejection")
             commands += Intent(intent)
