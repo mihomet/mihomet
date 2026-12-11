@@ -71,7 +71,7 @@ class DashboardMonitoringLifecycleTest {
         } finally {
             val job = vm.viewModelScope.coroutineContext.job
             store.clear()
-            withTimeout(5000) { job.join() }
+            withContext(Dispatchers.Default) { withTimeout(5000) { job.join() } }
             provider.dispose()
             ServiceState.stopService(RunningService.NONE)
             directory.deleteRecursively()
@@ -163,7 +163,7 @@ class DashboardMonitoringLifecycleTest {
             backgroundScope.coroutineContext.job.cancelAndJoin()
             val job = vm.viewModelScope.coroutineContext.job
             store.clear()
-            withTimeout(5000) { job.join() }
+            withContext(Dispatchers.Default) { withTimeout(5000) { job.join() } }
             provider.dispose()
             ServiceState.stopService(RunningService.NONE)
             sockets.forEach { it.close(1000, "test finished") }

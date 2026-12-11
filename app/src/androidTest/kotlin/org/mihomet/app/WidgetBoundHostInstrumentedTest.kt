@@ -1,6 +1,7 @@
 package org.mihomet.app
 
 import android.app.WallpaperManager
+import android.app.UiModeManager
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -50,6 +51,7 @@ class WidgetBoundHostInstrumentedTest {
     private val output = File(context.getExternalFilesDir(null), "widget-host").apply { mkdirs() }
     private val evidence = JSONArray()
     private var serial = 0
+    private val originalSystemNight = context.getSystemService(UiModeManager::class.java).nightMode
     private var previousRoot = false
     private var widgetId = 0
     private var leaveHostForRecreation = false
@@ -79,6 +81,11 @@ class WidgetBoundHostInstrumentedTest {
             ServiceState.stopService(RunningService.NONE)
             settings.updateRootMode(previousRoot)
         }
+        systemNight(when (originalSystemNight) {
+            UiModeManager.MODE_NIGHT_YES -> "yes"
+            UiModeManager.MODE_NIGHT_NO -> "no"
+            else -> "auto"
+        })
         Unit
     }
 
@@ -133,6 +140,19 @@ class WidgetBoundHostInstrumentedTest {
                             assertEquals(label, if (landscape) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT,
                                 result.getIntExtra("orientation", 0))
                             assertEquals(label, phase.isTransitioning, result.getBooleanExtra("progress", false))
+                            val size = WidgetSize.forBounds(width.toFloat(), height.toFloat())
+                            assertEquals("Host surface palette: $label", configured.getColor(R.color.widget_background),
+                                result.getIntExtra("surfaceColor", 0))
+                            val progressColor = if (size == WidgetSize.CARD || size == WidgetSize.EXPANDED)
+                                R.color.widget_power_off_content else R.color.widget_status_on
+                            assertEquals(label, configured.getColor(progressColor), result.getIntExtra("progressColor", 0))
+                            if (size != WidgetSize.TILE) assertEquals(label, configured.getColor(R.color.widget_mode_text),
+                                result.getIntExtra("modeColor", 0))
+                            if (size == WidgetSize.CARD || size == WidgetSize.EXPANDED) {
+                                assertEquals(label, configured.getColor(R.color.widget_mode_background), result.getIntExtra("modeSurfaceColor", 0))
+                                assertEquals(label, configured.getColor(if (phase == ConnectionPhase.CONNECTED)
+                                    R.color.widget_power_on else R.color.widget_power_off), result.getIntExtra("controlColor", 0))
+                            }
                             val expectedStatus = configured.getString(when (phase) {
                                 ConnectionPhase.CONNECTING -> R.string.widget_status_connecting
                                 ConnectionPhase.CONNECTED -> R.string.widget_status_on
@@ -301,7 +321,22 @@ class WidgetBoundHostInstrumentedTest {
         error("No response from the actual widget host: $request")
     }
 
-    private fun configured(night: Boolean, font: Float, language: String, landscape: Boolean? = null): Context = context.createConfigurationContext(
+    private fun systemNight(value: String) {
+        instrumentation.uiAutomation.executeShellCommand("cmd uimode night $value").use { descriptor ->
+            java.io.FileInputStream(descriptor.fileDescriptor).bufferedReader().use { reader ->
+                val result = reader.readText()
+                assertTrue("System night mode failed: $result", result.contains("Night mode: $value"))
+            }
+        }
+    }
+
+    private fun configured(night: Boolean, font: Float, language: String, landscape: Boolean? = null): Context {
+        val desired = if (night) UiModeManager.MODE_NIGHT_YES else UiModeManager.MODE_NIGHT_NO
+        if (context.getSystemService(UiModeManager::class.java).nightMode != desired) {
+            systemNight(if (night) "yes" else "no")
+            SystemClock.sleep(500)
+        }
+        return context.createConfigurationContext(
         Configuration(context.resources.configuration).apply {
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
                 if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
@@ -309,6 +344,7 @@ class WidgetBoundHostInstrumentedTest {
             landscape?.let { orientation = if (it) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT }
             setLocale(Locale.forLanguageTag(language))
         })
+    }
 
     private fun record(result: Intent) = JSONObject().apply {
         result.extras?.keySet()?.sorted()?.forEach { key -> put(key, result.extras?.get(key)) }
