@@ -241,11 +241,13 @@ private fun Any?.toDiagnosticJsonElement(): JsonElement = when (this) {
 
 private class DiagnosticSourceRedactor(root: JsonElement) {
     private val tagValues = linkedSetOf<String>()
+    private val outboundTagValues = linkedSetOf<String>()
     private val selectorValues = linkedSetOf<String>()
     private val tagMappings = linkedMapOf<String, String>()
     private val selectorMappings = linkedMapOf<String, String>()
-    private val matcherMappings = linkedMapOf<String, String>()
+    private val matcherMappings = linkedMapOf<String, Pair<String, Boolean>>()
     private val labelMappings = linkedMapOf<String, String>()
+    private val fieldMappings = linkedMapOf<String, String>()
     private val endpointMappings = linkedMapOf<String, String>()
     private val portMappings = linkedMapOf<String, Int>()
     private val credentialMappings = linkedMapOf<Pair<String, String>, String>()
@@ -270,41 +272,66 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
         value: JsonElement,
         key: String = "",
         parentKey: String = "",
-        regexpMatch: Boolean = false
+        regexpMatch: Boolean = false,
+        schemaContext: Boolean = true
     ): JsonElement = when (value) {
         JsonNull -> JsonNull
         is JsonObject -> buildJsonObject {
+            val costMatch = if (schemaContext && key.normalized() == "costs") {
+                (value["match"] as? JsonPrimitive)?.takeIf { it.isString }?.let {
+                    matcher(it.content, (value["regexp"] as? JsonPrimitive)?.booleanOrNull == true)
+                }
+            } else null
             value.forEach { (childKey, child) ->
                 val safeKey = when (key.normalized()) {
                     "hosts" -> endpoint(childKey)
                     in labelMapKeys -> label(childKey)
-                    else -> childKey
+                    else -> childKey.takeIf { it in schemaKeys }
+                        ?: fieldMappings.getOrPut(childKey) { "field-${fieldMappings.size + 1}" }
                 }
                 val childIsRegexpMatch = childKey.normalized() == "match" &&
                     value["regexp"]?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
-                put(safeKey, redact(child, childKey, key, childIsRegexpMatch))
+                val valueKey = if (key.normalized() == "headers") "" else childKey
+                val redacted = when {
+                    costMatch != null && childKey == "match" -> JsonPrimitive(costMatch.first)
+                    costMatch != null && childKey == "regexp" -> JsonPrimitive(costMatch.second)
+                    else -> redact(child, valueKey, key, childIsRegexpMatch,
+                        schemaContext && key.normalized() != "headers" &&
+                            (childKey in schemaKeys || key.normalized() == "hosts" || key.normalized() in labelMapKeys))
+                }
+                put(safeKey, redacted)
+            }
+            if (costMatch != null) put("regexp", JsonPrimitive(costMatch.second))
+            if (schemaContext) (value["costs"] as? JsonArray)?.let { costs ->
+                costDiagnostics(costs)?.let { put("_mihometDiagnosticCosts", it) }
             }
         }
         is JsonArray -> buildJsonArray {
             value.forEach { child ->
-                if (key.normalized() == "selector" && child is JsonPrimitive && child.isString) {
+                if (schemaContext && key.normalized() in selectorKeys && child is JsonPrimitive && child.isString) {
                     add(JsonPrimitive(selector(child.content)))
-                } else if (key.normalized() in nameReferenceKeys && child is JsonPrimitive && child.isString) {
+                } else if (schemaContext && key.normalized() in nameReferenceKeys && child is JsonPrimitive && child.isString) {
                     add(JsonPrimitive(label(child.content)))
                 } else {
-                    add(redact(child, key, parentKey, regexpMatch))
+                    add(redact(child, key, parentKey, regexpMatch, schemaContext))
                 }
             }
         }
-        is JsonPrimitive -> redactPrimitive(value, key, parentKey, regexpMatch)
+        is JsonPrimitive -> if (schemaContext) redactPrimitive(value, key, parentKey, regexpMatch) else JsonPrimitive("[redacted]")
     }
 
     private fun collect(value: JsonElement, key: String = "") {
         when (value) {
             is JsonObject -> value.forEach { (childKey, child) ->
+                if (key.normalized() == "headers") return@forEach
+                if (key.normalized() !in labelMapKeys && childKey !in schemaKeys) return@forEach
+                if (childKey.normalized() == "outbounds") (child as? JsonArray)?.forEach { outbound ->
+                    ((outbound as? JsonObject)?.get("tag") as? JsonPrimitive)?.takeIf { it.isString }
+                        ?.content?.let(outboundTagValues::add)
+                }
                 when (childKey.normalized()) {
                     "tag" -> (child as? JsonPrimitive)?.contentOrNull?.let(tagValues::add)
-                    "selector" -> (child as? JsonArray)?.forEach { item ->
+                    in selectorKeys -> (child as? JsonArray)?.forEach { item ->
                         (item as? JsonPrimitive)?.contentOrNull?.let(selectorValues::add)
                     }
                 }
@@ -326,7 +353,7 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
             if (raw.isEmpty()) return value
             val normalized = key.normalized()
             val replacement = when {
-                normalized == "match" && parentKey.normalized() == "costs" -> matcher(raw, regexpMatch)
+                normalized == "match" && parentKey.normalized() == "costs" -> matcher(raw, regexpMatch).first
                 normalized in tagReferenceKeys -> tag(raw)
                 normalized in labelKeys -> label(raw)
                 normalized in endpointKeys -> endpoint(raw)
@@ -345,8 +372,9 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
 
         val normalized = key.normalized()
         if (normalized == "port" || normalized.endsWith("port")) return JsonPrimitive(port(value.content))
-        if (normalized in numericPrivateKeys || normalized.endsWith("id") || normalized.contains("time")) return JsonPrimitive(0)
-        return value
+        if (value.booleanOrNull != null && normalized in booleanKeys) return value
+        if (normalized in numericKeys && value.content.toDoubleOrNull()?.isFinite() == true) return value
+        return JsonPrimitive("[redacted]")
     }
 
     private fun safeEnumValue(key: String, raw: String): String? {
@@ -387,38 +415,64 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     private fun tag(raw: String): String {
         tagMappings[raw]?.let { return it }
         val prefix = selectorMappings.keys.filter(raw::startsWith).maxByOrNull(String::length)
-        val ordinal = tagValues.indexOf(raw).let { if (it >= 0) it + 1 else tagMappings.size + 1 }
+        val ordinal = tagMappings.size + 1
         val mapped = if (prefix == null) "tag-$ordinal-" else "${selectorMappings.getValue(prefix)}member-$ordinal"
         tagMappings[raw] = mapped
         return mapped
     }
 
-    private fun matcher(raw: String, regexp: Boolean): String {
-        matcherMappings["$regexp:$raw"]?.let { return it }
-        if (regexp) {
+    private fun matcher(raw: String, regexp: Boolean): Pair<String, Boolean> =
+        matcherMappings.getOrPut("$regexp:$raw") {
             val matchedTags = tagValues.filter { tag ->
-                runCatching { Regex(raw).containsMatchIn(tag) }.getOrDefault(false)
-            }.map(::tag)
-            val mapped = when (matchedTags.size) {
-                0 -> "^(?!)"
-                1 -> "^${matchedTags.single()}$"
-                else -> "^(?:${matchedTags.joinToString("|")})$"
+                if (regexp) runCatching { Regex(raw).find(tag)?.value.orEmpty().isNotEmpty() }.getOrDefault(false)
+                else raw.isNotEmpty() && tag.contains(raw)
+            }.map(::tag).toSet()
+            val candidate = selectorMappings[raw] ?: tagMappings[raw]
+            val preservesSet = candidate != null && tagValues.map(::tag).filter { it.contains(candidate) }.toSet() == matchedTags
+            if (!regexp && preservesSet) {
+                requireNotNull(candidate) to false
+            } else {
+                val pattern = if (matchedTags.isEmpty()) "^unmatched$"
+                    else "^(?:${matchedTags.joinToString("|") { Regex.escape(it) }})$"
+                pattern to true
             }
-            matcherMappings["$regexp:$raw"] = mapped
-            return mapped
         }
-        val matchedSelector = when {
-            raw in selectorMappings -> raw
-            else -> selectorMappings.keys.filter { selector ->
-                raw.startsWith(selector) || selector.startsWith(raw) ||
-                    runCatching { Regex(raw).containsMatchIn(selector) }.getOrDefault(false)
-            }.maxByOrNull(String::length)
+
+    /** Xray weight.go v26.10.31: first nonempty match; nonpositive/absent values extract a decimal. */
+    private fun costDiagnostics(costs: JsonArray): JsonObject? {
+        val rules = costs.map { it as? JsonObject }
+        fun explicitWeight(rule: JsonObject): Float =
+            (rule["value"] as? JsonPrimitive)?.content?.toFloatOrNull() ?: 0f
+        if (rules.filterNotNull().none { explicitWeight(it) <= 0f }) return null
+        return buildJsonObject {
+            put("limitation", JsonPrimitive("AUTOMATIC_COST_TEXT_REDACTED"))
+            put("regexScope", JsonPrimitive("COMMON_RE2_COMPATIBLE_PATTERNS_EVALUATED_ON_JVM"))
+            put("defaultWeight", JsonPrimitive(1))
+            put("effectiveWeights", buildJsonArray {
+                outboundTagValues.forEach { original ->
+                    var weight = 1.0
+                    var matchedRule: Int? = null
+                    for ((index, entry) in rules.withIndex()) {
+                        val rule = entry ?: continue
+                        val pattern = (rule["match"] as? JsonPrimitive)?.content ?: continue
+                        val matched = if ((rule["regexp"] as? JsonPrimitive)?.booleanOrNull == true) {
+                            runCatching { Regex(pattern).find(original)?.value.orEmpty() }.getOrDefault("")
+                        } else pattern.takeIf(original::contains).orEmpty()
+                        if (matched.isEmpty()) continue
+                        val explicit = explicitWeight(rule)
+                        weight = if (explicit > 0f) explicit.toDouble() else
+                            decimalNumber.find(matched)?.value?.toDoubleOrNull()?.takeIf(Double::isFinite) ?: 1.0
+                        matchedRule = index
+                        break
+                    }
+                    add(buildJsonObject {
+                        put("tag", JsonPrimitive(tag(original)))
+                        put("weight", JsonPrimitive(weight))
+                        put("ruleIndex", matchedRule?.let(::JsonPrimitive) ?: JsonNull)
+                    })
+                }
+            })
         }
-        val mapped = matchedSelector?.let(selectorMappings::get)
-            ?: tagValues.firstOrNull { it == raw }?.let(::tag)
-            ?: "matcher-${matcherMappings.size + 1}-"
-        matcherMappings["$regexp:$raw"] = mapped
-        return mapped
     }
 
     private fun label(raw: String): String = labelMappings.getOrPut(raw) { "profile-${labelMappings.size + 1}" }
@@ -448,26 +502,60 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     }
 
     private fun redactIp(raw: String): String = raw.split(',').joinToString(",") { value ->
-        val suffix = value.substringAfter('/', "").takeIf(String::isNotEmpty)?.let { "/$it" }.orEmpty()
+        val suffix = value.substringAfter('/', "").toIntOrNull()
+            ?.takeIf { it in 0..if (':' in value) 128 else 32 }?.let { "/$it" }.orEmpty()
         if (':' in value) "2001:db8::1$suffix" else "192.0.2.1$suffix"
     }
 
     private fun safeUrl(raw: String): String {
-        val scheme = raw.substringBefore("://", "https").takeIf { it.matches(Regex("[A-Za-z][A-Za-z0-9+.-]*")) } ?: "https"
+        val scheme = raw.substringBefore("://", "https").lowercase()
+            .takeIf { it in setOf("http", "https", "tls", "quic", "udp", "tcp") } ?: "https"
         return "$scheme://probe.example.invalid/"
     }
 
     private fun String.normalized(): String = lowercase().filter(Char::isLetterOrDigit)
 
     private companion object {
-        val tagReferenceKeys = setOf("tag", "outbound", "outboundtag", "balancertag", "inboundtag", "detour", "ruletag")
+        val decimalNumber = Regex("[0-9]+(?:\\.[0-9]+)?")
+        val selectorKeys = setOf("selector", "subjectselector")
+        val tagReferenceKeys = setOf("tag", "outbound", "outbounds", "outboundtag", "balancertag", "inboundtag", "detour", "ruletag", "fallbacktag", "default", "final")
         val nameReferenceKeys = setOf("proxies", "use")
-        val labelMapKeys = setOf("proxyproviders", "ruleproviders", "users", "clients", "headers")
-        val labelKeys = setOf("name", "remarks", "remark", "profile", "profilename", "ps")
+        val labelMapKeys = setOf("proxyproviders", "ruleproviders", "headers")
+        val labelKeys = setOf("name", "remarks", "remark", "profile", "profilename", "ps", "dialerproxy")
         val endpointKeys = setOf("address", "add", "server", "host", "servername", "servernames", "sni", "peer", "endpoint", "hostname")
         val ipKeys = setOf("ip", "ips", "allowedips")
         val domainKeys = setOf("domain", "domains", "domainsuffix", "domainkeyword")
         val secretKeys = setOf("id", "uuid", "password", "passwd", "token", "secret", "auth", "authstr", "privatekey", "publickey", "presharedkey", "shortid", "psk", "username", "user", "key", "email")
-        val numericPrivateKeys = setOf("token", "password", "userid", "accountid", "subscriptionid", "hwid", "deviceid", "expires", "expire", "quota", "traffic", "upload", "download")
+        val booleanKeys = setOf("regexp", "enabled", "enable", "udp", "tls", "allowinsecure", "insecure", "skipcertverify",
+            "multimode", "tcpfastopen", "tcpmptcp", "disablemtudiscovery", "disableudp", "lazy", "tfo", "mptcp", "useconcurrent")
+        val numericKeys = setOf("version", "v", "alterid", "aid", "level", "mtu", "interval", "tolerance", "value", "expected",
+            "maxrtt", "timeout", "persistentkeepalive", "up", "down", "minpacketsize", "maxpacketsize", "maxearlydata", "ed")
+        // Only schema keys may leave the device; user-defined keys can themselves be credentials.
+        val schemaKeys = """
+            outbounds inbounds routing route rules balancers strategy settings streamSettings proxySettings mux
+            tag tags outbound outboundTag balancerTag inboundTag ruleTag detour fallbackTag default final selector subjectSelector
+            observatory burstObservatory pingConfig probeURL probeInterval destination interval timeout sampling connectivity
+            type protocol network net security securityType encryption flow packetEncoding method cipher id uuid user username pass password
+            privateKey publicKey preSharedKey psk shortId token secret auth authStr key email hwid deviceId
+            name remarks remark profile profileName ps server server_port server_ports address add host hostname port ports
+            serverName serverNames servername sni peer endpoint ip ips allowedIPs localAddress domain domains domain_suffix domain_keyword
+            url path serviceName headers wsSettings rawSettings tcpSettings httpSettings grpcSettings httpupgradeSettings
+            xhttpSettings splithttpSettings kcpSettings quicSettings tlsSettings realitySettings tls transport tls-opts reality-opts
+            ws-opts grpc-opts h2-opts http-opts plugin-opts reality utls certificate certificates certificate_path fingerprint
+            server_name insecure allowInsecure skip-cert-verify alpn enabled enable regexp match costs baselines expected maxRTT tolerance
+            version v alterId aid level mtu udp up down mode obfs seed minPacketSize maxPacketSize maxEarlyData earlyDataHeaderName
+            headerType header request response method hosts users clients servers vnext next
+            proxies proxy-groups proxy-providers rule-providers use dialer-proxy include-all include-all-proxies include-all-providers
+            lazy filter exclude-filter strategy udpRelayMode congestionControl persistentKeepalive
+            tcpFastOpen tcpMptcp tcpKeepAliveIdle tcpKeepAliveInterval sockopt bindInterface sendThrough mark
+            interface peers otherSections fields malformedLines options unknownOptions optionName value protocol
+            dns listen listenPort listen_port listen_port_range nameserver nameserver-policy nameserver-policy fallback fake-ip-range
+            domainStrategy domainMatcher source sourcePort destinationPort source_ip_cidr ip_cidr rule_set ruleset action
+            ruleSet geosite geoip process_name package_name interface_name rule-providers route-options
+            cert certs private_key public_key pre_shared_key preshared-key private-key public-key allowed-ips keepalive
+            local-address servername reserved udp-relay-mode congestion-controller disable-sni disableSni
+            obfs-password obfs-min-packet-size obfs-max-packet-size ip-version packet-encoding encryption
+        """.trimIndent().split(Regex("\\s+")).toSet()
+
     }
 }

@@ -551,4 +551,5 @@
     <string name="settings_core_incompatible">Ядро несовместимо с этой версией клиента или не прошло изолированную проверку совместимости. Установленное ядро не заменено.</string>
     <string name="root_notification_waiting_network">Ожидание сети…</string>
     <string name="root_error_no_network">Нет активного подключения Wi-Fi или мобильной сети</string>
+    <string name="logs_export_privacy">При копировании и отправке журнал содержит сводку событий. Подробности сообщений скрыты для защиты данных.</string>
 </resources>

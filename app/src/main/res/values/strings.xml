@@ -548,4 +548,5 @@
     <string name="settings_core_incompatible">The core is incompatible with this client or failed its isolated compatibility check. The installed core has not been replaced.</string>
     <string name="root_notification_waiting_network">Waiting for network…</string>
     <string name="root_error_no_network">No active Wi-Fi or mobile network is available</string>
+    <string name="logs_export_privacy">Copied and shared logs contain event summaries. Message details are omitted for privacy.</string>
 </resources>

@@ -2,6 +2,7 @@ package org.mihomet.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.mihomet.app.data.api.LogEntry
 import org.mihomet.app.ui.screens.logs.buildLogExportText
@@ -41,10 +42,10 @@ class LogsExportTest {
         assertEquals("2026-10-30 12:34:56", lines[1])
         assertEquals("Entries: 4", lines[2])
         // Entries: [LEVEL] payload, order preserved, level uppercased
-        assertEquals("[INFO] Start initial routine in http://127.0.0.1:9090", lines[3])
+        assertEquals("[INFO] Core startup", lines[3])
         assertEquals("[WARNING] dns resolve failed", lines[4])
-        assertEquals("[ERROR] dial tcp 1.2.3.4:443: connect: connection refused", lines[5])
-        assertEquals("[DEBUG] match RuleSet(proxy) using PROXY", lines[6])
+        assertEquals("[ERROR] connection refused", lines[5])
+        assertEquals("[DEBUG] Rule match", lines[6])
         // Trailing newline terminates the last entry
         assertTrue(text.endsWith("\n"))
     }
@@ -66,7 +67,7 @@ class LogsExportTest {
     }
 
     @Test
-    fun `missing entry type falls back to uppercase INFO and multiline payload is preserved`() {
+    fun `missing entry type falls back to INFO and free form multiline text is omitted`() {
         val text = buildLogExportText(
             logs = listOf(
                 LogEntry(payload = "start initial routine"),
@@ -76,8 +77,25 @@ class LogsExportTest {
             appVersion = "9.9.9"
         )
 
-        assertTrue(text.contains("[INFO] start initial routine"))
-        assertTrue(text.contains("[INFO] line one\nline two"))
+        assertTrue(text.contains("[INFO] Core startup"))
+        assertTrue(text.contains("[INFO] [message omitted]"))
         assertTrue(text.contains("Entries: 2"))
     }
+    @Test
+    fun `shared logs never contain credentials endpoints headers or unknown text`() {
+        val secrets = listOf("11111111-2222-4333-8444-555555555555", "canary-password-8421", "canary-psk-8421",
+            "canary-hwid-8421", "canary-header-8421", "canary-token-8421", "private.example", "192.0.2.84",
+            "canary-field-8421", "9876543210123", "canary-user-8421")
+        val payload = """dial tcp vless://${secrets[0]}@private.example:443?token=canary-token-8421: connection refused
+Authorization: Bearer canary-header-8421
+password=canary-password-8421 psk=canary-psk-8421 x-hwid=canary-hwid-8421
+canary-field-8421=9876543210123 user=canary-user-8421 ip=192.0.2.84"""
+        val text = buildLogExportText(listOf(LogEntry(type = "error", payload = payload),
+            LogEntry(type = "canary-header-8421", payload = "unrecognized private message")), dateOf("2026-12-11 12:00:00"), "1.3.10")
+        secrets.forEach { assertFalse("Export leaked $it", text.contains(it, ignoreCase = true)) }
+        assertFalse(text.contains("unrecognized private message"))
+        assertTrue(text.contains("connection refused"))
+        assertEquals(6, text.lines().size)
+    }
+
 }
