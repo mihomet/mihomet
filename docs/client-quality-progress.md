@@ -7,13 +7,13 @@ Goal: verify conversion, diagnostic privacy, network/resource lifecycle and firs
 - Isolated `codex/client-quality` worktree from `dc792f9`; main checkout and core repository are outside this change set.
 - Read project rules and existing converter/privacy/network tests. Existing panels/exporters/Xray corpora are the starting point; no production subscriptions are used.
 - Go/race/reference containers and host workers were absent at the resource check before Gradle; builds use JDK 21, one worker, 2 GiB heap. Later ADB commands were confined to fresh owned emulator serials for native `-t`. No physical phone, phone harness, APK installation, release or core/pin change. Heavy stages use the shared `build-resources.lock`; foreign jobs are not interrupted.
-- Baseline compile/JVM task succeeded in this isolated worktree. Final full run: 946 JVM tests, no failures/errors/skips; compileDebugKotlin and detekt succeeded. Counts come from this worktree’s JUnit XML, not a different checkout.
+- Baseline compile/JVM task succeeded in this isolated worktree. Final full run: 947 JVM tests, no failures/errors/skips; compileDebugKotlin and detekt succeeded. Counts come from this worktree’s JUnit XML, not a different checkout.
 
 ## Executed host checks
 
 - Existing provenance-bearing corpus: 33 panel inputs, 4 exporters, 3 WireGuard inputs, 9 public Xray inputs. Fifty positive sources yield 100 converted/runtime YAML graphs; the unsupported KCP negative remains rejected. Accounting, semantic graph validation and loopback runtime defaults pass. Existing captures/expected manifests were not changed.
 - Synthetic balancer regression varies four literal prefixes (including regexp characters and Unicode) across 1, 2, 7, 11 and 37 members.
-- Real loopback HTTP/WS against ViewModels proves hidden/stopped Connections and Logs do not poll/reconnect, and visible Logs has one socket. Explicit persistent logging opens one socket only while a service runs. Watchdog virtual-time tests prove the restart budget and stale/user-stopped generations.
+- Real loopback HTTP/WS against ViewModels proves hidden/stopped Dashboard, Connections and Logs do not poll/reconnect, and visible Logs has one socket. Explicit persistent logging opens one socket only while a service runs. Watchdog virtual-time tests prove the restart budget and stale/user-stopped generations.
 - Native pinned x86_64 core `-t`: 100/100 generated files passed on API 26 and 100/100 on API 35 (200 independent process checks). Hash/size match the unchanged pin. Fresh AVDs were stopped and writable images removed. No APK was installed. Final debug/release/APK, Android-test compilation and lint checks passed.
 
 ## Evidence limits
@@ -50,21 +50,30 @@ The successful final JVM/detekt run supersedes failed intermediate runs. The lat
       "retainedEntries": 1000,
       "retainedPayloadCharacters": 4096000,
       "payloadUtf16UpperBytes": 8192000,
-      "wallMs": 57,
-      "processCpuMs": 250
+      "wallMs": 53,
+      "processCpuMs": 200
     },
     "panelConversion": {
       "fixtures": 33,
       "sourceNodes": 704,
-      "wallMs": 249,
-      "processCpuMs": 1090
+      "wallMs": 312,
+      "processCpuMs": 1380
+    },
+    "subscriptionStreamAndConvert": {
+      "nodes": 512,
+      "requests": 1,
+      "sourceBytes": 35739,
+      "convertedBytes": 35738,
+      "downloadCapBytes": 20971520,
+      "wallMs": 92,
+      "processCpuMs": 410
     },
     "localHttpNodeTest": {
       "nodes": 24,
       "requests": 24,
       "peakInFlight": 8,
-      "wallMs": 192,
-      "processCpuMs": 440
+      "wallMs": 199,
+      "processCpuMs": 560
     }
   }
 }
@@ -78,7 +87,7 @@ Payload bytes exclude object/list overhead. CPU time is whole JVM process time a
 |---|---|---|
 | Wi-Fi/mobile selection, obsolete losses, capability refresh | Existing `PhysicalNetworkStateTest` passes; tracker registration generation and serialized close path inspected | Platform callbacks compiled in instrumentation; no real carrier switch executed |
 | Restart while user stops or replaces session | New `CoreWatchdogLifecycleTest` executes production watchdog with exited fake processes and virtual time | No service crash was induced on a phone |
-| Screen/background resources | Real loopback Connections/Logs and persistent-logging lifecycle tests; dashboard subscriber gate inspected and compiled | Actual Android graph/idle RSS and power require device follow-up |
+| Screen/background resources | Real loopback Connections/Logs and persistent-logging lifecycle tests; real Dashboard ViewModel + DataStore/HTTP/WS test executes subscriber gating, 45 traffic frames, exact 30-point retention and memory updates | Actual Android graph/idle RSS and power require device follow-up |
 | Selected subscription refresh | Existing bounded-stream/failure/refresh-policy suites pass; DAO transaction/atomic file merge inspected | Room/Keystore refresh races require app instrumentation; not claimed executed here |
 | Import/onboarding | Confirmation queue, failure metadata, source export, VPN consent and startup-readiness paths traced; parser/deep-link/core-probe JVM suites pass | Compose flow/consent tests compiled; UI not driven by installing an APK |
 | First default selection | Panel PROXY, generated fallback, occupied AUTO/PROXY and arbitrary balancer pools have regressions; generated graphs pass native `-t` | Native parsing alone does not prove remote credentials, TUN traffic or TProxy routing |
@@ -113,3 +122,11 @@ flock -x /home/misha/Projects/mihomet-collaboration/build-resources.lock \
 ```
 
 `ClientCorpusVerificationTest` writes the native YAML inventory. Each Android native check used the verified x86_64 executable with `-t -d <isolated-fixture-home> -f <inventory-file>` on an explicitly owned emulator serial; geo assets came from the app. It did not start the app, proxy service or TUN. Raw captures/expected snapshots remain unchanged.
+
+## Completion audit and follow-up — 2026-12-12
+
+The full suite now has **947 passing JVM tests** after adding a real Dashboard ViewModel + DataStore/loopback regression. Forty-five traffic frames leave exactly the latest 30 samples; active graph/memory/connections endpoints close when hidden and stay closed when the service stops. The test controls virtual time separately from real socket delivery; a failed intermediate full run exposed a test-clock race and was corrected before recording success.
+
+The resource sample also executes one streamed, chunked local HTTP subscription with 512 synthetic nodes through the production byte-limit reader and converter. It checks one request, exact body, imported count and semantic YAML validity. Room/Keystore profile persistence is outside this host sample. No runtime source changed after the verified APK build (`123cea9`); subsequent commits add tests/docs only.
+
+The authorized local fixes, host checks, native parser checks, six APKs and reviewed tester materials are ready. The broad goal remains open for actual Android import/consent and live networking/resource evidence: app instrumentation, real VPN/root traffic, sleep/handoff, reboot, Telegram and physical battery/temperature have not been executed. Existing authorization explicitly excludes automatic APK installation and physical phone access. This is an execution limit, not a passed device gate. No additional runtime change is justified solely by those unknowns.

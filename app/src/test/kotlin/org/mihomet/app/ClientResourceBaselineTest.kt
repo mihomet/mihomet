@@ -1,6 +1,10 @@
 package org.mihomet.app
 
 import com.sun.management.OperatingSystemMXBean
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.Dispatcher
@@ -15,6 +19,8 @@ import org.mihomet.app.core.network.PingProtocol
 import org.mihomet.app.core.network.ProxyNodeInfo
 import org.mihomet.app.data.api.AppLogBuffer
 import org.mihomet.app.data.api.LogEntry
+import org.mihomet.app.data.subs.SubscriptionRepository
+import org.mihomet.app.data.subs.ProfileValidation
 import java.io.File
 import java.lang.management.ManagementFactory
 import java.util.concurrent.atomic.AtomicInteger
@@ -58,6 +64,39 @@ class ClientResourceBaselineTest {
                 val reports = fixtures.map { requireNotNull(UniversalConfigConverter.convertToMihomoYamlWithOutcome(it.readText()).report) }
                 assertTrue(reports.all { it.sourceNodes == it.importedNodes + it.duplicateNodes + it.skippedNodes })
                 buildJsonObject { put("fixtures", reports.size); put("sourceNodes", reports.sumOf { it.sourceNodes }) }
+            }
+            measure("subscriptionStreamAndConvert") {
+                val body = buildString {
+                    append("proxies:\n")
+                    repeat(512) { index ->
+                        append("  - {name: fixture-$index, type: socks5, server: 127.0.0.1, port: ${10000 + index}}\n")
+                    }
+                }
+                val server = MockWebServer().apply {
+                    enqueue(MockResponse().setChunkedBody(body, 1024))
+                    start()
+                }
+                val client = HttpClient(OkHttp)
+                try {
+                    val text = client.prepareGet(server.url("/fixture-subscription").toString()).execute { response ->
+                        SubscriptionRepository.readBodyWithLimit(response.bodyAsChannel(), SubscriptionRepository.MAX_SUBSCRIPTION_BYTES, "fixture too large")
+                    }
+                    val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(text)
+                    assertEquals(body, text)
+                    assertEquals(512, outcome.report?.importedNodes)
+                    assertTrue(ProfileValidation.isValid(outcome.yaml))
+                    assertEquals(1, server.requestCount)
+                    buildJsonObject {
+                        put("nodes", 512)
+                        put("requests", server.requestCount)
+                        put("sourceBytes", body.toByteArray().size)
+                        put("convertedBytes", outcome.yaml.toByteArray().size)
+                        put("downloadCapBytes", SubscriptionRepository.MAX_SUBSCRIPTION_BYTES)
+                    }
+                } finally {
+                    client.close()
+                    server.shutdown()
+                }
             }
             measure("localHttpNodeTest") {
                 val active = AtomicInteger()
