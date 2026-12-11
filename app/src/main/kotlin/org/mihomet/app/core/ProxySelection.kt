@@ -27,8 +27,8 @@ fun resolveSelectedProxyName(
     preferred: String
 ): String {
     val root = proxies[rootName] ?: return preferred
-    val selected = preferred.takeIf { it in root.all.orEmpty() }
-        ?: root.now?.takeIf { it.isNotBlank() }
+    val selected = root.now?.takeIf { it in root.all.orEmpty() }
+        ?: preferred.takeIf { it in root.all.orEmpty() }
         ?: root.all?.firstOrNull().orEmpty()
     var current = selected
     val visited = mutableSetOf<String>()

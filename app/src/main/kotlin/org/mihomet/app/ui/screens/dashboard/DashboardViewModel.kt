@@ -3,6 +3,7 @@ package org.mihomet.app.ui.screens.dashboard
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -14,13 +15,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.resolveSelectedProxyName
+import org.mihomet.app.core.config.ConfigGenerator
+import org.mihomet.app.core.config.primaryProxyGroupName
 import org.mihomet.app.core.network.NodePingTester
 import org.mihomet.app.core.root.RootShellManager
 import org.mihomet.app.core.root.RootTProxyService
 import org.mihomet.app.core.vpn.MihometVpnService
 import org.mihomet.app.data.api.MihomoApiClientProvider
+import org.mihomet.app.data.api.ProxyGroupOrNode
 import org.mihomet.app.data.api.TrafficSample
 import org.mihomet.app.data.db.ProfileDao
+import org.mihomet.app.data.preferences.AppSettings
 import org.mihomet.app.data.preferences.ProxyMode
 import org.mihomet.app.data.preferences.SettingsRepository
 import org.yaml.snakeyaml.Yaml
@@ -71,12 +76,15 @@ class DashboardViewModel(
     init {
         // Observe settings (root mode, proxy mode, selected node)
         viewModelScope.launch {
+            var previousSelected: String? = null
             settingsRepository.settingsFlow.collect { settings ->
+                val preferenceChanged = previousSelected != settings.selectedNodeName
+                previousSelected = settings.selectedNodeName
                 _uiState.update {
                     it.copy(
                         isRootMode = settings.isRootMode,
                         activeMode = settings.proxyMode,
-                        selectedNode = settings.selectedNodeName
+                        selectedNode = if (preferenceChanged && !ServiceState.isRunning.value) settings.selectedNodeName else it.selectedNode
                     )
                 }
             }
@@ -226,12 +234,10 @@ class DashboardViewModel(
     private suspend fun syncGlobalSelection(api: org.mihomet.app.data.api.MihomoApiClient) {
         val proxies = api.getProxies().getOrElse { return }
         val global = proxies.proxies["GLOBAL"] ?: return
-        val persisted = settingsRepository.settingsFlow.first().selectedNodeName
-        val primary = proxies.proxies.values.firstOrNull {
-            (it.type.equals("Selector", true) || it.type.equals("select", true)) &&
-                    !it.name.equals("GLOBAL", true)
-        }
-        val preferred = persisted.takeIf { it.isNotBlank() && primary?.all?.contains(it) == true }
+        val settings = settingsRepository.settingsFlow.first()
+        val primary = primaryProxyGroup(proxies.proxies, settings)
+        val preferred = settings.selectedNodeName.takeIf { it.isNotBlank() &&
+            primary?.type?.lowercase() in setOf("select", "selector") && primary?.all?.contains(it) == true }
         if (preferred != null && primary != null && primary.now != preferred) {
             api.selectProxyNode(primary.name, preferred)
         }
@@ -318,30 +324,51 @@ class DashboardViewModel(
         }
     }
 
+    private suspend fun primaryProxyGroup(proxies: Map<String, ProxyGroupOrNode>, settings: AppSettings): ProxyGroupOrNode? {
+        if (proxies.values.none { it.all != null }) return null
+        val runtimeRoot = withContext(Dispatchers.IO) {
+            try {
+                val profile = profileDao.getSelectedProfile()
+                val source = if (profile != null && File(profile.filePath).exists()) {
+                    File(profile.filePath).readText()
+                } else context.assets.open("default_config.yaml").bufferedReader().use { it.readText() }
+                val runtime = ConfigGenerator.generateRuntimeConfig(source, settings, overridePatch = profile?.overridePatch.orEmpty())
+                primaryProxyGroupName(Yaml().load<Map<String, Any>>(runtime))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+        // A controller can outlive the selected profile; fall back to its actual outer graph.
+        val controllerRoot = runtimeRoot?.takeIf { it in proxies } ?: primaryProxyGroupName(mapOf(
+            "proxy-groups" to proxies.filter { (name, proxy) -> name != "GLOBAL" && proxy.all != null }.map { (name, proxy) ->
+                mapOf("name" to name, "type" to proxy.type, "proxies" to proxy.all.orEmpty())
+            },
+            "proxies" to proxies.filterValues { it.all == null }.keys.map { mapOf("name" to it) }
+        ))
+        return proxies[controllerRoot] ?: proxies["GLOBAL"]
+    }
+
     private fun syncActiveProxy() {
         viewModelScope.launch {
             delay(1000) // wait for external controller to initialize
             apiClientProvider.current().getProxies().onSuccess { response ->
-                val primaryGroup = response.proxies.values.firstOrNull {
-                    (it.type.equals("Selector", ignoreCase = true) || it.type.equals("select", ignoreCase = true)) &&
-                    !it.name.equals("GLOBAL", ignoreCase = true)
-                } ?: response.proxies.values.firstOrNull {
-                    it.type.equals("Selector", ignoreCase = true) || it.type.equals("select", ignoreCase = true)
-                }
+                val persistedSettings = settingsRepository.settingsFlow.first()
+                val primaryGroup = primaryProxyGroup(response.proxies, persistedSettings)
                 if (primaryGroup != null) {
                     val groupName = primaryGroup.name
-                    // Read the persisted selection directly from DataStore: on the very
-                    // first start the settingsFlow collector may not have emitted yet,
-                    // so _uiState.value.selectedNode can still be blank and the default
-                    // node would be applied instead of the user's choice.
-                    val persistedSettings = settingsRepository.settingsFlow.first()
                     val currentSelected = persistedSettings.selectedNodeName
-
-                    val preferredRootChoice = currentSelected.takeIf { it in primaryGroup.all.orEmpty() }
-                    if (preferredRootChoice != null && primaryGroup.now != preferredRootChoice) {
-                        apiClientProvider.current().selectProxyNode(groupName, preferredRootChoice)
+                    val preferredRootChoice = currentSelected.takeIf {
+                        primaryGroup.type.lowercase() in setOf("select", "selector") && it in primaryGroup.all.orEmpty()
                     }
-                    val targetNode = resolveSelectedProxyName(response.proxies, groupName, currentSelected)
+                    var selectedProxies = response.proxies
+                    if (preferredRootChoice != null && primaryGroup.now != preferredRootChoice) {
+                        apiClientProvider.current().selectProxyNode(groupName, preferredRootChoice).onSuccess {
+                            selectedProxies = selectedProxies + (groupName to primaryGroup.copy(now = preferredRootChoice))
+                        }
+                    }
+                    val targetNode = resolveSelectedProxyName(selectedProxies, groupName, currentSelected)
 
                     // Started in global mode: rules are bypassed, so the GLOBAL selector
                     // must be pointed at the same node or traffic black-holes on its

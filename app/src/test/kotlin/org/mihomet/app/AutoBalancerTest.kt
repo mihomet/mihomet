@@ -183,4 +183,35 @@ class AutoBalancerTest {
         }
     }
 
+    @Test fun `AUTO follows the actual MATCH selector after unrelated helper selectors`() {
+        for (mainName in listOf("MainRoute", "Маршрут + [main]")) {
+            val source = panelSelect.replace("PanelMain", mainName).replace("name: $mainName,", "name: \"$mainName\",").replace("proxy-groups:\n",
+                "proxy-groups:\n- {name: AdFilter, type: select, proxies: [REJECT, DIRECT]}\n")
+            for (preferDefault in listOf(false, true)) {
+                val parsed = generate(source, AppSettings(autoBalancerPreferDefault = preferDefault))
+                val selectors = groups(parsed)
+                assertEquals(listOf("REJECT", "DIRECT"), selectors.single { it["name"] == "AdFilter" }["proxies"])
+                assertEquals(if (preferDefault) listOf("AUTO", "NodeA", "NodeB") else listOf("NodeA", "NodeB", "AUTO"),
+                    selectors.single { it["name"] == mainName }["proxies"])
+                assertEquals(listOf("MATCH,$mainName"), parsed["rules"])
+            }
+        }
+    }
+
+    @Test fun `an explicit native MATCH to a leaf keeps its intentional routing`() {
+        val source = panelSelect.replace("name: NodeA", "name: PROXY").replace("[NodeA, NodeB]", "[PROXY, NodeB]")
+            .replace("MATCH,PanelMain", "MATCH,PROXY")
+        val parsed = generate(source, AppSettings(autoBalancerPreferDefault = true))
+        assertEquals(listOf("MATCH,PROXY"), parsed["rules"])
+        assertTrue((parsed["proxies"] as List<*>).filterIsInstance<Map<*, *>>().any { it["name"] == "PROXY" })
+    }
+
+    @Test fun `missing MATCH uses an outer selector reaching nodes instead of a builtin helper`() {
+        val source = panelSelect.substringBefore("rules:").replace("proxy-groups:\n",
+            "proxy-groups:\n- {name: AdFilter, type: select, proxies: [REJECT, DIRECT]}\n")
+        val parsed = generate(source, AppSettings())
+        assertEquals(listOf("MATCH,PanelMain"), parsed["rules"])
+        assertEquals(listOf("REJECT", "DIRECT"), groups(parsed).single { it["name"] == "AdFilter" }["proxies"])
+    }
+
 }

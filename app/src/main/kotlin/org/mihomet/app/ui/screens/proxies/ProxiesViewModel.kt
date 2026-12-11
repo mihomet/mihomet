@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,6 +22,7 @@ import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.resolveSelectedProxyName
 import org.mihomet.app.core.config.ConfigGenerator
+import org.mihomet.app.core.config.primaryProxyGroupName
 import org.mihomet.app.core.network.ConnectionTestResult
 import org.mihomet.app.core.network.NodePingTester
 import org.mihomet.app.core.network.PingProtocol
@@ -25,6 +30,7 @@ import org.mihomet.app.core.network.ProxyNodeInfo
 import org.mihomet.app.data.api.MihomoApiClient
 import org.mihomet.app.data.api.MihomoApiClientProvider
 import org.mihomet.app.data.db.ProfileDao
+import org.mihomet.app.data.preferences.AppSettings
 import org.mihomet.app.data.preferences.ProxyMode
 import org.mihomet.app.data.preferences.SettingsRepository
 import org.yaml.snakeyaml.Yaml
@@ -83,6 +89,7 @@ class ProxiesViewModel(
     private val _uiState = MutableStateFlow(ProxiesUiState())
     val uiState: StateFlow<ProxiesUiState> = _uiState.asStateFlow()
 
+    private var loadServersJob: Job? = null
     private var parsedNodes: List<ProxyNodeInfo> = emptyList()
     private var currentTestUrl = "https://www.gstatic.com/generate_204"
     private var currentTestTimeoutMs = 5000
@@ -90,12 +97,26 @@ class ProxiesViewModel(
     init {
         // Collect selected node preference and test URL
         viewModelScope.launch {
+            var previous: AppSettings? = null
             settingsRepository.settingsFlow.collect { settings ->
-                if (settings.selectedNodeName.isNotBlank()) {
-                    _uiState.update { it.copy(selectedNodeName = settings.selectedNodeName) }
+                val prior = previous
+                if (settings.selectedNodeName != prior?.selectedNodeName && !ServiceState.isRunning.value) {
+                    _uiState.update { state ->
+                        if (settings.selectedNodeName.isNotBlank() &&
+                            proxyGroupContains(state.groups, state.selectedGroupName, settings.selectedNodeName)) {
+                            state.copy(selectedNodeName = settings.selectedNodeName)
+                        } else state
+                    }
                 }
                 currentTestUrl = settings.testUrl
                 currentTestTimeoutMs = settings.testTimeoutMs
+                previous = settings
+                if (prior != null && (prior.autoBalancerEnabled != settings.autoBalancerEnabled ||
+                    prior.autoBalancerExcludes != settings.autoBalancerExcludes ||
+                    prior.autoBalancerPreferDefault != settings.autoBalancerPreferDefault ||
+                    prior.testUrl != settings.testUrl)) {
+                    loadServers()
+                }
             }
         }
 
@@ -129,7 +150,8 @@ class ProxiesViewModel(
     }
 
     fun loadServers() {
-        viewModelScope.launch(Dispatchers.IO) {
+        loadServersJob?.cancel()
+        loadServersJob = viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val profile = profileDao.getSelectedProfile()
@@ -140,8 +162,8 @@ class ProxiesViewModel(
                 }
 
                 val settings = settingsRepository.settingsFlow.first()
-                val runtimeYaml = ConfigGenerator.generateRuntimeConfig(rawYaml, settings)
-                parsedNodes = NodePingTester.parseNodesFromYaml(runtimeYaml)
+                val runtimeYaml = ConfigGenerator.generateRuntimeConfig(rawYaml, settings, overridePatch = profile?.overridePatch.orEmpty())
+                val nodes = NodePingTester.parseNodesFromYaml(runtimeYaml)
 
                 // Show the same groups, pool and defaults that the running core receives.
                 val parsed = Yaml().load<Map<String, Any>>(runtimeYaml)
@@ -170,7 +192,7 @@ class ProxiesViewModel(
 
                 // Fallback: If no groups in YAML, create default group with all parsed nodes
                 if (groupsList.isEmpty()) {
-                    val allNames = parsedNodes.map { it.name }
+                    val allNames = nodes.map { it.name }
                     groupsList.add(
                         ProxyGroupUiModel(
                             name = "PROXY",
@@ -181,8 +203,8 @@ class ProxiesViewModel(
                     )
                 }
 
-                val defaultGroup = groupsList.firstOrNull { it.type == "select" || it.type == "selector" }
-                    ?: groupsList.first()
+                val rootName = primaryProxyGroupName(parsed.orEmpty())
+                val defaultGroup = groupsList.firstOrNull { it.name == rootName } ?: groupsList.first()
 
                 // 3. Create items list containing only legitimate nodes and auto-select groups
                 val serverItems = mutableListOf<ServerNodeItem>()
@@ -204,7 +226,7 @@ class ProxiesViewModel(
                 val hiddenAutomaticLeafNames = hiddenAutomaticGroupLeaves(groupsList, defaultGroup.name)
 
                 // Regular proxy nodes
-                parsedNodes.filterNot { it.name in hiddenAutomaticLeafNames }.forEach { node ->
+                nodes.filterNot { it.name in hiddenAutomaticLeafNames }.forEach { node ->
                     serverItems.add(
                         ServerNodeItem(
                             name = node.name,
@@ -216,17 +238,12 @@ class ProxiesViewModel(
                     )
                 }
 
-                // Initial selected group: selector group
+                currentCoroutineContext().ensureActive()
+                parsedNodes = nodes
                 _uiState.update { state ->
-                    val selGroup = if (groupsList.any { it.name == state.selectedGroupName }) {
-                        state.selectedGroupName
-                    } else {
-                        defaultGroup.name
-                    }
-                    val currentGroupObj = groupsList.find { it.name == selGroup }
-                    val selNode = state.selectedNodeName.ifBlank {
-                        currentGroupObj?.selectedNode ?: currentGroupObj?.nodeNames?.firstOrNull() ?: ""
-                    }
+                    val selGroup = defaultGroup.name
+                    val selNode = settings.selectedNodeName.takeIf { it.isNotBlank() &&
+                        proxyGroupContains(groupsList, selGroup, it) } ?: defaultGroup.selectedNode
                     state.copy(
                         isLoading = false,
                         groups = groupsList,
@@ -242,6 +259,8 @@ class ProxiesViewModel(
                     syncLiveControllerStatus()
                 }
 
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(isLoading = false, error = e.message) }
             }
@@ -249,6 +268,7 @@ class ProxiesViewModel(
     }
 
     private suspend fun syncLiveControllerStatus() {
+        val mode = settingsRepository.settingsFlow.first().proxyMode
         apiClientProvider.current().getProxies().onSuccess { response ->
             val allProxies = response.proxies
 
@@ -262,7 +282,7 @@ class ProxiesViewModel(
 
                 val currentNow = resolveSelectedProxyName(
                     allProxies,
-                    state.selectedGroupName,
+                    if (mode == ProxyMode.GLOBAL) "GLOBAL" else state.selectedGroupName,
                     state.selectedNodeName
                 )
 
@@ -296,7 +316,7 @@ class ProxiesViewModel(
             _uiState.update { state ->
                 state.copy(
                     // Keep sibling servers and pools reachable after selecting a nested node.
-                    selectedGroupName = path.firstOrNull()?.first ?: node.name,
+                    selectedGroupName = path.firstOrNull()?.first ?: targetGroup,
                     selectedNodeName = node.name,
                     groups = state.groups.map { group ->
                         selections[group.name]?.let { group.copy(selectedNode = it) } ?: group

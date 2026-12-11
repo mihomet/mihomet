@@ -354,6 +354,8 @@ object ConfigGenerator {
             groupsList.add(mainGroup)
         }
 
+        val primaryGroupName = primaryProxyGroupName(configMap + ("proxy-groups" to groupsList))
+
         // Built-in auto-balancer (TODO.md spec): when the profile has no balancing
         // group of its own, synthesize an AUTO url-test group — mihomo probes the
         // pool and fails over natively. Panel-provided balancers always win.
@@ -389,7 +391,8 @@ object ConfigGenerator {
                     } else {
                         // Panel-provided select groups: offer AUTO without hijacking
                         // the default pick unless the user opted in.
-                        groupsList.firstOrNull { it["type"]?.toString()?.lowercase() == "select" }
+                        groupsList.firstOrNull { it["name"] == primaryGroupName &&
+                            it["type"]?.toString()?.lowercase() in setOf("select", "selector") }
                             ?.let { g ->
                                 val list = (g["proxies"] as? List<*>)?.toMutableList()
                                     ?: mutableListOf()
@@ -410,9 +413,7 @@ object ConfigGenerator {
         val rawRules = configMap["rules"] as? List<*>
         val rulesList = rawRules?.filterIsInstance<String>()?.toMutableList() ?: mutableListOf()
         if (groupsList.isNotEmpty() && rulesList.none { it.startsWith("MATCH,") }) {
-            val defaultTarget = groupsList.firstOrNull { it["type"] == "select" }?.get("name")?.toString()
-                ?: groupsList.firstOrNull()?.get("name")?.toString()
-                ?: "DIRECT"
+            val defaultTarget = primaryGroupName ?: "DIRECT"
             rulesList.add("MATCH,$defaultTarget")
         }
         configMap["rules"] = rulesList
