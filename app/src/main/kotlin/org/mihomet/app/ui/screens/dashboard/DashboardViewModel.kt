@@ -12,6 +12,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.mihomet.app.core.ConnectionPhase
 import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.resolveSelectedProxyName
@@ -99,17 +100,18 @@ class DashboardViewModel(
             }
         }
 
-        // Track running status from ServiceState
+        // Failed starts never emit isRunning=true; phase also covers external widget/tile actions.
         viewModelScope.launch {
-            ServiceState.isRunning.collect { running ->
-                android.util.Log.d("MihometVpn", "DashboardViewModel received ServiceState.isRunning = $running")
-                if (!running && _uiState.value.isDisconnecting) {
-                    delay(350) // Graceful completion of spin-down animation
+            ServiceState.connectionPhase.collectLatest { phase ->
+                if (phase == ConnectionPhase.DISCONNECTED && _uiState.value.isDisconnecting) {
+                    delay(350) // Graceful completion of spin-down animation; a new start cancels it.
                 }
-                _uiState.update { it.copy(isRunning = running, isConnecting = false, isDisconnecting = false) }
-                if (running) {
-                    syncActiveProxy()
-                }
+                _uiState.update { it.copy(
+                    isRunning = ServiceState.isRunning.value,
+                    isConnecting = phase == ConnectionPhase.CONNECTING,
+                    isDisconnecting = phase == ConnectionPhase.DISCONNECTING
+                ) }
+                if (phase == ConnectionPhase.CONNECTED) syncActiveProxy()
             }
         }
         viewModelScope.launch {
@@ -134,13 +136,13 @@ class DashboardViewModel(
             _uiState.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { visible ->
                 if (!visible) return@collectLatest
                 while (isActive) {
-                    if (_uiState.value.isRootMode && !ServiceState.isRunning.value) {
+                    if (_uiState.value.isRootMode && ServiceState.connectionPhase.value == ConnectionPhase.DISCONNECTED) {
                         val rootRunning = withContext(Dispatchers.IO) { RootShellManager.isDaemonRunning() }
                         if (rootRunning) {
                             val ready = withTimeoutOrNull(ROOT_ADOPTION_PROBE_TIMEOUT_MS) {
                                 apiClientProvider.awaitCurrent().hasLoadedProxyMap()
                             } ?: false
-                            if (ready) ServiceState.setRunning(RunningService.ROOT)
+                            if (ready) ServiceState.adoptRootIfDisconnected()
                         }
                     }
                     delay(5000)
@@ -151,6 +153,9 @@ class DashboardViewModel(
 
     fun startProxy() {
         val isRoot = _uiState.value.isRootMode
+        val requestedMode = if (isRoot) RunningService.ROOT else RunningService.VPN
+        if (_uiState.value.isConnecting || _uiState.value.isDisconnecting ||
+            ServiceState.connectionPhase.value.isTransitioning || ServiceState.runningService.value == requestedMode) return
         android.util.Log.d("MihometVpn", "DashboardViewModel.startProxy() called, isRoot=$isRoot")
         _uiState.update { it.copy(isConnecting = true, isDisconnecting = false) }
         viewModelScope.launch {
@@ -160,8 +165,12 @@ class DashboardViewModel(
                     // fully torn down (its ACTION_STOP handler clears ServiceState)
                     // before arming root firewall rules.
                     MihometVpnService.stop(context)
-                    withTimeoutOrNull(TEARDOWN_WAIT_TIMEOUT_MS) {
+                    val stopped = withTimeoutOrNull(TEARDOWN_WAIT_TIMEOUT_MS) {
                         ServiceState.runningService.first { it == RunningService.NONE }
+                    }
+                    if (stopped == null) {
+                        _uiState.update { it.copy(isConnecting = false, isDisconnecting = false) }
+                        return@launch
                     }
                 }
                 RootTProxyService.start(context)
@@ -174,8 +183,12 @@ class DashboardViewModel(
                         withContext(Dispatchers.IO) { RootShellManager.isDaemonRunning() }
                 if (rootSessionUp) {
                     RootTProxyService.stop(context)
-                    withTimeoutOrNull(TEARDOWN_WAIT_TIMEOUT_MS) {
+                    val stopped = withTimeoutOrNull(TEARDOWN_WAIT_TIMEOUT_MS) {
                         RootTProxyService.teardownCompleted?.await()
+                    }
+                    if (stopped == null) {
+                        _uiState.update { it.copy(isConnecting = false, isDisconnecting = false) }
+                        return@launch
                     }
                 }
                 MihometVpnService.start(context)
@@ -188,7 +201,8 @@ class DashboardViewModel(
         // settings would start: the mode toggle may have been flipped while the
         // other mode was still up, so stopping by setting can address the wrong
         // service (audit P1 §5a).
-        val running = ServiceState.runningService.value
+        if (_uiState.value.isDisconnecting) return
+        val running = ServiceState.connectionService
         android.util.Log.d("MihometVpn", "DashboardViewModel.stopProxy() called, runningService=$running")
         _uiState.update { it.copy(isDisconnecting = true, isConnecting = false) }
         viewModelScope.launch {

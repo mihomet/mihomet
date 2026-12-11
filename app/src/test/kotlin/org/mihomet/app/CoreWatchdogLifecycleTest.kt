@@ -58,7 +58,7 @@ class CoreWatchdogLifecycleTest {
         override fun cleanupVpnResources() { cleaned++; process = null }
         override fun restartNotificationText() = "restart"
         override fun giveUpNotificationText(exitCode: Int) = "exhausted"
-        override suspend fun restartCore() { restarted++; onRestart() }
+        override suspend fun restartCore() { cleanupVpnResources(); restarted++; onRestart() }
         override suspend fun isCoreReady(process: Process) = false
         override fun teardownForegroundService() { tornDown++ }
         override fun updateNotification(text: String, ongoing: Boolean) = Unit

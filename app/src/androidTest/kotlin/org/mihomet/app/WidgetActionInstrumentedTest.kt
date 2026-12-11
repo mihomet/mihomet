@@ -8,6 +8,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -41,6 +48,41 @@ class WidgetActionInstrumentedTest {
     @After fun restore() = runBlocking {
         ServiceState.stopService(RunningService.NONE)
         settings.updateRootMode(previousRoot)
+    }
+
+    @Test fun actualServiceHandlersRejectForeignConnectedPendingAndStoppingOwnersBeforeLaunchingWork() {
+        for ((owner, rejected) in listOf(RunningService.ROOT to RunningService.VPN,
+                RunningService.VPN to RunningService.ROOT)) {
+            for (phase in listOf(ConnectionPhase.CONNECTED, ConnectionPhase.CONNECTING, ConnectionPhase.DISCONNECTING)) {
+                ServiceState.stopService(RunningService.NONE)
+                if (phase == ConnectionPhase.CONNECTING) ServiceState.setStarting(owner) else ServiceState.setRunning(owner)
+                if (phase == ConnectionPhase.DISCONNECTING) ServiceState.setStopping(owner)
+                val service: android.app.Service = if (rejected == RunningService.VPN) MihometVpnService() else RootTProxyService()
+                try {
+                    val action = if (rejected == RunningService.VPN) MihometVpnService.ACTION_START else RootTProxyService.ACTION_START
+                    assertEquals(android.app.Service.START_NOT_STICKY, service.onStartCommand(Intent(action), 0, 1))
+                    assertEquals(owner, ServiceState.connectionService)
+                    assertEquals(phase, ServiceState.connectionPhase.value)
+                    val startup = service.javaClass.getDeclaredField("startJob").apply { isAccessible = true }
+                    assertNull("Rejected $rejected START launched startup work", startup.get(service))
+                    val teardownFlag = if (rejected == RunningService.VPN) "ownsSession" else "needsTeardown"
+                    assertFalse("Rejected $rejected START armed teardown", service.javaClass.getDeclaredField(teardownFlag)
+                        .apply { isAccessible = true }.getBoolean(service))
+                    service.onDestroy()
+                    assertEquals(owner, ServiceState.connectionService)
+                    assertEquals(phase, ServiceState.connectionPhase.value)
+                } finally {
+                    val scope = service.javaClass.getDeclaredField("serviceScope").apply { isAccessible = true }
+                        .get(service) as kotlinx.coroutines.CoroutineScope
+                    scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+                }
+            }
+            ServiceState.stopService(owner)
+            assertTrue("Fully completed $owner stop did not admit $rejected", ServiceState.setStarting(rejected))
+            ServiceState.stopService(owner)
+            assertEquals(rejected, ServiceState.connectionService)
+            ServiceState.stopService(rejected)
+        }
     }
 
     @Test fun pendingModeOverridesUnrelatedPreferredModeInTheRenderedWidget() {
@@ -104,6 +146,57 @@ class WidgetActionInstrumentedTest {
         ServiceState.stopService(RunningService.ROOT)
         assertTrue(runCatching { provider.toggle(context, command(RunningService.ROOT, true)) }.isFailure)
         assertEquals(ConnectionPhase.DISCONNECTED, ServiceState.connectionPhase.value)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun modeSwitchTimeoutNeverStartsTheOtherServiceOrLeavesBusyUi() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            for (root in listOf(true, false)) {
+                settings.updateRootMode(root)
+                val context = RecordingContext(instrumentation.targetContext)
+                val active = if (root) RunningService.VPN else RunningService.ROOT
+                ServiceState.setRunning(active)
+                val koin = GlobalContext.get()
+                val vm = org.mihomet.app.ui.screens.dashboard.DashboardViewModel(settings,
+                    koin.get<org.mihomet.app.data.db.ProfileDao>(),
+                    koin.get<org.mihomet.app.data.api.MihomoApiClientProvider>(), context)
+                val store = androidx.lifecycle.ViewModelStore().apply { put("mode-switch", vm) }
+                try {
+                    repeat(50) {
+                        runCurrent()
+                        if (vm.uiState.value.isRootMode != root) android.os.SystemClock.sleep(10)
+                    }
+                    assertEquals(root, vm.uiState.value.isRootMode)
+                    vm.startProxy()
+                    runCurrent()
+                    assertEquals(1, context.commands.size)
+                    advanceTimeBy(10_001)
+                    runCurrent()
+                    assertEquals("A teardown timeout launched a competing service", 1, context.commands.size)
+                    assertEquals(if (root) MihometVpnService.ACTION_STOP else RootTProxyService.ACTION_STOP,
+                        context.commands.single().action)
+                    assertEquals(active, ServiceState.runningService.value)
+                    assertFalse(vm.uiState.value.isConnecting || vm.uiState.value.isDisconnecting)
+                } finally { store.clear(); runCurrent() }
+            }
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test fun dashboardCancelsPendingRootInsteadOfThePreferredVpn() = runBlocking {
+        settings.updateRootMode(false)
+        val context = RecordingContext(instrumentation.targetContext)
+        val koin = GlobalContext.get()
+        val vm = org.mihomet.app.ui.screens.dashboard.DashboardViewModel(settings,
+            koin.get<org.mihomet.app.data.db.ProfileDao>(),
+            koin.get<org.mihomet.app.data.api.MihomoApiClientProvider>(), context)
+        val store = androidx.lifecycle.ViewModelStore().apply { put("pending-dashboard", vm) }
+        try {
+            ServiceState.setStarting(RunningService.ROOT)
+            instrumentation.runOnMainSync { vm.stopProxy() }
+            assertTrue(context.dispatched.await(5, TimeUnit.SECONDS))
+            assertEquals(RootTProxyService.ACTION_STOP, context.commands.single().action)
+        } finally { instrumentation.runOnMainSync { store.clear() } }
     }
 
     @Test fun tileStopsActualVpnWhenPreferredModeIsRootAndIgnoresBusyTaps() = runBlocking {

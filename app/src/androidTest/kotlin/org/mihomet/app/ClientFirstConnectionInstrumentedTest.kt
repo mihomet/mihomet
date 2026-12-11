@@ -188,6 +188,15 @@ class ClientFirstConnectionInstrumentedTest {
                 assertTrue(runBlocking { api.current().getConfigs().getOrThrow().tunEnabled })
             }
             evidence.put("duplicateStarts", "Three actual service commands preserved the ready session and TUN")
+            org.mihomet.app.core.root.RootTProxyService.start(context)
+            repeat(4) {
+                SystemClock.sleep(250)
+                assertEquals("A competing ROOT service replaced VPN", RunningService.VPN, ServiceState.runningService.value)
+                assertEquals(started, ServiceState.connectionStartTime.value)
+                assertEquals(org.mihomet.app.core.ConnectionPhase.CONNECTED, ServiceState.connectionPhase.value)
+                assertTrue(runBlocking { api.current().getConfigs().getOrThrow().tunEnabled })
+            }
+            evidence.put("foreignActualStart", "Actual ROOT START rejected; ready VPN session and TUN preserved")
 
             stage = "separate-uid-tunnel"
             val tunneled = requestFromHelper("via-vpn")
@@ -232,7 +241,29 @@ class ClientFirstConnectionInstrumentedTest {
             evidence.put("normalStop", "service state cleared and controller closed")
             val after = requestFromHelper("after-stop")
             assertNotEquals(marker, after.optString("body"))
-            evidence.put("afterStop", after).put("result", "PASS")
+            evidence.put("afterStop", after)
+
+            stage = "actual-widget-start-stop"
+            widgetHost("widget-bind", tap = false)
+            val startTap = widgetHost("widget-connect", tap = true)
+            waitUntil(30_000) { ServiceState.isRunning.value }
+            assertEquals(RunningService.VPN, ServiceState.runningService.value)
+            assertTrue(runBlocking { api.current().getConfigs().getOrThrow().tunEnabled })
+            val throughWidget = requestFromHelper("via-widget-vpn")
+            assertNotEquals(Process.myUid(), throughWidget.getInt("uid"))
+            assertEquals(marker, throughWidget.getString("body"))
+            widgetHost("widget-ready", tap = false)
+            val stopTap = widgetHost("widget-disconnect", tap = true)
+            waitUntil(20_000) { ServiceState.connectionPhase.value == org.mihomet.app.core.ConnectionPhase.DISCONNECTED }
+            waitUntil(10_000) { runBlocking { api.current().getVersion().isFailure } }
+            val stoppedWidget = widgetHost("widget-stopped", tap = false)
+            assertFalse(stoppedWidget.getBoolean("progress"))
+            assertTrue(stoppedWidget.getString("description").contains(context.getString(R.string.widget_status_off)))
+            val afterWidget = requestFromHelper("after-widget-stop")
+            assertNotEquals(marker, afterWidget.optString("body"))
+            evidence.put("actualWidget", JSONObject().put("startTap", startTap).put("throughVpn", throughWidget)
+                .put("stopTap", stopTap).put("stopped", stoppedWidget).put("afterStop", afterWidget))
+            evidence.put("result", "PASS")
         } catch (failure: Throwable) {
             evidence.put("result", "FAIL").put("stage", stage).put("failure", failure.toString().take(1000))
             runCatching { screenshot("failed-$stage") }
@@ -289,6 +320,31 @@ class ClientFirstConnectionInstrumentedTest {
             waitUntil(5000) { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == context.packageName }
             return requireNotNull(received.get()).also {
                 assertEquals(context.packageManager.getApplicationInfo("org.mihomet.clientquality.probe", 0).uid, it.getInt("uid"))
+            }
+        } finally { context.unregisterReceiver(receiver) }
+    }
+
+    private fun widgetHost(id: String, tap: Boolean): JSONObject {
+        val received = AtomicReference<JSONObject?>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.getStringExtra("requestId") == id) received.set(JSONObject().apply {
+                    put("requestId", id).put("uid", intent.getIntExtra("uid", -1))
+                    put("bound", intent.getBooleanExtra("bound", false)).put("rendered", intent.getBooleanExtra("rendered", false))
+                    put("progress", intent.getBooleanExtra("progress", false)).put("description", intent.getStringExtra("description"))
+                })
+            }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter("org.mihomet.widgetquality.HOST_RESULT"), ContextCompat.RECEIVER_EXPORTED)
+        try {
+            context.startActivity(Intent().setComponent(ComponentName("org.mihomet.clientquality.probe",
+                "org.mihomet.clientquality.probe.WidgetHostActivity")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("requestId", id).putExtra("tap", tap).putExtra("width", 180).putExtra("height", 132))
+            waitUntil(15_000) { received.get() != null }
+            return requireNotNull(received.get()).also {
+                assertTrue(it.getBoolean("bound"))
+                assertTrue(it.getBoolean("rendered"))
+                assertNotEquals(Process.myUid(), it.getInt("uid"))
             }
         } finally { context.unregisterReceiver(receiver) }
     }

@@ -21,9 +21,9 @@ tools = args.sdk / 'build-tools/37.0.0'
 env = {**os.environ, 'JAVA_HOME': str(args.jdk), 'PATH': str(args.jdk / 'bin') + os.pathsep + os.environ.get('PATH', '')}
 def run(command):
     subprocess.run([str(part) for part in command], env=env, check=True)
-run([args.jdk / 'bin/javac', '--release', '8', '-classpath', platform, '-d', classes, source / 'ProbeActivity.java'])
+run([args.jdk / 'bin/javac', '--release', '8', '-classpath', platform, '-d', classes, *sorted(source.glob('*.java'))])
 run([tools / 'aapt2', 'link', '-o', output / 'resources.apk', '--manifest', source / 'AndroidManifest.xml', '-I', platform])
-run([tools / 'd8', '--min-api', '26', '--lib', platform, '--output', output, classes / 'org/mihomet/clientquality/probe/ProbeActivity.class'])
+run([tools / 'd8', '--min-api', '26', '--lib', platform, '--output', output, *sorted(classes.rglob('*.class'))])
 apk = output / 'client-quality-probe-unsigned.apk'
 with zipfile.ZipFile(output / 'resources.apk') as original, zipfile.ZipFile(apk, 'w') as bundle:
     for item in original.infolist():

@@ -48,7 +48,7 @@ class CoreWatchdog(
         /** Text for the final "restarts exhausted" notification. */
         fun giveUpNotificationText(exitCode: Int): String
 
-        /** Re-runs the core start ([MihometVpnService.startVpnInternal]) with the mutex held. */
+        /** Releases the dead generation and starts its replacement, retaining admission under the mutex. */
         suspend fun restartCore()
 
         /** Returns true only when this process and its controller/TUN are usable. */
@@ -141,7 +141,6 @@ class CoreWatchdog(
                             // START that acquired the mutex meanwhile spawned a
                             // new generation whose resources must stay intact.
                             if (!hooks.isStopping() && hooks.currentProcess() === process) {
-                                hooks.cleanupVpnResources()
                                 hooks.restartCore()
                             }
                         }

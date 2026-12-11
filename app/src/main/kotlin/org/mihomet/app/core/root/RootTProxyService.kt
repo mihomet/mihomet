@@ -161,6 +161,8 @@ class RootTProxyService : Service(), KoinComponent {
      */
     private val rootMutex = Mutex()
     private var startJob: Job? = null
+    @Volatile
+    private var needsTeardown = false
 
     /**
      * True while a user-initiated stop is in progress; a start in its readiness
@@ -185,6 +187,12 @@ class RootTProxyService : Service(), KoinComponent {
                     (startJob != null && ServiceState.runningService.value == RunningService.ROOT)) {
                     return START_STICKY
                 }
+                if (!ServiceState.setStarting(RunningService.ROOT)) {
+                    android.util.Log.d("RootTProxy", "ROOT START rejected before startup: connection owned or stopping")
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                needsTeardown = true
                 val notification = buildNotification(getString(R.string.root_notification_starting))
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     startForeground(
@@ -196,7 +204,6 @@ class RootTProxyService : Service(), KoinComponent {
                     startForeground(NOTIFICATION_ID, notification)
                 }
                 isStopping = false
-                ServiceState.setStarting(RunningService.ROOT)
                 startJob = serviceScope.launch {
                     rootMutex.withLock {
                         if (!isStopping) startProxyLocked(isBootStart = intent?.getBooleanExtra(EXTRA_BOOT_START, false) == true)
@@ -207,6 +214,12 @@ class RootTProxyService : Service(), KoinComponent {
                 // Set synchronously (not inside the coroutine): a readiness probe
                 // in flight checks this flag and aborts at once instead of racing
                 // the queued stopProxy() below (VPN service parity).
+                if (ServiceState.connectionService !in listOf(RunningService.NONE, RunningService.ROOT)) {
+                    teardownCompleted?.complete(Unit)
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                needsTeardown = true // A cached STOP may address a daemon surviving this app process.
                 isStopping = true
                 ServiceState.setStopping(RunningService.ROOT)
                 // Snapshot the deferred armed by stop() so THIS teardown completes
@@ -233,8 +246,9 @@ class RootTProxyService : Service(), KoinComponent {
         // session back (audit F11). rollbackRootStart() is best-effort and
         // idempotent — running it even before the daemon spawn is safe and also
         // recovers leftovers of a previously crashed session.
+        if (!ServiceState.setStarting(RunningService.ROOT)) return
         var rootDaemonStarted = true
-        ServiceState.setStarting(RunningService.ROOT)
+        needsTeardown = true
         try {
             // 0. Fail-closed profile gate (audit N01-services) BEFORE any system
             //    state is touched: read the active profile and validate it. A
@@ -400,7 +414,7 @@ class RootTProxyService : Service(), KoinComponent {
                 return
             }
 
-            ServiceState.setRunning(org.mihomet.app.core.RunningService.ROOT)
+            if (!ServiceState.setReady(RunningService.ROOT)) return
             // Persist the mode as the autostart signal: the BootReceiver starts this
             // service on the next boot only when the daemon + firewall have started
             // successfully before (settings.autoStartOnBoot gates the feature).
@@ -449,7 +463,7 @@ class RootTProxyService : Service(), KoinComponent {
                         rootMutex.withLock {
                             if (!isStopping && ServiceState.runningService.value == RunningService.ROOT &&
                                 ServiceState.connectionPhase.value == org.mihomet.app.core.ConnectionPhase.CONNECTING) {
-                                ServiceState.setRunning(RunningService.ROOT)
+                                ServiceState.setReady(RunningService.ROOT)
                             }
                         }
                         unreadySinceMillis = null
@@ -512,7 +526,9 @@ class RootTProxyService : Service(), KoinComponent {
                     }
                     if (!isStopping && awaitCoreReadiness()) {
                         rootMutex.withLock {
-                            if (!isStopping) ServiceState.setRunning(RunningService.ROOT)
+                            if (!isStopping && ServiceState.runningService.value == RunningService.ROOT) {
+                                ServiceState.setReady(RunningService.ROOT)
+                            }
                         }
                         // Fresh daemon: reopen the stability window only after
                         // the REST API is reachable; a PID alone proves nothing.
@@ -590,6 +606,7 @@ class RootTProxyService : Service(), KoinComponent {
             .onFailure { android.util.Log.w("RootTProxy", "rollback: firewall teardown failed", it) }
         runCatching { RootShellManager.maybeRestorePrivateDns() }
         runCatching { RootShellManager.maybeRestoreOplusChains() }
+        needsTeardown = false
         ServiceState.stopService(org.mihomet.app.core.RunningService.ROOT)
     }
 
@@ -620,6 +637,10 @@ class RootTProxyService : Service(), KoinComponent {
     }
 
     private suspend fun stopProxyLocked(completion: CompletableDeferred<Unit>?) {
+        if (!needsTeardown) {
+            completion?.complete(Unit)
+            return
+        }
         // Teardown must never skip ServiceState.stopService: a failing root shell
         // (e.g. firewallManager.teardown throwing) would otherwise leave the UI
         // stuck on "connected" until the app is restarted.
@@ -640,6 +661,7 @@ class RootTProxyService : Service(), KoinComponent {
         } catch (e: Exception) {
             android.util.Log.e("RootTProxyService", "Root proxy teardown failed", e)
         } finally {
+            needsTeardown = false
             ServiceState.stopService(org.mihomet.app.core.RunningService.ROOT)
             // Release awaiters even when the teardown failed: they proceed with a
             // best-effort torn-down state instead of blocking until a timeout.

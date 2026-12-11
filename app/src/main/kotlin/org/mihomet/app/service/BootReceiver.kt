@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import org.mihomet.app.core.ConnectionPhase
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.root.RootTProxyService
 import org.mihomet.app.core.vpn.MihometVpnService
@@ -52,7 +53,7 @@ class BootReceiver : BroadcastReceiver(), KoinComponent {
                 }
                     .onFailure { android.util.Log.w(TAG, "Failed to read settings on boot", it) }
                     .getOrNull() ?: return@launch
-                if (ServiceState.isRunning.value) return@launch
+                if (ServiceState.connectionPhase.value != ConnectionPhase.DISCONNECTED) return@launch
 
                 when (mode) {
                     LastRunMode.VPN -> {

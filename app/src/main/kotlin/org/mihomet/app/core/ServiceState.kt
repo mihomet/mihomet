@@ -56,14 +56,17 @@ object ServiceState {
             _runningService.value.takeIf { it != RunningService.NONE } ?: transitionService
         }
 
-    fun setStarting(service: RunningService) {
+    /** Admission is shared by service handlers; a foreign owner must finish stopping first. */
+    fun setStarting(service: RunningService): Boolean {
         require(service != RunningService.NONE)
         synchronized(stateLock) {
-            if (_runningService.value != RunningService.NONE && _runningService.value != service) return
-            if (transitionService != RunningService.NONE && transitionService != service) return
-            if (_runningService.value == service && _connectionPhase.value == ConnectionPhase.CONNECTED) return
+            if (_runningService.value != RunningService.NONE && _runningService.value != service) return false
+            if (transitionService != RunningService.NONE && transitionService != service) return false
+            if (_connectionPhase.value == ConnectionPhase.DISCONNECTING) return false
+            if (_runningService.value == service && _connectionPhase.value == ConnectionPhase.CONNECTED) return false
             transitionService = service
             _connectionPhase.value = ConnectionPhase.CONNECTING
+            return true
         }
     }
 
@@ -86,6 +89,21 @@ object ServiceState {
             transitionService = service
             _connectionPhase.value = ConnectionPhase.DISCONNECTING
         }
+    }
+
+    /** Adopt a surviving ROOT daemon only while no start or stop owns the process. */
+    internal fun adoptRootIfDisconnected(): Boolean = synchronized(stateLock) {
+        if (_connectionPhase.value != ConnectionPhase.DISCONNECTED || connectionService != RunningService.NONE) return false
+        setRunning(RunningService.ROOT)
+        true
+    }
+
+    /** Readiness cannot revive an already cancelled or replaced session. */
+    fun setReady(service: RunningService): Boolean = synchronized(stateLock) {
+        if (service == RunningService.NONE || connectionService != service ||
+            _connectionPhase.value == ConnectionPhase.DISCONNECTING) return false
+        setRunning(service)
+        true
     }
 
     fun setRunning(service: RunningService) {

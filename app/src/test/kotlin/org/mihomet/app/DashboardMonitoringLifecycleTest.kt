@@ -30,6 +30,55 @@ import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DashboardMonitoringLifecycleTest {
+    @Test fun `external starts failures and cancellation update dashboard without a ready core`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        ServiceState.stopService(RunningService.NONE)
+        val directory = Files.createTempDirectory("mihomet-dashboard-phases-").toFile()
+        val context = object : ContextWrapper(null) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = directory
+        }
+        val dao = Proxy.newProxyInstance(ProfileDao::class.java.classLoader, arrayOf(ProfileDao::class.java)) { _, method, _ ->
+            when (method.name) {
+                "getSelectedProfileFlow" -> flowOf(null)
+                else -> error("Unexpected DAO operation: ${method.name}")
+            }
+        } as ProfileDao
+        val settings = SettingsRepository(context, dao)
+        val provider = MihomoApiClientProvider(MutableStateFlow(org.mihomet.app.data.preferences.AppSettings()))
+        val vm = DashboardViewModel(settings, dao, provider, context)
+        val store = ViewModelStore().apply { put("dashboard", vm) }
+        try {
+            runCurrent()
+            for (mode in listOf(RunningService.VPN, RunningService.ROOT)) {
+                ServiceState.setStarting(mode)
+                runCurrent()
+                assertTrue("An external pending $mode start was not shown", vm.uiState.value.isConnecting)
+                assertFalse(vm.uiState.value.isRunning)
+                ServiceState.setStopping(mode)
+                runCurrent()
+                assertTrue(vm.uiState.value.isDisconnecting)
+                ServiceState.stopService(mode)
+                advanceTimeBy(350)
+                runCurrent()
+                assertFalse("Cancelled start left a busy dashboard", vm.uiState.value.isConnecting || vm.uiState.value.isDisconnecting)
+                ServiceState.setStarting(mode)
+                runCurrent()
+                ServiceState.stopService(mode)
+                runCurrent()
+                assertFalse("Failed start left a busy dashboard", vm.uiState.value.isConnecting || vm.uiState.value.isDisconnecting)
+            }
+        } finally {
+            val job = vm.viewModelScope.coroutineContext.job
+            store.clear()
+            withTimeout(5000) { job.join() }
+            provider.dispose()
+            ServiceState.stopService(RunningService.NONE)
+            directory.deleteRecursively()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun `dashboard graph and memory streams stop while hidden and history stays bounded`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val directory = Files.createTempDirectory("mihomet-dashboard-host-").toFile()

@@ -283,6 +283,78 @@ class ServiceStateStrictTest {
     }
 
     @Test
+    fun `foreign start reports rejection and handoff is admitted only after full stop`() {
+        for ((old, next) in listOf(RunningService.ROOT to RunningService.VPN,
+                RunningService.VPN to RunningService.ROOT)) {
+            ServiceState.setRunning(old)
+            assertFalse(ServiceState.setStarting(next))
+            ServiceState.setStopping(next)
+            ServiceState.stopService(next)
+            assertEquals(old, ServiceState.runningService.value)
+            assertEquals(ConnectionPhase.CONNECTED, ServiceState.connectionPhase.value)
+            ServiceState.setStopping(old)
+            assertFalse(ServiceState.setStarting(next))
+            ServiceState.stopService(old)
+            assertTrue(ServiceState.setStarting(next))
+            ServiceState.stopService(old)
+            assertEquals(next, ServiceState.connectionService)
+            assertEquals(ConnectionPhase.CONNECTING, ServiceState.connectionPhase.value)
+            assertFalse(ServiceState.isRunning.value)
+            ServiceState.setRunning(next)
+            ServiceState.stopService(old)
+            assertEquals(next, ServiceState.runningService.value)
+            assertEquals(ConnectionPhase.CONNECTED, ServiceState.connectionPhase.value)
+            ServiceState.stopService(next)
+        }
+    }
+
+    @Test
+    fun `a pending cancel cannot be reverted by a queued same-mode start`() {
+        for (mode in listOf(RunningService.ROOT, RunningService.VPN)) {
+            assertTrue(ServiceState.setStarting(mode))
+            ServiceState.setStopping(mode)
+            assertFalse(ServiceState.setStarting(mode))
+            assertEquals(ConnectionPhase.DISCONNECTING, ServiceState.connectionPhase.value)
+            ServiceState.stopService(mode)
+            assertTrue(ServiceState.setStarting(mode))
+            ServiceState.stopService(mode)
+        }
+    }
+
+    @Test
+    fun `late readiness cannot revive cancelled failed or replaced sessions`() {
+        for ((mode, other) in listOf(RunningService.ROOT to RunningService.VPN,
+                RunningService.VPN to RunningService.ROOT)) {
+            ServiceState.setStarting(mode)
+            assertFalse(ServiceState.setReady(other))
+            ServiceState.setStopping(mode)
+            assertFalse(ServiceState.setReady(mode))
+            assertEquals(ConnectionPhase.DISCONNECTING, ServiceState.connectionPhase.value)
+            ServiceState.stopService(mode)
+            assertFalse(ServiceState.setReady(mode))
+            ServiceState.setStarting(other)
+            assertFalse(ServiceState.setReady(mode))
+            assertTrue(ServiceState.setReady(other))
+            assertEquals(other, ServiceState.runningService.value)
+            ServiceState.stopService(other)
+        }
+    }
+
+    @Test
+    fun `detached root adoption does not replace a pending or stopping session`() {
+        for (mode in listOf(RunningService.ROOT, RunningService.VPN)) {
+            ServiceState.setStarting(mode)
+            assertFalse(ServiceState.adoptRootIfDisconnected())
+            ServiceState.setStopping(mode)
+            assertFalse(ServiceState.adoptRootIfDisconnected())
+            ServiceState.stopService(mode)
+            assertTrue(ServiceState.adoptRootIfDisconnected())
+            assertEquals(RunningService.ROOT, ServiceState.runningService.value)
+            ServiceState.stopService(RunningService.ROOT)
+        }
+    }
+
+    @Test
     fun `watchdog keeps ownership without claiming readiness and stop wins over recovery`() {
         for (mode in listOf(RunningService.VPN, RunningService.ROOT)) {
             ServiceState.setRunning(mode)

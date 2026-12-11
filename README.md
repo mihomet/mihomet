@@ -22,6 +22,8 @@ Bring your own subscription or configuration; Mihomet does not provide VPN serve
 
 ---
 
+Widget development notes and verification scope: [home-screen widget and icon](docs/widgets.md).
+
 ## ⚡ Key features
 
 - **Two operating modes:**
