@@ -229,6 +229,7 @@ class WidgetActionInstrumentedTest {
         var rejectCommands = false
         override fun getApplicationContext(): Context = this
         override fun startService(service: Intent): ComponentName = record(service)
+        override fun stopService(service: Intent): Boolean { record(service); return true }
         override fun startForegroundService(service: Intent): ComponentName {
             val component = record(service)
             foregroundCommands += Intent(service)

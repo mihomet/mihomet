@@ -71,29 +71,46 @@ internal object VpnServiceLifecycleChecks {
         val cases = JSONArray()
         assertFalse("Unconsented production START must not dispatch an FGS", MihometVpnService.start(context))
         assertNull(service(context))
+        ServiceState.setStarting(RunningService.VPN)
+        MihometVpnService.stop(context)
+        assertNull("Unconsented production STOP created a service", service(context))
+        assertEquals(ConnectionPhase.DISCONNECTED, ServiceState.connectionPhase.value)
         for (owner in listOf(RunningService.NONE, RunningService.ROOT)) {
             ServiceState.stopService(RunningService.NONE)
             if (owner == RunningService.ROOT) ServiceState.setStarting(owner)
             val phase = ServiceState.connectionPhase.value
             for (action in listOf(MihometVpnService.ACTION_START, MihometVpnService.ACTION_STOP)) {
-                val before = logs()
-                val marker = "VPN command rejected: consent missing action=$action"
-                val count = before.lines().count { marker in it }
-                // Deliver to the actual platform-created service, independently of the companion precheck.
-                context.startService(Intent(context, MihometVpnService::class.java).setAction(action))
-                await { logs().lines().count { marker in it } > count && service(context) == null }
-                assertEquals(owner, ServiceState.connectionService)
-                assertEquals(phase, ServiceState.connectionPhase.value)
-                val delivered = logs().removePrefix(before)
-                assertFalse("Unconsented command entered foreground", delivered.contains("VPN foreground acknowledged"))
-                assertFalse("Unconsented command launched core/TUN work", delivered.contains("startVpnInternal() initiated"))
-                assertNotNull(VpnService.prepare(context))
-                cases.put(JSONObject().put("owner", owner.name).put("action", action)
-                    .put("actualStartService", true).put("runtime", delivered).put("passed", true))
+                for (foreground in listOf(false, true)) {
+                    val before = logs()
+                    val marker = "VPN command rejected: consent missing action=$action"
+                    val count = before.lines().count { marker in it }
+                    val dispatchedAt = SystemClock.elapsedRealtime()
+                    val command = Intent(context, MihometVpnService::class.java).setAction(action)
+                    // Raw intents also cover consent revoked after the production precheck.
+                    if (foreground) context.startForegroundService(command) else context.startService(command)
+                    await { logs().lines().count { marker in it } > count && service(context) == null }
+                    if (foreground) while (SystemClock.elapsedRealtime() - dispatchedAt < 10_000) {
+                        assertNull(service(context))
+                        assertEquals(owner, ServiceState.connectionService)
+                        assertEquals(phase, ServiceState.connectionPhase.value)
+                        SystemClock.sleep(250)
+                    }
+                    assertEquals(owner, ServiceState.connectionService)
+                    assertEquals(phase, ServiceState.connectionPhase.value)
+                    val delivered = logs().removePrefix(before)
+                    assertFalse("Unconsented command entered foreground", delivered.contains("VPN foreground acknowledged"))
+                    assertFalse("Unconsented command launched core/TUN work", delivered.contains("startVpnInternal() initiated"))
+                    assertNotNull(VpnService.prepare(context))
+                    cases.put(JSONObject().put("owner", owner.name).put("action", action)
+                        .put("actualStartService", true).put("rawForegroundIntent", foreground)
+                        .put("observationMs", SystemClock.elapsedRealtime() - dispatchedAt)
+                        .put("runtime", delivered).put("passed", true))
+                }
             }
         }
         ServiceState.stopService(RunningService.NONE)
-        return JSONObject().put("productionStartDispatched", false).put("cases", cases).put("passed", true)
+        return JSONObject().put("productionStartDispatched", false).put("productionStopCreatedService", false)
+            .put("cases", cases).put("passed", true)
     }
 
     fun rejectConsentedForegroundCommandsForSyntheticRoot(context: Context): JSONObject {

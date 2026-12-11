@@ -17,6 +17,7 @@ parser.add_argument('--helper', required=True, type=Path)
 parser.add_argument('--output', required=True, type=Path)
 parser.add_argument('--first-connection-only', action='store_true', help='Retry only the first-connection gate on a fresh AVD')
 parser.add_argument('--instrumentation-timeout', type=int, default=420, help='Bound each requested class; host matrix needs a longer budget')
+parser.add_argument('--fail-fast', action='store_true', help='Retain the first failed cohort and stop before later expensive cohorts')
 parser.add_argument('--test-class', action='append', help='Run these instrumentation classes instead of the default cohort')
 parser.add_argument('--animation-scale', choices=['0', '1'], default='0', help='Use 1 for real attached-host animation checks')
 parser.add_argument('--collect-external-files', action='store_true', help='Retain synthetic test screenshot artifacts from this fresh AVD')
@@ -229,6 +230,7 @@ try:
     if args.test_class:
         assert not args.first_connection_only, 'Choose explicit classes or first-connection-only'
         classes=args.test_class
+    report['requestedInstrumentationClasses']=classes
     for test in classes:
         print(f'API {args.api}: {test}',flush=True)
         result=adb('shell','am','instrument','-w','-r','-e','class',f'org.mihomet.app.{test}','org.mihomet.app.test/androidx.test.runner.AndroidJUnitRunner',timeout=args.instrumentation_timeout,check=False)
@@ -238,6 +240,7 @@ try:
         report['instrumentation'].append({'class':test,'passed':passed,'exitCode':result.returncode,'skippedTests':skipped})
         if not passed:
             print(f'API {args.api}: FAILED {test}; see {output}',flush=True)
+            if args.fail_fast: break
             # Keep collecting independent classes; do not hide a first-connection failure.
     adb('pull','/sdcard/Android/data/org.mihomet.app/files/client-quality',str(output/'first-connection'),timeout=60,check=False)
     if args.collect_external_files:
@@ -252,7 +255,7 @@ try:
     (output/'final-vpn-state.txt').write_text(adb('shell','dumpsys','connectivity').stdout)
     (output/'app-services-after-tests.txt').write_text(adb('shell','dumpsys','activity','services','org.mihomet.app').stdout)
     (output/'app-runtime.log').write_text(adb('logcat','-d','-v','threadtime','-s','MihometApplication:*','MihometWidget:*','RootTProxy:*','RootTProxyService:*','MihometVpn:*','AndroidRuntime:*','UnderlyingNetworkTracker:*',timeout=30).stdout)
-    report['passed']=all(item['passed'] for item in report['instrumentation']) and all(item['passed'] for item in report.get('recreation', []))
+    report['passed']=len(report['instrumentation'])==len(classes) and all(item['passed'] for item in report['instrumentation']) and all(item['passed'] for item in report.get('recreation', []))
     if not report['passed']:
         raise AssertionError('Requested instrumentation failed; retain owned-AVD runtime/ANR diagnostics before cleanup')
 except Exception as error:

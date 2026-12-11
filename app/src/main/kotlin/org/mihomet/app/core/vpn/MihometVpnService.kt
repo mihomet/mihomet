@@ -68,7 +68,12 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             val intent = Intent(context, MihometVpnService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            if (VpnService.prepare(context) != null) {
+                // No consent: stop an existing instance without creating a new background service.
+                if (!context.stopService(intent)) ServiceState.stopService(org.mihomet.app.core.RunningService.VPN)
+            } else {
+                context.startService(intent)
+            }
         }
     }
 
