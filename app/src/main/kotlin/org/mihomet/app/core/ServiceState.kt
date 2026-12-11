@@ -14,6 +14,13 @@ enum class RunningService {
     ROOT
 }
 
+enum class ConnectionPhase {
+    DISCONNECTED, CONNECTING, CONNECTED, DISCONNECTING;
+
+    val isTransitioning: Boolean
+        get() = this == CONNECTING || this == DISCONNECTING
+}
+
 object ServiceState {
     private val stateLock = Any()
 
@@ -25,6 +32,10 @@ object ServiceState {
 
     private val _runningService = MutableStateFlow(RunningService.NONE)
     val runningService = _runningService.asStateFlow()
+
+    private var transitionService = RunningService.NONE
+    private val _connectionPhase = MutableStateFlow(ConnectionPhase.DISCONNECTED)
+    val connectionPhase = _connectionPhase.asStateFlow()
 
     private val _isRunning = MutableStateFlow(false)
     val isRunning = _isRunning.asStateFlow()
@@ -38,6 +49,25 @@ object ServiceState {
         val appContext = context.applicationContext
         preferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         contentResolver = appContext.contentResolver
+    }
+
+    fun setStarting(service: RunningService) {
+        require(service != RunningService.NONE)
+        synchronized(stateLock) {
+            if (_runningService.value == service && _connectionPhase.value == ConnectionPhase.CONNECTED) return
+            transitionService = service
+            _connectionPhase.value = ConnectionPhase.CONNECTING
+        }
+    }
+
+    fun setStopping(service: RunningService) {
+        require(service != RunningService.NONE)
+        synchronized(stateLock) {
+            if (_runningService.value != RunningService.NONE && _runningService.value != service) return
+            if (transitionService != RunningService.NONE && transitionService != service) return
+            transitionService = service
+            _connectionPhase.value = ConnectionPhase.DISCONNECTING
+        }
     }
 
     fun setRunning(service: RunningService) {
@@ -68,6 +98,8 @@ object ServiceState {
             _runningService.value = service
             _isRunning.value = true
             _connectionStartTime.value = startTime
+            transitionService = RunningService.NONE
+            _connectionPhase.value = ConnectionPhase.CONNECTED
 
             val edit = prefs?.edit()
                 ?.putString(KEY_SERVICE, service.name)
@@ -84,7 +116,7 @@ object ServiceState {
     fun stopService(service: RunningService) {
         android.util.Log.d("MihometVpn", "ServiceState.stopService(service=$service, current=${_runningService.value})")
         synchronized(stateLock) {
-            if (_runningService.value == service || service == RunningService.NONE) {
+            if (_runningService.value == service || transitionService == service || service == RunningService.NONE) {
                 clearRunningState()
             }
         }
@@ -94,6 +126,8 @@ object ServiceState {
         _runningService.value = RunningService.NONE
         _isRunning.value = false
         _connectionStartTime.value = null
+        transitionService = RunningService.NONE
+        _connectionPhase.value = ConnectionPhase.DISCONNECTED
         preferences?.edit()
             ?.remove(KEY_SERVICE)
             ?.remove(KEY_START_ELAPSED)

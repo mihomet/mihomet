@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Fixed
+- Follow Android 12+ wallpaper colors in every widget surface and control instead
+  of using fixed brand colors; keep light/dark fallback colors on Android 8–11.
+- Let the launcher resolve the activity icon resource for widget artwork and the current adaptive launcher
+  icon for the startup splash, removing the outdated splash drawing.
+- Show animated connecting/disconnecting progress for both VPN and Root TProxy,
+  ignore repeated taps while busy, and avoid decrypting settings during widget actions.
+- Support a 1×1 tile, a horizontal strip, a portrait card, and standard/expanded
+  layouts; preserve readable text with large fonts and adapt across orientations.
 - Optically align the launcher and themed monochrome artwork with the Telegram
   logo while keeping the full mark inside the circular adaptive-icon safe area.
 - Redesign the home-screen widget with a Material 3 Expressive surface, prominent

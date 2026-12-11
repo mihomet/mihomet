@@ -1,104 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@drawable/widget_background"
-    android:padding="16dp">
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_background"
+    android:padding="12dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="24dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+    <LinearLayout android:id="@+id/widget_header"
+        android:layout_width="match_parent" android:layout_height="24dp"
+        android:gravity="center_vertical" android:orientation="horizontal"
         android:importantForAccessibility="noHideDescendants">
-
-        <ImageView
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:src="@mipmap/ic_launcher" />
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:layout_marginStart="8dp"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="7sp"
-            android:autoSizeMaxTextSize="14sp"
-            android:autoSizeStepGranularity="1sp"
-            android:fontFamily="sans-serif-medium"
-            android:gravity="center_vertical"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:text="@string/app_name"
-            android:textColor="@color/widget_mode_text"
+        <ImageView android:id="@+id/widget_logo"
+            android:layout_width="24dp" android:layout_height="24dp"
+            android:scaleType="fitCenter" android:src="@mipmap/ic_launcher" />
+        <TextView android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:layout_marginStart="8dp"
+            android:gravity="center_vertical" android:includeFontPadding="false"
+            android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+            android:autoSizeMaxTextSize="14sp" android:autoSizeStepGranularity="1sp"
+            android:text="@string/app_name" android:textColor="@color/widget_mode_text"
             android:textSize="14sp" />
     </LinearLayout>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginTop="12dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+    <TextView android:id="@+id/widget_status"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:layout_marginVertical="4dp" android:gravity="center_vertical"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+        android:autoSizeMaxTextSize="42sp" android:autoSizeStepGranularity="1sp"
+        android:includeFontPadding="false" android:maxLines="1"
+        android:fontFamily="sans-serif-medium" android:text="@string/widget_status_off"
+        android:textColor="@color/widget_status_off" android:textSize="28sp" />
 
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:layout_marginEnd="12dp"
-            android:gravity="center_vertical"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/widget_status"
-                android:layout_width="match_parent"
-                android:layout_height="36dp"
-                android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="10sp"
-                android:autoSizeMaxTextSize="28sp"
-                android:autoSizeStepGranularity="1sp"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center_vertical"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:text="@string/widget_status_off"
-                android:textColor="@color/widget_status_off"
-                android:textSize="28sp" />
-
-            <TextView
-                android:id="@+id/widget_mode"
-                android:layout_width="match_parent"
-                android:layout_height="22dp"
-                android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="4sp"
-                android:autoSizeMaxTextSize="11sp"
-                android:autoSizeStepGranularity="1sp"
-                android:gravity="center_vertical"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/widget_mode_background"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="2dp"
-                android:text="@string/widget_mode_vpn"
-                android:textColor="@color/widget_mode_text"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <ImageView
-            android:id="@+id/widget_power"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:background="@drawable/widget_power_off"
-            android:importantForAccessibility="no"
-            android:padding="15dp"
-            android:src="@drawable/ic_widget_power" />
+    <LinearLayout android:id="@+id/widget_footer"
+        android:layout_width="match_parent" android:layout_height="48dp"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:id="@+id/widget_mode"
+            android:layout_width="0dp" android:layout_height="28dp"
+            android:layout_weight="1" android:layout_marginEnd="12dp"
+            android:gravity="center" android:background="@drawable/widget_mode_background"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+            android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp"
+            android:includeFontPadding="false" android:maxLines="1"
+            android:fontFamily="sans-serif-medium" android:text="@string/widget_mode_vpn"
+            android:textColor="@color/widget_mode_text" android:textSize="12sp" />
+        <FrameLayout android:id="@+id/widget_control"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:background="@drawable/widget_power_off" android:importantForAccessibility="noHideDescendants">
+            <ImageView android:id="@+id/widget_power"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:padding="12dp" android:src="@drawable/ic_widget_power" />
+            <ProgressBar android:id="@+id/widget_progress"
+                style="@android:style/Widget.Material.ProgressBar"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:padding="10dp" android:indeterminate="true"
+                android:indeterminateTint="@color/widget_power_off_content" android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>

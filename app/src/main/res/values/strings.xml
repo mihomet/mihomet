@@ -411,6 +411,11 @@
 
     <!-- Home screen widget -->
     <string name="widget_status_on">On</string>
+    <string name="widget_status_connecting">Connecting…</string>
+    <string name="widget_status_disconnecting">Disconnecting…</string>
+    <string name="widget_status_connecting_short">Start…</string>
+    <string name="widget_status_disconnecting_short">Stop…</string>
+    <string name="widget_mode_root_short">Root</string>
     <string name="widget_status_off">Off</string>
     <string name="widget_description">Connect or disconnect Mihomet and see the active VPN or Root TProxy mode.</string>
     <string name="widget_connect">Connect</string>

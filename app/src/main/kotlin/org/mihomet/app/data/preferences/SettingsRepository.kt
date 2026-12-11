@@ -7,6 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -78,6 +79,12 @@ class SettingsRepository(
         val SEND_HWID = booleanPreferencesKey("send_hwid")
         val CUSTOM_HWID = stringPreferencesKey("custom_hwid")
     }
+
+    /** Widget updates need the mode only, without decrypting controller or subscription secrets. */
+    val rootModeFlow: Flow<Boolean> = context.dataStore.data
+        .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
+        .map { it[PreferencesKeys.IS_ROOT_MODE] ?: false }
+        .distinctUntilChanged()
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data
         .catch { exception ->
