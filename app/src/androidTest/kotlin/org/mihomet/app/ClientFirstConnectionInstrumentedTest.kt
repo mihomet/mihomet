@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -270,8 +271,7 @@ class ClientFirstConnectionInstrumentedTest {
                     .put("body", intent.getStringExtra("body")).put("error", intent.getStringExtra("error")))
             }
         }
-        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, IntentFilter("org.mihomet.clientquality.RESULT"), Context.RECEIVER_EXPORTED)
-        else context.registerReceiver(receiver, IntentFilter("org.mihomet.clientquality.RESULT"))
+        ContextCompat.registerReceiver(context, receiver, IntentFilter("org.mihomet.clientquality.RESULT"), ContextCompat.RECEIVER_EXPORTED)
         try {
             context.startActivity(Intent().setComponent(ComponentName("org.mihomet.clientquality.probe", "org.mihomet.clientquality.probe.ProbeActivity"))
                 .putExtra("url", "http://203.0.113.42:19808/$id").putExtra("requestId", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
