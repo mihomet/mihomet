@@ -12,11 +12,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.mihomet.app.R
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import org.mihomet.app.core.ConnectionPhase
 import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.root.RootTProxyService
@@ -36,9 +38,8 @@ class MihometTileService : TileService(), KoinComponent {
         updateTileState()
         listenJob?.cancel()
         listenJob = scope.launch {
-            ServiceState.isRunning.collect { running ->
-                updateTileState(running)
-            }
+            combine(ServiceState.isRunning, ServiceState.connectionPhase) { _, _ -> Unit }
+                .collect { updateTileState() }
         }
     }
 
@@ -62,17 +63,19 @@ class MihometTileService : TileService(), KoinComponent {
     override fun onClick() {
         super.onClick()
         scope.launch {
-            val settings = settingsRepository.settingsFlow.first()
+            if (ServiceState.connectionPhase.value.isTransitioning) return@launch
+            val rootMode = settingsRepository.rootModeFlow.first()
+            if (ServiceState.connectionPhase.value.isTransitioning) return@launch
             val isRunning = ServiceState.isRunning.value
 
             if (isRunning) {
-                if (settings.isRootMode || ServiceState.runningService.value == RunningService.ROOT) {
+                if (ServiceState.runningService.value == RunningService.ROOT) {
                     RootTProxyService.stop(this@MihometTileService)
                 } else {
                     MihometVpnService.stop(this@MihometTileService)
                 }
             } else {
-                if (settings.isRootMode) {
+                if (rootMode) {
                     RootTProxyService.start(this@MihometTileService)
                 } else {
                     val vpnIntent = VpnService.prepare(this@MihometTileService)
@@ -103,10 +106,20 @@ class MihometTileService : TileService(), KoinComponent {
     private fun updateTileState(isRunning: Boolean = ServiceState.isRunning.value) {
         val tile = qsTile ?: return
         tile.icon = android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_proxy_tile)
-        tile.state = if (isRunning) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        val phase = ServiceState.connectionPhase.value
+        tile.state = when {
+            phase.isTransitioning -> Tile.STATE_UNAVAILABLE
+            isRunning -> Tile.STATE_ACTIVE
+            else -> Tile.STATE_INACTIVE
+        }
         tile.label = getString(R.string.app_name)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (isRunning) getString(R.string.tile_connected) else getString(R.string.tile_disconnected)
+            tile.subtitle = getString(when (phase) {
+                ConnectionPhase.CONNECTING -> R.string.widget_status_connecting
+                ConnectionPhase.DISCONNECTING -> R.string.widget_status_disconnecting
+                ConnectionPhase.CONNECTED -> R.string.tile_connected
+                ConnectionPhase.DISCONNECTED -> R.string.tile_disconnected
+            })
         }
         tile.updateTile()
     }

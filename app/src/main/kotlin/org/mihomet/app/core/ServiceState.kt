@@ -51,11 +51,29 @@ object ServiceState {
         contentResolver = appContext.contentResolver
     }
 
+    val connectionService: RunningService
+        get() = synchronized(stateLock) {
+            _runningService.value.takeIf { it != RunningService.NONE } ?: transitionService
+        }
+
     fun setStarting(service: RunningService) {
         require(service != RunningService.NONE)
         synchronized(stateLock) {
+            if (_runningService.value != RunningService.NONE && _runningService.value != service) return
+            if (transitionService != RunningService.NONE && transitionService != service) return
             if (_runningService.value == service && _connectionPhase.value == ConnectionPhase.CONNECTED) return
             transitionService = service
+            _connectionPhase.value = ConnectionPhase.CONNECTING
+        }
+    }
+
+    /** Keep ownership and session time while a watchdog waits for readiness again. */
+    fun setReconnecting(service: RunningService) {
+        require(service != RunningService.NONE)
+        synchronized(stateLock) {
+            if (_runningService.value != service || _connectionPhase.value == ConnectionPhase.DISCONNECTING) return
+            transitionService = service
+            _isRunning.value = false
             _connectionPhase.value = ConnectionPhase.CONNECTING
         }
     }

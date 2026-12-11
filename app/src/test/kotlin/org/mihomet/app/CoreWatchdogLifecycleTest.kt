@@ -6,6 +6,11 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.Before
+import org.junit.After
+import org.mihomet.app.core.ConnectionPhase
+import org.mihomet.app.core.RunningService
+import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.vpn.CoreWatchdog
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -13,6 +18,25 @@ import java.io.File
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class CoreWatchdogLifecycleTest {
+    @Before @After fun resetState() { ServiceState.stopService(RunningService.NONE) }
+
+    @Test fun `dead core reports reconnecting during backoff and user stop wins`() = runTest {
+        val hooks = Hooks().apply { process = ExitedProcess(1) }
+        ServiceState.setRunning(RunningService.VPN)
+        val watchdog = CoreWatchdog(this, Mutex(), hooks)
+        watchdog.watch(requireNotNull(hooks.process), File("absent-fixture.log"))
+        runCurrent()
+        assertEquals(ConnectionPhase.CONNECTING, ServiceState.connectionPhase.value)
+        assertFalse(ServiceState.isRunning.value)
+        assertEquals(RunningService.VPN, ServiceState.runningService.value)
+        hooks.stopping = true
+        ServiceState.setStopping(RunningService.VPN)
+        advanceTimeBy(CoreWatchdog.CORE_RESTART_BACKOFF_MS)
+        runCurrent()
+        assertEquals(ConnectionPhase.DISCONNECTING, ServiceState.connectionPhase.value)
+        assertEquals(0, hooks.restarted)
+    }
+
     private class ExitedProcess(private val code: Int) : Process() {
         override fun getOutputStream() = ByteArrayOutputStream()
         override fun getInputStream() = ByteArrayInputStream(byteArrayOf())

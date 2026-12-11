@@ -7,6 +7,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.mihomet.app.core.RunningService
+import org.mihomet.app.core.ServiceState
 import java.io.File
 
 /**
@@ -118,6 +120,11 @@ class CoreWatchdog(
                         val attempt = coreRestartAttempts
                         val tailLogs = runCatching { logFile.readLines().takeLast(10).joinToString("\n") }.getOrNull()
                         android.util.Log.w("MihometVpn", "Core exited with $exitCode, restarting (attempt $attempt/$MAX_CORE_RESTARTS): $tailLogs")
+                        startMutex.withLock {
+                            if (hooks.currentProcess() === process && !hooks.isStopping()) {
+                                ServiceState.setReconnecting(RunningService.VPN)
+                            }
+                        }
                         hooks.updateNotification(hooks.restartNotificationText())
                         // The dead generation's resources (TUN fd, wake lock,
                         // callbacks) are deliberately NOT cleaned up here: the

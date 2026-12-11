@@ -259,6 +259,50 @@ class ServiceStateStrictTest {
     }
 
     @Test
+    fun `failed start of another mode cannot replace or clear a connected session`() {
+        for ((active, other) in listOf(RunningService.ROOT to RunningService.VPN,
+                RunningService.VPN to RunningService.ROOT)) {
+            ServiceState.setRunning(active)
+            ServiceState.setStarting(other)
+            assertEquals(ConnectionPhase.CONNECTED, ServiceState.connectionPhase.value)
+            ServiceState.stopService(other)
+            assertEquals(active, ServiceState.runningService.value)
+            assertTrue(ServiceState.isRunning.value)
+        }
+    }
+
+    @Test
+    fun `another mode cannot steal a pending start or its cleanup`() {
+        ServiceState.setStarting(RunningService.ROOT)
+        ServiceState.setStarting(RunningService.VPN)
+        ServiceState.stopService(RunningService.VPN)
+        assertEquals(ConnectionPhase.CONNECTING, ServiceState.connectionPhase.value)
+        assertFalse(ServiceState.isRunning.value)
+        ServiceState.stopService(RunningService.ROOT)
+        assertEquals(ConnectionPhase.DISCONNECTED, ServiceState.connectionPhase.value)
+    }
+
+    @Test
+    fun `watchdog keeps ownership without claiming readiness and stop wins over recovery`() {
+        for (mode in listOf(RunningService.VPN, RunningService.ROOT)) {
+            ServiceState.setRunning(mode)
+            val start = ServiceState.connectionStartTime.value
+            ServiceState.setReconnecting(mode)
+            assertEquals(mode, ServiceState.runningService.value)
+            assertEquals(ConnectionPhase.CONNECTING, ServiceState.connectionPhase.value)
+            assertFalse(ServiceState.isRunning.value)
+            ServiceState.setRunning(mode)
+            assertEquals(start, ServiceState.connectionStartTime.value)
+            ServiceState.setStopping(mode)
+            ServiceState.setReconnecting(mode)
+            assertEquals(ConnectionPhase.DISCONNECTING, ServiceState.connectionPhase.value)
+            ServiceState.stopService(mode)
+            ServiceState.setReconnecting(mode)
+            assertEquals(ConnectionPhase.DISCONNECTED, ServiceState.connectionPhase.value)
+        }
+    }
+
+    @Test
     fun `state flows are state flows exposing the current value`() {
         // Downstream collectors must always see a value (StateFlow semantics),
         // even before any transition happened in this process.

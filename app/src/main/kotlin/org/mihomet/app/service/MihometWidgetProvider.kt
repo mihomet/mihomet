@@ -74,15 +74,17 @@ class MihometWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private suspend fun toggle(context: Context, intent: Intent) {
+    internal suspend fun toggle(context: Context, intent: Intent) {
         if (ServiceState.connectionPhase.value.isTransitioning) return
-        // The rendered action survives app process recreation and always stops the active mode.
-        val mode = ServiceState.runningService.value.takeIf { it != RunningService.NONE }
-            ?: intent.getStringExtra(EXTRA_MODE)?.let { name ->
-                RunningService.entries.firstOrNull { it.name == name && it != RunningService.NONE }
-            } ?: if (settingsRepository.rootModeFlow.first()) RunningService.ROOT else RunningService.VPN
+        // Preserve the rendered mode across process death; stale STOP must not target another session.
+        val activeMode = ServiceState.runningService.value
+        val mode = intent.getStringExtra(EXTRA_MODE)?.let { name ->
+            RunningService.entries.firstOrNull { it.name == name && it != RunningService.NONE }
+        } ?: activeMode.takeIf { it != RunningService.NONE }
+            ?: if (settingsRepository.rootModeFlow.first()) RunningService.ROOT else RunningService.VPN
         val connect = intent.getBooleanExtra(EXTRA_CONNECT, !ServiceState.isRunning.value)
         if (connect && ServiceState.isRunning.value) return
+        if (!connect && activeMode != RunningService.NONE && activeMode != mode) return
         if (connect && mode == RunningService.VPN && VpnService.prepare(context) != null) {
             context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
@@ -176,7 +178,7 @@ class MihometWidgetProvider : AppWidgetProvider() {
             val phase = ServiceState.connectionPhase.value
             val busy = phase.isTransitioning
             val running = ServiceState.isRunning.value
-            val activeMode = ServiceState.runningService.value
+            val activeMode = ServiceState.connectionService
             val mode = activeMode.takeIf { it != RunningService.NONE }
                 ?: if (preferredRootMode == true) RunningService.ROOT else RunningService.VPN
             val card = size == WidgetSize.CARD || size == WidgetSize.EXPANDED

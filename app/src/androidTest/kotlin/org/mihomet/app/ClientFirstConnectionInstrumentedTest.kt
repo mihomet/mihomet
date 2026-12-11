@@ -179,6 +179,16 @@ class ClientFirstConnectionInstrumentedTest {
             screenshot("connected-graph")
             sample("connected-dashboard-graph")
 
+            stage = "duplicate-starts"
+            repeat(3) { MihometVpnService.start(context) }
+            repeat(6) {
+                SystemClock.sleep(500)
+                assertEquals("Repeated START restarted the connected session", started, ServiceState.connectionStartTime.value)
+                assertEquals(org.mihomet.app.core.ConnectionPhase.CONNECTED, ServiceState.connectionPhase.value)
+                assertTrue(runBlocking { api.current().getConfigs().getOrThrow().tunEnabled })
+            }
+            evidence.put("duplicateStarts", "Three actual service commands preserved the ready session and TUN")
+
             stage = "separate-uid-tunnel"
             val tunneled = requestFromHelper("via-vpn")
             evidence.put("throughVpn", tunneled)

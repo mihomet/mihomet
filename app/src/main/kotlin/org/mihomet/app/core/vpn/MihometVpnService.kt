@@ -9,6 +9,7 @@ import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -76,6 +77,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val vpnMutex = Mutex()
+    private var startJob: Job? = null
 
     private val notifications by lazy {
         VpnNotificationController(this, serviceScope, apiClientProvider, settingsRepository)
@@ -100,12 +102,14 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> {
+            ACTION_START, null -> {
+                if (isStopping || startJob?.isActive == true ||
+                    (startJob != null && ServiceState.runningService.value == org.mihomet.app.core.RunningService.VPN)) {
+                    return START_STICKY
+                }
                 startForegroundWithNotification()
                 ServiceState.setStarting(org.mihomet.app.core.RunningService.VPN)
-                serviceScope.launch {
-                    startVpn()
-                }
+                startJob = serviceScope.launch { startVpn() }
             }
             ACTION_STOP -> {
                 // Set synchronously (not inside the coroutine): a readiness probe
@@ -119,15 +123,6 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                     }
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
-                }
-            }
-            // System restarted the service (Always-on VPN / START_STICKY path):
-            // restore the tunnel from persisted settings, like CMFA does
-            null -> {
-                startForegroundWithNotification()
-                ServiceState.setStarting(org.mihomet.app.core.RunningService.VPN)
-                serviceScope.launch {
-                    startVpn()
                 }
             }
         }
@@ -172,18 +167,13 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
      */
     private suspend fun startVpn() {
         vpnMutex.withLock {
-            startVpnInternal()
+            if (!isStopping) startVpnInternal()
         }
     }
 
     private suspend fun startVpnInternal() {
         android.util.Log.d("MihometVpn", "startVpnInternal() initiated")
         try {
-            // A fresh start clears a stale stop flag: the mutex serializes us with
-            // any queued user STOP, which still runs right after this start and
-            // wins (it is the last user action). Without this reset the readiness
-            // gate below would mistake the leftover flag for a stop during THIS start.
-            isStopping = false
             cleanupVpnResources()
             ServiceState.setStarting(org.mihomet.app.core.RunningService.VPN)
             runCatching {

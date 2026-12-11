@@ -160,6 +160,7 @@ class RootTProxyService : Service(), KoinComponent {
      * the queued STOP wait out the whole 15s budget (VPN service parity).
      */
     private val rootMutex = Mutex()
+    private var startJob: Job? = null
 
     /**
      * True while a user-initiated stop is in progress; a start in its readiness
@@ -179,7 +180,11 @@ class RootTProxyService : Service(), KoinComponent {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> {
+            ACTION_START, null -> {
+                if (isStopping || startJob?.isActive == true ||
+                    (startJob != null && ServiceState.runningService.value == RunningService.ROOT)) {
+                    return START_STICKY
+                }
                 val notification = buildNotification(getString(R.string.root_notification_starting))
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     startForeground(
@@ -192,9 +197,9 @@ class RootTProxyService : Service(), KoinComponent {
                 }
                 isStopping = false
                 ServiceState.setStarting(RunningService.ROOT)
-                serviceScope.launch {
+                startJob = serviceScope.launch {
                     rootMutex.withLock {
-                        if (!isStopping) startProxyLocked(isBootStart = intent.getBooleanExtra(EXTRA_BOOT_START, false))
+                        if (!isStopping) startProxyLocked(isBootStart = intent?.getBooleanExtra(EXTRA_BOOT_START, false) == true)
                     }
                 }
             }
@@ -214,33 +219,9 @@ class RootTProxyService : Service(), KoinComponent {
                     stopSelf()
                 }
             }
-            // Android may recreate a START_STICKY service without the original
-            // intent. Restore root mode exactly like the VPN service does.
-            null -> {
-                val notification = buildNotification(getString(R.string.root_notification_starting))
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
-                }
-                isStopping = false
-                ServiceState.setStarting(RunningService.ROOT)
-                serviceScope.launch { startProxy() }
-            }
+
         }
         return START_STICKY
-    }
-
-    private suspend fun startProxy() {
-        // Serialized with stopProxy (audit N06): a START and a STOP can never
-        // interleave — see [rootMutex].
-        rootMutex.withLock {
-            startProxyLocked()
-        }
     }
 
     private suspend fun startProxyLocked(isBootStart: Boolean = false) {
@@ -460,10 +441,17 @@ class RootTProxyService : Service(), KoinComponent {
                 // A detached daemon may keep its PID while its controller is
                 // restarting. Give that transient state a bounded grace period.
                 var unreadySinceMillis: Long? = null
-                while (isActive && !isStopping && org.mihomet.app.core.ServiceState.isRunning.value) {
+                while (isActive && !isStopping && ServiceState.runningService.value == RunningService.ROOT) {
                     kotlinx.coroutines.delay(10_000)
                     val ready = isDaemonReady()
+                    if (isStopping) break
                     if (ready) {
+                        rootMutex.withLock {
+                            if (!isStopping && ServiceState.runningService.value == RunningService.ROOT &&
+                                ServiceState.connectionPhase.value == org.mihomet.app.core.ConnectionPhase.CONNECTING) {
+                                ServiceState.setRunning(RunningService.ROOT)
+                            }
+                        }
                         unreadySinceMillis = null
                         // First readiness detection opens the stability window;
                         // only a daemon with a reachable API for the full delay
@@ -475,6 +463,7 @@ class RootTProxyService : Service(), KoinComponent {
                         }
                         continue
                     }
+                    ServiceState.setReconnecting(RunningService.ROOT)
                     // Any readiness outage closes the stability window, even if
                     // the daemon remains within the short restart grace period.
                     stableSinceMillis = null
@@ -516,12 +505,15 @@ class RootTProxyService : Service(), KoinComponent {
                     // would be a zombie root session). The ownership re-check
                     // abandons the restart when a user stop won the mutex race.
                     rootMutex.withLock {
-                        if (!isStopping && org.mihomet.app.core.ServiceState.isRunning.value) {
+                        if (!isStopping && ServiceState.runningService.value == RunningService.ROOT) {
                             RootShellManager.startDaemon(CoreConstants.ROOT_CONFIG_PATH)
                                 .onFailure { failure -> android.util.Log.e("RootTProxy", "daemon restart failed", failure) }
                         }
                     }
                     if (!isStopping && awaitCoreReadiness()) {
+                        rootMutex.withLock {
+                            if (!isStopping) ServiceState.setRunning(RunningService.ROOT)
+                        }
                         // Fresh daemon: reopen the stability window only after
                         // the REST API is reachable; a PID alone proves nothing.
                         stableSinceMillis = SystemClock.elapsedRealtime()
