@@ -56,4 +56,13 @@ class LogBufferTest {
         assertTrue(AppLogBuffer.snapshot.value.entries.isEmpty())
         assertTrue(AppLogBuffer.snapshot.value.levelCounts.isEmpty())
     }
+    @Test fun `oversized log payloads and unknown level fan out stay bounded`() {
+        repeat(2500) { index -> AppLogBuffer.add(LogEntry(type = "custom-$index", payload = "a".repeat(16384))) }
+        val snapshot = AppLogBuffer.snapshot.value
+        assertEquals(2500L, snapshot.totalCount)
+        assertEquals(setOf("info"), snapshot.levelCounts.keys)
+        assertTrue(snapshot.entries.all { it.payload.length <= 4096 && it.type == "info" })
+        assertTrue(snapshot.entries.sumOf { it.payload.length } <= 4096 * 1000)
+    }
+
 }

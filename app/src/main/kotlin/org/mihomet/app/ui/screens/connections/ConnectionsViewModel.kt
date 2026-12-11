@@ -4,12 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.mihomet.app.core.ServiceState
 import org.mihomet.app.data.api.ConnectionItem
 import org.mihomet.app.data.api.MihomoApiClientProvider
 
@@ -38,18 +42,23 @@ class ConnectionsViewModel(
     fun startPolling() {
         if (pollingJob?.isActive == true) return
         pollingJob = viewModelScope.launch {
-            while (isActive) {
-                // Resolve current client on every iteration so port/secret changes are picked up
-                apiClientProvider.current().getConnections().onSuccess { response ->
-                    _uiState.update {
-                        it.copy(
-                            downloadTotal = response.downloadTotal,
-                            uploadTotal = response.uploadTotal,
-                            connections = response.connections
-                        )
+            combine(ServiceState.isRunning, _uiState.subscriptionCount) { running, observers ->
+                running && observers > 0
+            }.distinctUntilChanged().collectLatest { active ->
+                if (!active) return@collectLatest
+                while (isActive) {
+                    // Resolve current client on every iteration so port/secret changes are picked up
+                    apiClientProvider.current().getConnections().onSuccess { response ->
+                        _uiState.update {
+                            it.copy(
+                                downloadTotal = response.downloadTotal,
+                                uploadTotal = response.uploadTotal,
+                                connections = response.connections
+                            )
+                        }
                     }
+                    delay(1500)
                 }
-                delay(1500)
             }
         }
     }

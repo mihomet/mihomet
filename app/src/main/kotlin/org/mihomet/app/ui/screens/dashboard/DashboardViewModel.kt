@@ -100,9 +100,17 @@ class DashboardViewModel(
                 }
                 _uiState.update { it.copy(isRunning = running, isConnecting = false, isDisconnecting = false) }
                 if (running) {
+                    syncActiveProxy()
+                }
+            }
+        }
+        viewModelScope.launch {
+            combine(ServiceState.isRunning, _uiState.subscriptionCount) { running, observers ->
+                running && observers > 0
+            }.distinctUntilChanged().collect { visibleAndRunning ->
+                if (visibleAndRunning) {
                     startTrafficMonitor()
                     startCoreStatsMonitor()
-                    syncActiveProxy()
                 } else {
                     stopTrafficMonitor()
                     stopCoreStatsMonitor()
@@ -115,21 +123,20 @@ class DashboardViewModel(
         // already reflected there, so shell polling is only needed while the
         // service is off and we wait to adopt a background mihomo instance.
         viewModelScope.launch {
-            while (isActive) {
-                if (_uiState.value.isRootMode && !ServiceState.isRunning.value) {
-                    val rootRunning = withContext(Dispatchers.IO) {
-                        RootShellManager.isDaemonRunning()
-                    }
-                    if (rootRunning) {
-                        val ready = withTimeoutOrNull(ROOT_ADOPTION_PROBE_TIMEOUT_MS) {
-                            apiClientProvider.awaitCurrent().hasLoadedProxyMap()
-                        } ?: false
-                        if (ready) {
-                            ServiceState.setRunning(RunningService.ROOT)
+            _uiState.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { visible ->
+                if (!visible) return@collectLatest
+                while (isActive) {
+                    if (_uiState.value.isRootMode && !ServiceState.isRunning.value) {
+                        val rootRunning = withContext(Dispatchers.IO) { RootShellManager.isDaemonRunning() }
+                        if (rootRunning) {
+                            val ready = withTimeoutOrNull(ROOT_ADOPTION_PROBE_TIMEOUT_MS) {
+                                apiClientProvider.awaitCurrent().hasLoadedProxyMap()
+                            } ?: false
+                            if (ready) ServiceState.setRunning(RunningService.ROOT)
                         }
                     }
+                    delay(5000)
                 }
-                delay(5000)
             }
         }
     }
