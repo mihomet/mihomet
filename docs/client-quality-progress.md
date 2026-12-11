@@ -6,7 +6,7 @@ Objective: converter correctness across services, diagnostic privacy, network/re
 
 Worktree: `codex/client-quality` from `dc792f9`, isolated under `/home/misha/.codex/worktrees/client-quality/mihomet`. The main checkout, site/quick-start/README, core repository, application version and core pin are unchanged by this task. All heavy commands use the shared outer `build-resources.lock`, JDK 21 and one Gradle worker with 2 GiB heap / 512 MiB metaspace. Foreign jobs are not interrupted.
 
-The latest application code is `2c488f3`. Compile, **965 JVM tests** (101 suites; no failures/errors/skips), detekt and debug APK/Android-test assembly passed after the DAG/probe changes. Actual Android first-connection gates now passed on API 26 and 35. Final release/lint packaging is in progress. Earlier APKs from `123cea9` and `4647971` are historical evidence and are not current tester deliverables.
+The latest application code is `2c488f3`. Compile, **965 JVM tests** (101 suites; no failures/errors/skips), detekt and debug APK/Android-test assembly passed after the DAG/probe changes. Actual Android first-connection gates now passed on API 26 and 35. Final debug/release/Android-test assembly and lint passed on `c5eb8a9`: 0 lint errors, 55 warnings; the baseline was not changed. The first assembly completed but its lint rejected a legacy test receiver. That failed attempt is retained; `ContextCompat.RECEIVER_EXPORTED` fixed the cross-UID test registration, followed by narrow API 26/35 first-connection reruns. Earlier APKs from `123cea9` and `4647971` are historical evidence and are not current tester deliverables.
 
 Task-owned fresh AVDs `client_quality_26` / `client_quality_35` may install the APK, instrumentation and bounded separate-UID helper. Every ADB action verifies the spawned AVD and uses its explicit serial. The physical phone, its VPN, the old phone harness and global ADB-server control remain excluded.
 
@@ -76,7 +76,16 @@ Without MATCH, root scoring now uses an iterative queue and a shared visited set
 
 API 26 and API 35 each passed **14 Android tests**: three external-import tests, six source-export/restoration tests including RU at320dp/2× font, two server/WireGuard selection tests, actual platform network-callback registration, boot-settings gates, and one real first-connection scenario. The13 unchanged tests are reused from the first passing cohorts; final first-connection uses the current test APK. Every cohort uses the identical current app APK (`b1900182c4783ab2a64e63636be607f66f559cc86c4e6a9c7704b5d5f7292058`).
 
-Final first-connection evidence: API26 `ui-api26-attempt4`, API35 `ui-api35-attempt2`. Both execute actual VIEW import cancel/confirm, Android VPN consent cancel/accept, ready controller/TUN, normal UI start/stop and chunked subscription refresh without restarting the session. Visible Connected and `ControlledSocks` are asserted before screenshot, and visible Not connected after stop. Separate helper UIDs10079/10211 differ from appUIDs10077/10209. HTTP203.0.113.42:19808 gets the exact controlled marker with the selected SOCKS handshake only while connected; before/after requests fail. App services are absent after teardown. Fresh owned AVDs were stopped and writable images deleted.
+Executed cohorts are identified separately; APK compilation is not counted as test execution:
+
+| API | 13 unchanged tests: test APK SHA-256 | First-connection rerun: test APK SHA-256 |
+|---|---|---|
+| 26 | `539f0699b1c74c6f13ec726ed05cb684ce9f99ecfcb8284986f19b48bd56e096` (`ui-api26-attempt1`) | `80b74e542e564a657e456bca622997e0939ea2a41d3847c38262f6cceccfe94c` (`ui-api26-attempt5`) |
+| 35 | `0a2800d9bf408b0969b4b75a5003d00ab2731c7725841fadd2800ecd358a7e65` (`ui-api35-attempt1`) | `80b74e542e564a657e456bca622997e0939ea2a41d3847c38262f6cceccfe94c` (`ui-api35-attempt3`) |
+
+Final first-connection evidence: API26 `ui-api26-attempt5`, API35 `ui-api35-attempt3`, using test APK `80b74e542e564a657e456bca622997e0939ea2a41d3847c38262f6cceccfe94c`. Prior accepted attempts4/2 remain retained; the final reruns additionally exercise the lint receiver fix. Both execute actual VIEW import cancel/confirm, Android VPN consent cancel/accept, ready controller/TUN, normal UI start/stop and chunked subscription refresh without restarting the session. Visible Connected and `ControlledSocks` are asserted before screenshot, and visible Not connected after stop. Separate helper UIDs10079/10211 differ from appUIDs10077/10209. HTTP203.0.113.42:19808 gets the exact controlled marker with the selected SOCKS handshake only while connected; before/after requests fail. App services are absent after teardown. Fresh owned AVDs were stopped and writable images deleted.
+
+Visual proof uses `connected-active-server.png` in each final run and `stopped-dashboard.png` after normal stop. API26 attempt5 `connected-dashboard.png` still captures an early **Not connected** compositor frame after the semantics assertion; it is retained unchanged and is **not** used as connected visual evidence. The later active-server frame correctly shows Connected + ControlledSocks. API35 final connected frames are correct. The coordinator contact sheet/receipt and a separate visual readback preserve this distinction. Semantics readiness alone does not guarantee that a screenshot has reached the next compositor frame.
 
 Earlier failed attempts remain in the kit. API26 attempt1 exhausted queued mock responses during the real User-Agent search; a controlled-destination rule made the fixture channel rich and exactly one import request is still required. Attempt2 used an incorrect Compose matcher for a merged profile card. API35 attempt1 stalled behind background TLS in the single fixture worker; immediate SOCKS rejection outside203.0.113.42:19808 removed the blockage without changing production routes/timeouts. API26 attempt3's TUN proof passed, but its immediate screenshot showed stale Compose state; the final tests wait for and assert visible status/server. These intermediate results do not count as final UI success.
 
@@ -84,12 +93,12 @@ Each final run records six five-second PSS/CPU windows. PSS is KiB for the app p
 
 | Condition | API26 PSS before→after KiB | API26 CPU ms | API35 PSS before→after KiB | API35 CPU ms |
 |---|---:|---:|---:|---:|
-| disconnected-dashboard | 136850→137078 | 147 | 230612→228734 | 1347 |
-| connected-dashboard-graph | 135410→135656 | 111 | 228297→228290 | 161 |
-| connected-background | 134828→135640 | 99 | 228661→228325 | 175 |
-| connected-open-journal | 137840→131363 | 281 | 229444→229971 | 329 |
-| node-test | 134273→134504 | 209 | 233195→233812 | 294 |
-| subscription-refresh | 134508→137172 | 361 | 233812→229836 | 393 |
+| disconnected-dashboard | 134492→134322 | 29 | 228843→228927 | 1808 |
+| connected-dashboard-graph | 131584→131853 | 254 | 228885→227432 | 174 |
+| connected-background | 131386→131599 | 241 | 227669→227246 | 149 |
+| connected-open-journal | 133436→133915 | 203 | 228444→228872 | 388 |
+| node-test | 131854→132337 | 206 | 231928→232451 | 304 |
+| subscription-refresh | 132341→135301 | 318 | 232451→234585 | 334 |
 
 Actual carrier handoff, OEM sleep, rooted TProxy/firewall teardown, reboot/autostart execution, Telegram reproduction, ARM native execution and physical battery/thermal measurements are not established by host or AVD tests. The RU/EN guides specify expected behavior and bounded physical follow-up without accessing the user's phone. Callback registration/injected network events and boot-settings gates are reported at their actual scope.
 
@@ -102,8 +111,12 @@ Actual carrier handoff, OEM sleep, rooted TProxy/firewall teardown, reboot/autos
 - `f26df35`: schema-context numeric privacy with reproduced canary regression.
 - `4647971`: shared routing-root selection and connected selection regressions.
 - `2c488f3`: iterative DAG traversal and generated override graph for delay probes.
+- `721cbf1`: real import/consent/separate-UID TUN tests and bounded owned-AVD automation.
+- `c5eb8a9`: explicit cross-UID test receiver flags, lint fix and final API 26/35 reruns.
 
-Current RU/EN guides include safe report contents, bug template, source-export limitations and physical resource/handoff scenarios. The final kit must use fresh six-ABI/variant APKs, source/build hashes, signatures/core-pin checks, current test/evidence manifests and actual emulator outcomes. Earlier kits stay identified as historical. No push or release is part of this task.
+Current RU/EN guides include 22 matching scenarios, safe report contents, bug template, source-export limitations and physical resource/handoff procedures. The current local kit is `client-quality-2026-12-12` under `/home/misha/Documents/Codex/2026-12-11/mihomet-app/outputs/`, with a sibling ZIP. It contains six ABI/variant APKs (debug test-signed, release unsigned), exact source/build hashes, independent signatures/manifest/core-pin evidence, all 101 JVM XML reports, Android logs/commands/screenshots, the test/helper APKs, fixtures and SHA256SUMS. All six produced APK byte counts and SHA-256 match the coordinator’s independent verification; those aapt/signature/core checks were reused, not rerun. The final app debug x86_64 bytes equal every executed emulator cohort. Earlier kits remain historical. No push or release is part of this task.
+
+`evidence/acceptance-readback.json` verifies the source/evidence boundaries; `evidence/completion-audit.json` maps the assigned requirements to their exact evidence and limits. The sibling `client-quality-2026-12-12-verification.json` records the post-packaging audit of every file digest, archive member and local Markdown link. Its archive SHA identifies the delivered bundle. The final docs-only checkpoint does not change the APK inputs or require repeating the unchanged JVM/native corpus.
 
 Heavy verification commands:
 
