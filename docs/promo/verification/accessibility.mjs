@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-const require=createRequire(process.env.PLAYWRIGHT_PACKAGE || '/home/misha/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/package.json');
+const require=createRequire(process.env.PLAYWRIGHT_PACKAGE || import.meta.url);
 const {chromium}=require('playwright');
-const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE || '/home/misha/Видео/Mihomet/production/2026-12-08/node_modules/.remotion/chrome-headless-shell/158.0.8127.2-remotion-v3/linux64/chrome-headless-shell-linux64/chrome-headless-shell',args:['--no-sandbox','--disable-dev-shm-usage']});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE || undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
 const report={checked_at:new Date().toISOString(),scope:'Computed text/background contrast; 200% text-size stress; 320 CSS px reflow covered separately. No screen-reader claim.',contrast:[],text_resize:[],failures:[]};
 try{
  for(const path of ['/','/en/','/quick-start.html','/en/quick-start.html']){

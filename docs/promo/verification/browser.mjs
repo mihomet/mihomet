@@ -1,11 +1,11 @@
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-const require=createRequire(process.env.PLAYWRIGHT_PACKAGE || '/home/misha/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/package.json');
+const require=createRequire(process.env.PLAYWRIGHT_PACKAGE || import.meta.url);
 const {chromium}=require('playwright');
 const root=process.cwd();
 const review=root+'/build/promo-2026-12-11';
-const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE || '/home/misha/Видео/Mihomet/production/2026-12-08/node_modules/.remotion/chrome-headless-shell/158.0.8127.2-remotion-v3/linux64/chrome-headless-shell-linux64/chrome-headless-shell',args:['--no-sandbox','--disable-dev-shm-usage'],chromiumSandbox:false});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE || undefined,args:['--no-sandbox','--disable-dev-shm-usage'],chromiumSandbox:false});
 const report={checked_at:new Date().toISOString(),browser:await browser.version(),viewports:[],keyboard:[],links:[],errors:[]};
 const pages=['/','/en/','/quick-start.html','/en/quick-start.html'];
 try {

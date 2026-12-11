@@ -1,6 +1,6 @@
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urljoin,urlparse,unquote
+from urllib.parse import urljoin,urlparse,unquote,urlsplit,urlunsplit
 import urllib.request,urllib.error,json,re
 from bs4 import BeautifulSoup
 root=Path.cwd()
@@ -31,7 +31,7 @@ for relative in ['docs/index.html','docs/en/index.html','docs/quick-start.html',
 def check(url):
  request=urllib.request.Request(url,method='HEAD',headers={'User-Agent':'Mihomet-local-link-check'})
  try:
-  with urllib.request.urlopen(request,timeout=25) as response:return {'url':url,'status':response.status,'final_url':response.url,'ok':response.status<400}
+  with urllib.request.urlopen(request,timeout=25) as response:return {'url':url,'status':response.status,'final_url':urlunsplit(urlsplit(response.url)._replace(query='',fragment='')),'ok':response.status<400}
  except urllib.error.HTTPError as error:
   return {'url':url,'status':error.code,'ok':False}
  except Exception as error:return {'url':url,'error':str(error),'ok':False}
