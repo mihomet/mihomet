@@ -85,6 +85,40 @@ class WidgetActionInstrumentedTest {
         }
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun ownedRootDestroyRejectsReplacementBeforeQueuedCleanupWhileForeignDestroyIsANoOp() = runTest {
+        for (owns in listOf(false, true)) {
+            val owner = if (owns) RunningService.ROOT else RunningService.VPN
+            ServiceState.stopService(RunningService.NONE)
+            assertTrue(ServiceState.setStarting(owner))
+            val service = RootTProxyService()
+            val scopeField = RootTProxyService::class.java.getDeclaredField("serviceScope").apply { isAccessible = true }
+            val originalScope = scopeField.get(service) as kotlinx.coroutines.CoroutineScope
+            originalScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            val pausedScope = kotlinx.coroutines.CoroutineScope(StandardTestDispatcher(testScheduler) + kotlinx.coroutines.Job())
+            scopeField.set(service, pausedScope)
+            RootTProxyService::class.java.getDeclaredField("needsTeardown").apply {
+                isAccessible = true
+                setBoolean(service, owns)
+            }
+            try {
+                instrumentation.runOnMainSync { service.onDestroy() }
+                assertEquals(owner, ServiceState.connectionService)
+                assertEquals(if (owns) ConnectionPhase.DISCONNECTING else ConnectionPhase.CONNECTING,
+                    ServiceState.connectionPhase.value)
+                assertFalse("Destroyed ROOT admitted replacement before its cleanup", ServiceState.setStarting(RunningService.ROOT))
+                if (!owns) runCurrent() // Real no-op cleanup must not read root dependencies.
+            } finally {
+                pausedScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+                runCurrent()
+            }
+            // Complete only the model notification; no root/firewall work runs in this test.
+            ServiceState.stopService(owner)
+            assertTrue(ServiceState.setStarting(RunningService.ROOT))
+            ServiceState.stopService(RunningService.ROOT)
+        }
+    }
+
     @Test fun pendingModeOverridesUnrelatedPreferredModeInTheRenderedWidget() {
         val context = instrumentation.targetContext
         instrumentation.runOnMainSync {

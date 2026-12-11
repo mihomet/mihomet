@@ -47,7 +47,14 @@ class MihometApplication : Application() {
     private val keyGateVerdict = MutableStateFlow<Boolean?>(null)
     private var analyticsTracker: AnalyticsTracker? = null
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        Log.d("MihometApplication", "attached elapsed=${android.os.SystemClock.elapsedRealtime()} pid=${android.os.Process.myPid()}")
+    }
+
     override fun onCreate() {
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        Log.d("MihometApplication", "onCreate begin elapsed=$startedAt pid=${android.os.Process.myPid()}")
         super.onCreate()
         ServiceState.initialize(this)
 
@@ -126,6 +133,8 @@ class MihometApplication : Application() {
                 }
             }
         }
+        Log.d("MihometApplication", "onCreate ready elapsed=${android.os.SystemClock.elapsedRealtime()} " +
+            "duration=${android.os.SystemClock.elapsedRealtime() - startedAt} pid=${android.os.Process.myPid()}")
     }
 
     override fun onTerminate() {

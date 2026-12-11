@@ -45,6 +45,8 @@ class MihometWidgetProvider : AppWidgetProvider() {
     ) = refresh(context)
 
     override fun onReceive(context: Context, intent: Intent) {
+        android.util.Log.d(TAG, "onReceive toggle=${intent.action == ACTION_WIDGET_TOGGLE} elapsed=${android.os.SystemClock.elapsedRealtime()} " +
+            "pid=${android.os.Process.myPid()}")
         super.onReceive(context, intent)
         when (intent.action) {
             Intent.ACTION_MY_PACKAGE_REPLACED -> refresh(context)

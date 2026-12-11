@@ -177,6 +177,8 @@ class RootTProxyService : Service(), KoinComponent {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        // Even a rejected foreground START must fulfill Android's foreground deadline.
+        startForegroundWithNotification()
         currentInstance = WeakReference(this)
     }
 
@@ -193,16 +195,7 @@ class RootTProxyService : Service(), KoinComponent {
                     return START_NOT_STICKY
                 }
                 needsTeardown = true
-                val notification = buildNotification(getString(R.string.root_notification_starting))
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
-                }
+                startForegroundWithNotification()
                 isStopping = false
                 startJob = serviceScope.launch {
                     rootMutex.withLock {
@@ -672,6 +665,8 @@ class RootTProxyService : Service(), KoinComponent {
     override fun onDestroy() {
         super.onDestroy()
         isStopping = true
+        // Keep admission closed until this instance's asynchronous teardown completes.
+        if (needsTeardown) ServiceState.setStopping(RunningService.ROOT)
         if (currentInstance?.get() === this) currentInstance = null
         serviceScope.launch {
             try {
@@ -679,6 +674,15 @@ class RootTProxyService : Service(), KoinComponent {
             } finally {
                 serviceScope.cancel()
             }
+        }
+    }
+
+    private fun startForegroundWithNotification() {
+        val notification = buildNotification(getString(R.string.root_notification_starting))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
         }
     }
 

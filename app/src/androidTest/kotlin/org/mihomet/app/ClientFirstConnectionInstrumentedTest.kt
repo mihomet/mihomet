@@ -188,15 +188,18 @@ class ClientFirstConnectionInstrumentedTest {
                 assertTrue(runBlocking { api.current().getConfigs().getOrThrow().tunEnabled })
             }
             evidence.put("duplicateStarts", "Three actual service commands preserved the ready session and TUN")
+            stage = "foreign-root-foreground-start"
+            File(output, "service-start-checkpoint.json").writeText(evidence.put("stage", stage).toString(2))
             org.mihomet.app.core.root.RootTProxyService.start(context)
-            repeat(4) {
+            repeat(40) {
                 SystemClock.sleep(250)
                 assertEquals("A competing ROOT service replaced VPN", RunningService.VPN, ServiceState.runningService.value)
                 assertEquals(started, ServiceState.connectionStartTime.value)
                 assertEquals(org.mihomet.app.core.ConnectionPhase.CONNECTED, ServiceState.connectionPhase.value)
                 assertTrue(runBlocking { api.current().getConfigs().getOrThrow().tunEnabled })
             }
-            evidence.put("foreignActualStart", "Actual ROOT START rejected; ready VPN session and TUN preserved")
+            evidence.put("foreignActualStart", "Actual ROOT foreground START rejected; ready VPN and TUN preserved for ten seconds beyond dispatch")
+            File(output, "service-start-checkpoint.json").writeText(evidence.put("stage", "foreign-root-rejected").toString(2))
 
             stage = "separate-uid-tunnel"
             val tunneled = requestFromHelper("via-vpn")

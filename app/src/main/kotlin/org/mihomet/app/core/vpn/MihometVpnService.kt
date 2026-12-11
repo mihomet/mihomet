@@ -99,6 +99,8 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     override fun onCreate() {
         super.onCreate()
         notifications.createChannel()
+        // A rejected foreground START still has Android's foreground deadline.
+        startForegroundWithNotification()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

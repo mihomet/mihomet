@@ -38,7 +38,7 @@ env = {**os.environ, 'ANDROID_AVD_HOME': str(owned), 'JAVA_HOME': '/home/misha/.
 ledger = []
 def run(command, timeout=30, check=True, **kwargs):
     result = subprocess.run([str(x) for x in command], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout, **kwargs)
-    ledger.append({'command':[str(x) for x in command], 'exitCode':result.returncode})
+    ledger.append({'command':[str(x) for x in command], 'exitCode':result.returncode, 'completedAtUnix':time.time()})
     if check and result.returncode:
         raise RuntimeError(f'Command failed ({result.returncode}): {command}\n{result.stdout[-6000:]}')
     return result
@@ -48,7 +48,7 @@ if avd.exists():
 run([args.sdk / 'cmdline-tools/latest/bin/avdmanager', 'create', 'avd', '-n', name, '-k', f'system-images;android-{args.api};google_apis;x86_64', '-p', avd], timeout=60, input='no\n')
 config = avd / 'config.ini'
 settings = dict(line.split('=',1) for line in config.read_text().splitlines() if '=' in line)
-settings.update({'hw.ramSize':'1536','hw.cpu.ncore':'2','disk.dataPartition.size':'2048M', 'hw.lcd.width':'1080' if args.widget_host else '480','hw.lcd.height':'1920' if args.widget_host else '800','hw.lcd.density':'240','hw.gpu.enabled':'yes','hw.gpu.mode':'swiftshader_indirect','fastboot.forceColdBoot':'yes'})
+settings.update({'hw.ramSize':'1536','hw.cpu.ncore':'2','disk.dataPartition.size':'2048M', 'hw.lcd.width':'720' if args.widget_host else '480','hw.lcd.height':'1280' if args.widget_host else '800','hw.lcd.density':'240','hw.gpu.enabled':'yes','hw.gpu.mode':'swiftshader_indirect','fastboot.forceColdBoot':'yes'})
 config.write_text(''.join(f'{key}={value}\n' for key,value in settings.items()))
 for port in range(5576, 5596, 2):
     sockets=[]
@@ -84,6 +84,47 @@ try:
     else: raise TimeoutError('Owned emulator boot did not complete')
     assert adb('shell','getprop','ro.kernel.qemu').stdout.strip()=='1'
     assert adb('shell','getprop','ro.build.version.sdk').stdout.strip()==str(args.api)
+    # First boot starts package setup/Google jobs well after sys.boot_completed. Measure
+    # a quiet window before subjecting a new app process to the OS startup deadline.
+    boot_started=time.monotonic()
+    boot_samples=[]
+    stable_samples=0
+    previous_cpu=None
+    boot_finished=args.api<35
+    deadline=time.monotonic()+300
+    while time.monotonic()<deadline:
+        sample={'elapsedSeconds':round(time.monotonic()-boot_started,3)}
+        raw=adb('shell','cat','/proc/stat').stdout
+        fields=next(line for line in raw.splitlines() if line.startswith('cpu ')).split()[1:9]
+        numbers=[int(value) for value in fields]
+        total=sum(numbers); idle=numbers[3]+numbers[4]
+        cpu_busy=None if previous_cpu is None or total==previous_cpu[0] else round(100*(1-(idle-previous_cpu[1])/(total-previous_cpu[0])),2)
+        previous_cpu=(total,idle)
+        sample['cpuBusyPercent']=cpu_busy
+        sample['bootAnimation']=adb('shell','getprop','init.svc.bootanim',check=False).stdout.strip()
+        broadcasts=adb('shell','dumpsys','activity','broadcasts',timeout=20).stdout
+        # History is retained after boot. Only active/pending queue lines count.
+        active=broadcasts.split('Historical broadcasts',1)[0]
+        # Registered receiver IntentFilters also mention BOOT_COMPLETED while idle.
+        sample['bootBroadcastPending']=any('BOOT_COMPLETED' in line and 'BroadcastRecord{' in line
+            for line in active.splitlines())
+        if not boot_finished:
+            boot_runtime=adb('logcat','-d','-v','threadtime','-s','ActivityManager:I').stdout
+            boot_finished='Finished processing BOOT_COMPLETED for u0' in boot_runtime
+        sample['bootBroadcastFinished']=boot_finished
+        pressure=adb('shell','cat','/proc/pressure/cpu','/proc/pressure/memory',check=False).stdout
+        sample['pressure']=pressure.strip()
+        quiet=cpu_busy is not None and cpu_busy<70 and sample['bootAnimation'] in {'','stopped'} and boot_finished and not sample['bootBroadcastPending']
+        stable_samples=stable_samples+1 if quiet else 0
+        sample['consecutiveQuietSamples']=stable_samples
+        boot_samples.append(sample)
+        (output/'boot-quiescence.json').write_text(json.dumps({'samples':boot_samples,'requiredConsecutiveSamples':5,'maximumCpuBusyPercent':70,'passed':stable_samples>=5},indent=2)+'\n')
+        if stable_samples>=5: break
+        time.sleep(3)
+    else: raise TimeoutError('Owned fresh AVD did not reach the measured boot/quiescence window')
+    report['bootQuiescence']={'passed':True,'elapsedSeconds':time.monotonic()-boot_started,'samples':len(boot_samples),'source':'boot-quiescence.json'}
+    (output/'boot-broadcasts.txt').write_text(broadcasts)
+    (output/'boot-runtime.log').write_text(adb('logcat','-d','-v','threadtime','-s','ActivityManager:*','BroadcastQueue:*','BroadcastQueueModernImpl:*').stdout)
     adb('shell','input','keyevent','82')
     for setting in ('window_animation_scale','transition_animation_scale','animator_duration_scale'):
         report['animations']['original'][setting]=adb('shell','settings','get','global',setting).stdout.strip()
@@ -149,7 +190,7 @@ try:
             deadline=time.monotonic()+60
             while time.monotonic()<deadline:
                 adb(*host_command,'--es','requestId',label+'-after')
-                time.sleep(0.6)
+                time.sleep(1)
                 snapshot=adb('shell','cat',f'/sdcard/Android/data/org.mihomet.clientquality.probe/files/{label}-after.json',check=False)
                 if snapshot.returncode==0:
                     after=json.loads(snapshot.stdout)
@@ -157,7 +198,7 @@ try:
             assert after and after.get('rendered') and not after.get('progress'), f'Cached busy action did not recover: {after}'
             new_pids=adb('shell','pidof','org.mihomet.app',check=False).stdout.split()
             assert new_pids and old_pid not in new_pids, f'App process was not recreated: {old_pid}, {new_pids}'
-            runtime=adb('logcat','-d','-v','threadtime','-s','MihometVpn:*','RootTProxyService:*','AndroidRuntime:*').stdout
+            runtime=adb('logcat','-d','-v','threadtime','-s','MihometApplication:*','MihometWidget:*','MihometVpn:*','RootTProxyService:*','AndroidRuntime:*').stdout
             (output/f'{label}-runtime.log').write_text(runtime)
             if mode=='ROOT':
                 assert 'ServiceState.stopService(service=ROOT' in runtime, 'Rendered ROOT STOP was not dispatched after process recreation'
@@ -196,8 +237,18 @@ except Exception as error:
     report['error']=repr(error)
     try:
         (output/'failure-runtime.log').write_text(adb('logcat','-d','-v','threadtime','-s',
-            'AndroidRuntime:*','ActivityTaskManager:*','ActivityManager:*','MihometWidget:*','MihometVpn:*','RootTProxy:*','RootTProxyService:*',timeout=30,check=False).stdout)
+            'AndroidRuntime:*','ActivityTaskManager:*','ActivityManager:*','MihometWidget:*','MihometApplication:*','MihometVpn:*','RootTProxy:*','RootTProxyService:*',timeout=30,check=False).stdout)
         (output/'failure-activities.txt').write_text(adb('shell','dumpsys','activity','activities',timeout=20,check=False).stdout)
+        for label,command in [('lastanr',['shell','dumpsys','activity','lastanr']),
+                ('anr-dropbox',['shell','dumpsys','dropbox','--print','data_app_anr']),
+                ('system-anr-dropbox',['shell','dumpsys','dropbox','--print','system_app_anr'])]:
+            captured=adb(*command,timeout=30,check=False)
+            (output/f'failure-{label}.txt').write_text(captured.stdout)
+        # A full owned-AVD report retains actual ART/main-thread traces before deleting
+        # the writable AVD; no phone, adbd root or other process is involved.
+        if 'ANR in org.mihomet.app' in (output/'failure-runtime.log').read_text():
+            captured=adb('bugreport',str(output/'failure-bugreport.zip'),timeout=180,check=False)
+            (output/'failure-bugreport.log').write_text(captured.stdout)
         if args.collect_external_files:
             adb('pull','/sdcard/Android/data/org.mihomet.app/files',str(output/'failure-app-files'),timeout=60,check=False)
         if args.widget_host:
