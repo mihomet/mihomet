@@ -53,9 +53,12 @@ class VpnOwnedAdmissionInstrumentedTest {
         var heldMutex: Mutex? = null
         try {
             assertTrue(connected.await(10, TimeUnit.SECONDS))
-            val binder = requireNotNull(callback)
-            val service = binder.javaClass.declaredFields.single { VpnService::class.java.isAssignableFrom(it.type) }
-                .apply { isAccessible = true }.get(binder) as MihometVpnService
+            requireNotNull(callback)
+            // Android versions use different private Binder callback implementations.
+            // Read the instance registered by this actual service's onCreate instead.
+            val current = MihometVpnService::class.java.getDeclaredField("currentInstance")
+                .apply { isAccessible = true }.get(null) as java.lang.ref.WeakReference<*>
+            val service = current.get() as MihometVpnService
             val scope = MihometVpnService::class.java.getDeclaredField("serviceScope").apply { isAccessible = true }
             (scope.get(service) as CoroutineScope).cancel()
             val paused = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
