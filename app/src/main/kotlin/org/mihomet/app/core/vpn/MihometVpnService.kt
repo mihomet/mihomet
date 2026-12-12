@@ -68,7 +68,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
         fun start(context: Context): Boolean {
             if (VpnService.prepare(context) != null) {
                 android.util.Log.i("MihometVpn", "VPN START not dispatched: consent required")
-                stop(context)
+                stopWithoutConsent(context, Intent(context, MihometVpnService::class.java).setAction(ACTION_STOP))
                 return false
             }
             val intent = Intent(context, MihometVpnService::class.java).apply {
@@ -88,13 +88,17 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                 action = ACTION_STOP
             }
             if (VpnService.prepare(context) != null) {
-                // No consent: stop an existing instance without creating a new background service.
-                val current = currentInstance?.get()
-                if (current?.ownsSession == true) current.stopOwnedSession()
-                else if (!context.stopService(intent)) ServiceState.stopService(org.mihomet.app.core.RunningService.VPN)
+                stopWithoutConsent(context, intent)
             } else {
                 context.startService(intent)
             }
+        }
+
+        private fun stopWithoutConsent(context: Context, intent: Intent) {
+            // A destroyed instance may still be draining startup under its mutex.
+            val current = currentInstance?.get()
+            if (current?.ownsSession == true) current.stopOwnedSession()
+            else if (!context.stopService(intent)) ServiceState.stopService(org.mihomet.app.core.RunningService.VPN)
         }
     }
 
@@ -174,6 +178,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                 startJob = serviceScope.launch { startVpn() }
             }
             ACTION_STOP -> {
+                if (isStopping) return START_NOT_STICKY
                 // Set synchronously (not inside the coroutine): a readiness probe
                 // in flight checks this flag and releases the start mutex at once,
                 // so the queued stopVpn() below never waits out the 15s budget.
@@ -216,9 +221,9 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
 
     @Synchronized
     private fun stopOwnedSession() {
+        if (stopJob != null) return
         isStopping = true
         ServiceState.setStopping(org.mihomet.app.core.RunningService.VPN)
-        if (stopJob != null) return
         stopJob = serviceScope.launch {
             vpnMutex.withLock { stopVpn() }
             stopForegroundNotification()
@@ -545,7 +550,6 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (currentInstance?.get() === this) currentInstance = null
         android.util.Log.d("MihometVpn", "MihometVpnService onDestroy() called!")
         isStopping = true
         if (ownsSession) {
@@ -553,9 +557,13 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             ServiceState.setStopping(org.mihomet.app.core.RunningService.VPN)
             serviceScope.launch {
                 try { vpnMutex.withLock { stopVpn() } }
-                finally { serviceScope.cancel() }
+                finally {
+                    if (currentInstance?.get() === this@MihometVpnService) currentInstance = null
+                    serviceScope.cancel()
+                }
             }
         } else {
+            if (currentInstance?.get() === this) currentInstance = null
             serviceScope.cancel()
         }
     }
