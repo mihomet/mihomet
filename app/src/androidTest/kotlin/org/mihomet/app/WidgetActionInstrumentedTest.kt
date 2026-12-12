@@ -130,6 +130,35 @@ class WidgetActionInstrumentedTest {
         }
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun lateVpnDestroyAfterCleanupCannotClearAReplacementVpn() = runTest {
+        val service = MihometVpnService()
+        ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java).apply {
+            isAccessible = true
+            invoke(service, instrumentation.targetContext)
+        }
+        val scopeField = MihometVpnService::class.java.getDeclaredField("serviceScope").apply { isAccessible = true }
+        (scopeField.get(service) as kotlinx.coroutines.CoroutineScope).coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        val scope = kotlinx.coroutines.CoroutineScope(StandardTestDispatcher(testScheduler) + kotlinx.coroutines.SupervisorJob())
+        scopeField.set(service, scope)
+        MihometVpnService::class.java.getDeclaredField("ownsSession").apply { isAccessible = true; setBoolean(service, true) }
+        try {
+            assertTrue(ServiceState.setStarting(RunningService.VPN))
+            service.cleanupVpnResources()
+            assertEquals(ConnectionPhase.DISCONNECTED, ServiceState.connectionPhase.value)
+            assertTrue(ServiceState.setStarting(RunningService.VPN))
+            instrumentation.runOnMainSync { service.onDestroy() }
+            runCurrent()
+            assertEquals("Retired service destruction cleared the replacement", ConnectionPhase.CONNECTING,
+                ServiceState.connectionPhase.value)
+            assertEquals(RunningService.VPN, ServiceState.connectionService)
+        } finally {
+            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            runCurrent()
+            ServiceState.stopService(RunningService.NONE)
+        }
+    }
+
     @Test fun pendingModeOverridesUnrelatedPreferredModeInTheRenderedWidget() {
         val context = instrumentation.targetContext
         instrumentation.runOnMainSync {
