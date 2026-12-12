@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -81,6 +82,51 @@ class WidgetActionInstrumentedTest {
             ServiceState.stopService(owner)
             assertTrue(ServiceState.setStarting(RunningService.ROOT))
             ServiceState.stopService(RunningService.ROOT)
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun ownedVpnDestroyKeepsAdmissionClosedUntilInFlightStartupReleasesTheMutex() = runTest {
+        val context = instrumentation.targetContext
+        val service = MihometVpnService()
+        ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java).apply {
+            isAccessible = true
+            invoke(service, context)
+        }
+        val scopeField = MihometVpnService::class.java.getDeclaredField("serviceScope").apply { isAccessible = true }
+        val originalScope = scopeField.get(service) as kotlinx.coroutines.CoroutineScope
+        originalScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        val pausedScope = kotlinx.coroutines.CoroutineScope(StandardTestDispatcher(testScheduler) + kotlinx.coroutines.SupervisorJob())
+        scopeField.set(service, pausedScope)
+        val mutex = MihometVpnService::class.java.getDeclaredField("vpnMutex").apply { isAccessible = true }
+            .get(service) as kotlinx.coroutines.sync.Mutex
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        // A blocking libsu call in startup does not finish merely because its parent job is cancelled.
+        val startup = pausedScope.launch {
+            mutex.lock()
+            try { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { release.await() } }
+            finally { mutex.unlock() }
+        }
+        runCurrent()
+        assertTrue(mutex.isLocked)
+        MihometVpnService::class.java.getDeclaredField("ownsSession").apply { isAccessible = true; setBoolean(service, true) }
+        assertTrue(ServiceState.setStarting(RunningService.VPN))
+        try {
+            instrumentation.runOnMainSync { service.onDestroy() }
+            assertFalse(startup.isCompleted)
+            assertTrue(mutex.isLocked)
+            assertEquals("Destroyed VPN reopened admission while startup still owned the mutex",
+                ConnectionPhase.DISCONNECTING, ServiceState.connectionPhase.value)
+            assertFalse(ServiceState.setStarting(RunningService.ROOT))
+            release.complete(Unit)
+            runCurrent()
+            assertEquals(ConnectionPhase.DISCONNECTED, ServiceState.connectionPhase.value)
+            assertTrue(ServiceState.setStarting(RunningService.ROOT))
+        } finally {
+            release.complete(Unit)
+            pausedScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            runCurrent()
+            ServiceState.stopService(RunningService.NONE)
         }
     }
 

@@ -119,18 +119,23 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             return START_NOT_STICKY
         }
         android.util.Log.d("MihometVpn", "VPN command action=$action startId=$startId pid=${android.os.Process.myPid()}")
-        if (VpnService.prepare(this) != null) {
+        val hasConsent = VpnService.prepare(this) == null
+        // A queued foreground command still needs acknowledgement if consent was revoked in flight.
+        startForegroundWithNotification(hasConsent)
+        if (!hasConsent) {
             android.util.Log.i("MihometVpn", "VPN command rejected: consent missing action=$action")
             isStopping = true
             ServiceState.stopService(org.mihomet.app.core.RunningService.VPN)
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        // A real foreground command must be acknowledged even if another mode owns admission.
-        startForegroundWithNotification()
         when (action) {
             ACTION_START, SERVICE_INTERFACE, null -> {
-                if (isStopping || startJob?.isActive == true ||
+                if (isStopping) {
+                    if (!ownsSession) stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                if (startJob?.isActive == true ||
                     (startJob != null && ServiceState.runningService.value == org.mihomet.app.core.RunningService.VPN)) {
                     return START_STICKY
                 }
@@ -168,20 +173,22 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
         return START_STICKY
     }
 
-    private fun startForegroundWithNotification() {
+    private fun startForegroundWithNotification(hasConsent: Boolean) {
         if (foregroundStarted) return
-        val notification = notifications.build(getString(R.string.vpn_notification_starting))
+        val notification = notifications.build(getString(
+            if (hasConsent) R.string.vpn_notification_starting else R.string.tile_disconnected))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 VpnNotificationController.NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+                if (hasConsent) ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+                else ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE
             )
         } else {
             startForeground(VpnNotificationController.NOTIFICATION_ID, notification)
         }
         foregroundStarted = true
-        android.util.Log.d("MihometVpn", "VPN foreground acknowledged pid=${android.os.Process.myPid()}")
+        android.util.Log.d("MihometVpn", "VPN foreground acknowledged consent=$hasConsent pid=${android.os.Process.myPid()}")
     }
 
     private fun stopForegroundNotification() {

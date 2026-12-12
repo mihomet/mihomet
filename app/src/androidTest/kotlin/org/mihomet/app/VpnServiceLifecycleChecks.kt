@@ -98,7 +98,7 @@ internal object VpnServiceLifecycleChecks {
                     assertEquals(owner, ServiceState.connectionService)
                     assertEquals(phase, ServiceState.connectionPhase.value)
                     val delivered = logs().removePrefix(before)
-                    assertFalse("Unconsented command entered foreground", delivered.contains("VPN foreground acknowledged"))
+                    assertTrue("Unconsented raw command was not acknowledged", delivered.contains("VPN foreground acknowledged consent=false"))
                     assertFalse("Unconsented command launched core/TUN work", delivered.contains("startVpnInternal() initiated"))
                     assertNotNull(VpnService.prepare(context))
                     cases.put(JSONObject().put("owner", owner.name).put("action", action)

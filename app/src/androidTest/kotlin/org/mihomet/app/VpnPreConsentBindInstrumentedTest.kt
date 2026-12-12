@@ -25,7 +25,7 @@ import org.mihomet.app.core.vpn.MihometVpnService
 /** Uses the actual platform bind path on a fresh task-owned AVD before VPN consent. */
 @RunWith(AndroidJUnit4::class)
 class VpnPreConsentBindInstrumentedTest {
-    @Test fun actualUnconsentedStartAndStopRejectBeforeForegroundOrCoreWork() {
+    @Test fun actualUnconsentedCommandsAcknowledgeForegroundAndRejectCoreWork() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertTrue(android.os.Build.HARDWARE.contains("ranchu") || android.os.Build.HARDWARE.contains("goldfish"))
         try {
