@@ -516,7 +516,16 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     override fun onDestroy() {
         super.onDestroy()
         android.util.Log.d("MihometVpn", "MihometVpnService onDestroy() called!")
-        if (ownsSession) stopVpn()
-        serviceScope.cancel()
+        isStopping = true
+        if (ownsSession) {
+            // A blocking startup call may still own the mutex; keep replacements out until it finishes.
+            ServiceState.setStopping(org.mihomet.app.core.RunningService.VPN)
+            serviceScope.launch {
+                try { vpnMutex.withLock { stopVpn() } }
+                finally { serviceScope.cancel() }
+            }
+        } else {
+            serviceScope.cancel()
+        }
     }
 }
