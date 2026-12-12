@@ -36,6 +36,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.mihomet.app.R
+import org.mihomet.app.core.stringRes
 import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.network.NetworkEligibility
 import org.mihomet.app.core.CoreManager
@@ -138,6 +139,17 @@ class RootTProxyService : Service(), KoinComponent {
                         )
                     ) return@withLock
                     // Updates may restart only the session they observed; STOP keeps ownership.
+                    val activeConfig = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
+                    if (!activeConfig.isSuccess) return@withLock
+                    try {
+                        service.coreManager.withRootExecutable {
+                            it.admit(activeConfig.out.joinToString("\n"))
+                            it.checkConfig(activeConfig.out.joinToString("\n"), service.cacheDir)
+                        }
+                    } catch (error: org.mihomet.app.core.AppException) {
+                        service.updateNotification(service.getString(error.code.stringRes(), *error.args))
+                        return@withLock
+                    }
                     service.stopProxyLocked(completion = null)
                     if (!service.isStopping) service.startProxyLocked()
                 }
@@ -199,7 +211,7 @@ class RootTProxyService : Service(), KoinComponent {
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
-                needsTeardown = true
+                // Admission arms teardown immediately before the first system mutation.
                 startForegroundWithNotification()
                 isStopping = false
                 startJob = serviceScope.launch {
@@ -242,14 +254,9 @@ class RootTProxyService : Service(), KoinComponent {
         // The start command clears a stale stop flag synchronously in
         // onStartCommand. Never clear it here: a STOP may arrive while this
         // coroutine is queued on rootMutex.
-        // N06: armed BEFORE the first system-state change (Private DNS / OEM
-        // chains recovery, daemon spawn): ANY failure from here on must roll the
-        // session back (audit F11). rollbackRootStart() is best-effort and
-        // idempotent — running it even before the daemon spawn is safe and also
-        // recovers leftovers of a previously crashed session.
+        // Arm rollback after executable/config admission, before the first DNS/firewall change.
         if (!ServiceState.setStarting(RunningService.ROOT)) return
-        var rootDaemonStarted = true
-        needsTeardown = true
+        var rootDaemonStarted = false
         try {
             // 0. Fail-closed profile gate (audit N01-services) BEFORE any system
             //    state is touched: read the active profile and validate it. A
@@ -258,7 +265,7 @@ class RootTProxyService : Service(), KoinComponent {
             //    profile without any routing source must never start the core.
             //    Only the first launch without any profile
             //    (selectedProfile == null) may use the default.
-            val settings = settingsRepository.settingsFlow.first()
+            val settings = settingsRepository.settingsFlow.first().copy(controllerSecret = CoreConstants.generateRandomHexSecret())
             val selectedProfile = profileDao.getSelectedProfile()
 
             val rawYaml = if (selectedProfile != null) {
@@ -293,12 +300,7 @@ class RootTProxyService : Service(), KoinComponent {
                 check(hasNetwork) { getString(R.string.root_error_no_network) }
             }
 
-            // 1. Recover Private DNS if the previous root session crashed before
-            //    stopDaemon() could restore it (.prev_dns exists while daemon is dead)
-            RootShellManager.maybeRestorePrivateDns()
-            RootShellManager.maybeRestoreOplusChains()
-
-            // 2. Bootstrap root binary if missing
+            // Bootstrap touches executable installation only; DNS/firewall wait for admission.
             coreManager.bootstrapRootBinary().getOrThrow()
 
             // 3. Generate runtime config
@@ -317,7 +319,8 @@ class RootTProxyService : Service(), KoinComponent {
                     tunFd = null,
                     overridePatch = selectedProfile?.overridePatch ?: ""
                 )
-            } catch (e: IllegalStateException) {
+            } catch (e: org.mihomet.app.core.AppException) {
+                if (e.code.name.startsWith("CORE_")) throw e
                 val lastGoodYaml = Shell.cmd("cat $lastGoodConfigPath 2>/dev/null").exec().out
                     .joinToString("\n")
                 if (lastGoodYaml.isBlank()) throw e
@@ -354,92 +357,107 @@ class RootTProxyService : Service(), KoinComponent {
                 }
             }
 
-            // Write to /data/adb/mihomet/run/config.yaml via root
-            val writeCmd = "cat << 'EOF' > ${CoreConstants.ROOT_CONFIG_PATH}\n$runtimeYaml\nEOF"
-            coreManager.ensureGeoDatabases(filesDir)
-            val appGeoip = File(filesDir, "geoip.metadb")
-            val appGeosite = File(filesDir, "geosite.dat")
-            Shell.cmd(
-                "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
-                "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ]; then cp \"${appGeoip.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb; fi",
-                "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ]; then cp \"${appGeosite.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geosite.dat; fi",
-                "chmod 644 ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ${CoreConstants.ROOT_RUN_DIR}/geosite.dat 2>/dev/null || true",
-                writeCmd
-            ).exec()
+            coreManager.withRootExecutable { executable ->
+                executable.admit(runtimeYaml)
+                executable.checkConfig(runtimeYaml, cacheDir)
+                apiClientProvider.bindRuntime(settings.controllerPort, settings.controllerSecret)
+                rootDaemonStarted = true
+                needsTeardown = true
+                RootShellManager.maybeRestorePrivateDns()
+                RootShellManager.maybeRestoreOplusChains()
+                // Write to /data/adb/mihomet/run/config.yaml via root
+                val configTransfer = File(cacheDir, "root-start-${java.util.UUID.randomUUID()}.yaml")
+                configTransfer.writeText(runtimeYaml)
+                try {
+                    val writeCmd = "cp '${configTransfer.absolutePath}' ${CoreConstants.ROOT_CONFIG_PATH} && chmod 600 ${CoreConstants.ROOT_CONFIG_PATH}"
+                    coreManager.ensureGeoDatabases(filesDir)
+                    val appGeoip = File(filesDir, "geoip.metadb")
+                    val appGeosite = File(filesDir, "geosite.dat")
+                    Shell.cmd(
+                        "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
+                        "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ]; then cp \"${appGeoip.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb; fi",
+                        "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ]; then cp \"${appGeosite.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geosite.dat; fi",
+                        "chmod 644 ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ${CoreConstants.ROOT_RUN_DIR}/geosite.dat 2>/dev/null || true",
+                        writeCmd
+                    ).exec().also { check(it.isSuccess) }
+                } finally { configTransfer.delete() }
 
-            // 4. Start daemon
-            RootShellManager.startDaemon(CoreConstants.ROOT_CONFIG_PATH).getOrThrow()
-            rootDaemonStarted = true
+                // 4. Start daemon
+                RootShellManager.startDaemon(CoreConstants.ROOT_CONFIG_PATH, executable.path, executable.identity).getOrThrow()
+                rootDaemonStarted = true
 
-            // 5. Setup netfilter firewall rules. Android can keep policy tables
-            // for both Wi-Fi and cellular; bind the initial lookup to the same
-            // physical interface selected by ConnectivityManager. Re-read after
-            // bootstrap: Wi-Fi/mobile may have changed during the core copy/start.
-            val preferredInterface = awaitActivePhysicalInterface(isBootStart)
-            if (isStopping) return
-            if (preferredInterface == null) error(getString(R.string.root_error_no_network))
-            firewallManager.setup(
-                engineType = settings.firewallEngine,
-                tproxyPort = settings.tproxyPort,
-                dnsPort = settings.dnsPort,
-                perAppMode = settings.perAppMode,
-                appUids = settings.selectedAppUids,
-                ipv6Enabled = settings.ipv6Enabled,
-                preferredInterface = preferredInterface
-            ).getOrThrow()
+                // 5. Setup netfilter firewall rules. Android can keep policy tables
+                // for both Wi-Fi and cellular; bind the initial lookup to the same
+                // physical interface selected by ConnectivityManager. Re-read after
+                // bootstrap: Wi-Fi/mobile may have changed during the core copy/start.
+                val preferredInterface = awaitActivePhysicalInterface(isBootStart)
+                if (isStopping) return@withRootExecutable
+                if (preferredInterface == null) error(getString(R.string.root_error_no_network))
+                firewallManager.setup(
+                    engineType = settings.firewallEngine,
+                    tproxyPort = settings.tproxyPort,
+                    dnsPort = settings.dnsPort,
+                    perAppMode = settings.perAppMode,
+                    appUids = settings.selectedAppUids,
+                    ipv6Enabled = settings.ipv6Enabled,
+                    preferredInterface = preferredInterface
+                ).getOrThrow()
 
-            // 6. Readiness gate: a PID from nohup proves nothing — the core may die
-            // on an invalid config moments later, and a spawned process alone must
-            // not report "connected" (audit F11). Only a REST /version answer means
-            // the daemon is actually usable.
-            android.util.Log.d("RootTProxy", "Waiting for core readiness (REST API /version)")
-            if (!awaitCoreReadiness()) {
-                if (isStopping) {
-                    // A user stop is in flight and owns the teardown — stay silent.
-                    android.util.Log.d("RootTProxy", "Readiness aborted: stop pending")
-                    return
+                // 6. Readiness gate: a PID from nohup proves nothing — the core may die
+                // on an invalid config moments later, and a spawned process alone must
+                // not report "connected" (audit F11). Only a REST /version answer means
+                // the daemon is actually usable.
+                android.util.Log.d("RootTProxy", "Waiting for core readiness (REST API /version)")
+                if (!awaitCoreReadiness()) {
+                    if (isStopping) {
+                        // A user stop is in flight and owns the teardown — stay silent.
+                        android.util.Log.d("RootTProxy", "Readiness aborted: stop pending")
+                        return@withRootExecutable
+                    }
+                    android.util.Log.e(
+                        "RootTProxy",
+                        "Core did not answer the REST API within ${CORE_READINESS_TIMEOUT_MS / 1000}s — rolling back"
+                    )
+                    // Full rollback: daemon, firewall rules, Private DNS / OEM chains.
+                    rollbackRootStart()
+                    updateNotification(getString(R.string.root_error, getString(R.string.root_error_timeout)))
+                    return@withRootExecutable
                 }
-                android.util.Log.e(
-                    "RootTProxy",
-                    "Core did not answer the REST API within ${CORE_READINESS_TIMEOUT_MS / 1000}s — rolling back"
-                )
-                // Full rollback: daemon, firewall rules, Private DNS / OEM chains.
-                rollbackRootStart()
-                updateNotification(getString(R.string.root_error, getString(R.string.root_error_timeout)))
-                return
-            }
-            if (isStopping) {
-                // Core became ready but a stop was requested meanwhile — the
-                // stopProxy() teardown owns the state now; do not resurrect it.
-                android.util.Log.d("RootTProxy", "Core ready but stop pending — aborting start")
-                return
-            }
+                if (isStopping) {
+                    // Core became ready but a stop was requested meanwhile — the
+                    // stopProxy() teardown owns the state now; do not resurrect it.
+                    android.util.Log.d("RootTProxy", "Core ready but stop pending — aborting start")
+                    return@withRootExecutable
+                }
 
-            if (!ServiceState.setReady(RunningService.ROOT)) return
-            // Persist the mode as the autostart signal: the BootReceiver starts this
-            // service on the next boot only when the daemon + firewall have started
-            // successfully before (settings.autoStartOnBoot gates the feature).
-            runCatching { settingsRepository.updateLastMode(org.mihomet.app.data.preferences.LastRunMode.ROOT) }
-            // Refresh the last known-good runtime config on the root filesystem:
-            // this exact config has just started successfully (daemon + firewall),
-            // so it is safe to fall back to on a broken profile. Best-effort — a
-            // failed copy must not fail the start.
-            Shell.cmd("cp ${CoreConstants.ROOT_CONFIG_PATH} $lastGoodConfigPath 2>/dev/null || true").exec()
-            val profileLabel = selectedProfile?.name ?: getString(R.string.dashboard_default_profile_name)
-            activeProfileName = profileLabel
-            val statusContent = if (profileBroken) {
-                // F13: name the profile whose start failed, so the user sees
-                // which profile is actually serving traffic (the last-good one).
-                getString(R.string.root_last_good_used, profileLabel)
-            } else {
-                getString(R.string.tile_connected)
-            }
-            activeNotificationContent = statusContent
-            updateNotification(content = statusContent, title = profileLabel)
-            registerNetworkTracker()
-            registerScreenStateReceiver()
-            startSpeedUpdates()
+                executable.verifyController(apiClientProvider.awaitCurrent())
+                if (!ServiceState.setReady(RunningService.ROOT)) return@withRootExecutable
+                // Persist the mode as the autostart signal: the BootReceiver starts this
+                // service on the next boot only when the daemon + firewall have started
+                // successfully before (settings.autoStartOnBoot gates the feature).
+                runCatching { settingsRepository.updateLastMode(org.mihomet.app.data.preferences.LastRunMode.ROOT) }
+                // Refresh the last known-good runtime config on the root filesystem:
+                // this exact config has just started successfully (daemon + firewall),
+                // so it is safe to fall back to on a broken profile. Best-effort — a
+                // failed copy must not fail the start.
+                Shell.cmd("cp ${CoreConstants.ROOT_CONFIG_PATH} $lastGoodConfigPath 2>/dev/null || true").exec()
+                val profileLabel = selectedProfile?.name ?: getString(R.string.dashboard_default_profile_name)
+                activeProfileName = profileLabel
+                val statusContent = if (profileBroken) {
+                    // F13: name the profile whose start failed, so the user sees
+                    // which profile is actually serving traffic (the last-good one).
+                    getString(R.string.root_last_good_used, profileLabel)
+                } else {
+                    getString(R.string.tile_connected)
+                }
+                activeNotificationContent = statusContent
+                updateNotification(content = statusContent, title = profileLabel)
+                registerNetworkTracker()
+                registerScreenStateReceiver()
+                startSpeedUpdates()
 
+            }
+            if (isStopping || ServiceState.runningService.value != RunningService.ROOT || !ServiceState.isRunning.value) return
             // Watchdog: the root daemon is a detached nohup process — if it crashes,
             // restart it with backoff (same policy as the VPN core watchdog); after
             // MAX_DAEMON_RESTARTS failed rounds — clean stop. The restart budget is
@@ -449,108 +467,127 @@ class RootTProxyService : Service(), KoinComponent {
             // never exhausts (audit F11).
             daemonMonitorJob?.cancel()
             daemonMonitorJob = serviceScope.launch {
-                var attempts = 0
-                // Moment of the first ready-detection of the current daemon
-                // generation; null while the daemon is considered unstable.
-                var stableSinceMillis: Long? = null
-                // A detached daemon may keep its PID while its controller is
-                // restarting. Give that transient state a bounded grace period.
-                var unreadySinceMillis: Long? = null
-                while (isActive && !isStopping && ServiceState.runningService.value == RunningService.ROOT) {
-                    kotlinx.coroutines.delay(10_000)
-                    val ready = isDaemonReady()
-                    if (isStopping) break
-                    if (ready) {
-                        rootMutex.withLock {
-                            if (!isStopping && ServiceState.runningService.value == RunningService.ROOT &&
-                                ServiceState.connectionPhase.value == org.mihomet.app.core.ConnectionPhase.CONNECTING) {
-                                ServiceState.setReady(RunningService.ROOT)
+                try {
+                    var attempts = 0
+                    // Moment of the first ready-detection of the current daemon
+                    // generation; null while the daemon is considered unstable.
+                    var stableSinceMillis: Long? = null
+                    // A detached daemon may keep its PID while its controller is
+                    // restarting. Give that transient state a bounded grace period.
+                    var unreadySinceMillis: Long? = null
+                    while (isActive && !isStopping && ServiceState.runningService.value == RunningService.ROOT) {
+                        kotlinx.coroutines.delay(10_000)
+                        val ready = isDaemonReady()
+                        if (isStopping) break
+                        if (ready) {
+                            rootMutex.withLock {
+                                if (!isStopping && ServiceState.runningService.value == RunningService.ROOT &&
+                                    ServiceState.connectionPhase.value == org.mihomet.app.core.ConnectionPhase.CONNECTING) {
+                                    ServiceState.setReady(RunningService.ROOT)
+                                }
                             }
+                            unreadySinceMillis = null
+                            // First readiness detection opens the stability window;
+                            // only a daemon with a reachable API for the full delay
+                            // renews the restart budget.
+                            val stableSince = stableSinceMillis
+                                ?: SystemClock.elapsedRealtime().also { stableSinceMillis = it }
+                            if (SystemClock.elapsedRealtime() - stableSince >= CORE_STABILITY_DELAY_MS) {
+                                attempts = 0
+                            }
+                            continue
                         }
+                        ServiceState.setReconnecting(RunningService.ROOT)
+                        // Any readiness outage closes the stability window, even if
+                        // the daemon remains within the short restart grace period.
+                        stableSinceMillis = null
+                        val now = SystemClock.elapsedRealtime()
+                        val unreadySince = unreadySinceMillis ?: now.also { unreadySinceMillis = it }
+                        if (RootShellManager.isDaemonRunning() && now - unreadySince < CORE_UNREADY_GRACE_MS) {
+                            continue
+                        }
+                        // Daemon gone or its controller stayed unavailable beyond
+                        // the grace period: the stability window closes and a round
+                        // is consumed.
                         unreadySinceMillis = null
-                        // First readiness detection opens the stability window;
-                        // only a daemon with a reachable API for the full delay
-                        // renews the restart budget.
-                        val stableSince = stableSinceMillis
-                            ?: SystemClock.elapsedRealtime().also { stableSinceMillis = it }
-                        if (SystemClock.elapsedRealtime() - stableSince >= CORE_STABILITY_DELAY_MS) {
-                            attempts = 0
+                        stableSinceMillis = null
+                        attempts++
+                        if (attempts > MAX_DAEMON_RESTARTS) {
+                            // Restart budget exhausted (audit N06): full rollback
+                            // before stopping — the daemon is dead, but Private DNS /
+                            // OEM chains may still be modified and firewall rules may
+                            // still be applied. The rollback mutates the same system
+                            // state (daemon, firewall, DNS/OEM restores, ServiceState)
+                            // as a user stopProxy — it must run under [rootMutex],
+                            // with an isStopping ownership re-check: a user STOP that
+                            // acquired the mutex meanwhile owns the teardown.
+                            // rollbackRootStart() also flips the ServiceState and
+                            // refreshes the widgets.
+                            rootMutex.withLock {
+                                if (!isStopping) rollbackRootStart()
+                            }
+                            if (!isStopping) {
+                                updateNotification(getString(R.string.root_error, "daemon keeps crashing"))
+                            }
+                            break
                         }
-                        continue
-                    }
-                    ServiceState.setReconnecting(RunningService.ROOT)
-                    // Any readiness outage closes the stability window, even if
-                    // the daemon remains within the short restart grace period.
-                    stableSinceMillis = null
-                    val now = SystemClock.elapsedRealtime()
-                    val unreadySince = unreadySinceMillis ?: now.also { unreadySinceMillis = it }
-                    if (RootShellManager.isDaemonRunning() && now - unreadySince < CORE_UNREADY_GRACE_MS) {
-                        continue
-                    }
-                    // Daemon gone or its controller stayed unavailable beyond
-                    // the grace period: the stability window closes and a round
-                    // is consumed.
-                    unreadySinceMillis = null
-                    stableSinceMillis = null
-                    attempts++
-                    if (attempts > MAX_DAEMON_RESTARTS) {
-                        // Restart budget exhausted (audit N06): full rollback
-                        // before stopping — the daemon is dead, but Private DNS /
-                        // OEM chains may still be modified and firewall rules may
-                        // still be applied. The rollback mutates the same system
-                        // state (daemon, firewall, DNS/OEM restores, ServiceState)
-                        // as a user stopProxy — it must run under [rootMutex],
-                        // with an isStopping ownership re-check: a user STOP that
-                        // acquired the mutex meanwhile owns the teardown.
-                        // rollbackRootStart() also flips the ServiceState and
-                        // refreshes the widgets.
-                        rootMutex.withLock {
-                            if (!isStopping) rollbackRootStart()
-                        }
-                        if (!isStopping) {
-                            updateNotification(getString(R.string.root_error, "daemon keeps crashing"))
-                        }
-                        break
-                    }
-                    updateNotification(getString(R.string.vpn_restarting))
-                    kotlinx.coroutines.delay(2000L * attempts)
-                    // N06: the restart spawns a new daemon process — under the
-                    // mutex, so it can never interleave with a concurrent
-                    // stopProxy teardown (a daemon spawned after the teardown
-                    // would be a zombie root session). The ownership re-check
-                    // abandons the restart when a user stop won the mutex race.
-                    rootMutex.withLock {
-                        if (!isStopping && ServiceState.runningService.value == RunningService.ROOT) {
-                            RootShellManager.startDaemon(CoreConstants.ROOT_CONFIG_PATH)
-                                .onFailure { failure -> android.util.Log.e("RootTProxy", "daemon restart failed", failure) }
-                        }
-                    }
-                    if (!isStopping && awaitCoreReadiness()) {
+                        updateNotification(getString(R.string.vpn_restarting))
+                        kotlinx.coroutines.delay(2000L * attempts)
+                        // N06: the restart spawns a new daemon process — under the
+                        // mutex, so it can never interleave with a concurrent
+                        // stopProxy teardown (a daemon spawned after the teardown
+                        // would be a zombie root session). The ownership re-check
+                        // abandons the restart when a user stop won the mutex race.
                         rootMutex.withLock {
                             if (!isStopping && ServiceState.runningService.value == RunningService.ROOT) {
-                                ServiceState.setReady(RunningService.ROOT)
+                                val saved = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
+                                check(saved.isSuccess)
+                                coreManager.withRootExecutable { executable ->
+                                    val restartSettings = settingsRepository.settingsFlow.first().copy(controllerSecret = CoreConstants.generateRandomHexSecret())
+                                    val restartYaml = ConfigGenerator.generateRuntimeConfig(saved.out.joinToString("\n"), restartSettings)
+                                    executable.admit(restartYaml)
+                                    executable.checkConfig(restartYaml, cacheDir)
+                                    val tempConfig = File(cacheDir, "root-restart-${java.util.UUID.randomUUID()}.yaml")
+                                    try {
+                                        tempConfig.writeText(restartYaml)
+                                        check(Shell.cmd("cp '${tempConfig.absolutePath}' ${CoreConstants.ROOT_CONFIG_PATH}").exec().isSuccess)
+                                    } finally { tempConfig.delete() }
+                                    apiClientProvider.bindRuntime(restartSettings.controllerPort, restartSettings.controllerSecret)
+                                    RootShellManager.startDaemon(CoreConstants.ROOT_CONFIG_PATH, executable.path, executable.identity).getOrThrow()
+                                    check(awaitCoreReadiness())
+                                    executable.verifyController(apiClientProvider.awaitCurrent())
+                                }
                             }
                         }
-                        // Fresh daemon: reopen the stability window only after
-                        // the REST API is reachable; a PID alone proves nothing.
-                        stableSinceMillis = SystemClock.elapsedRealtime()
+                        if (!isStopping && awaitCoreReadiness()) {
+                            rootMutex.withLock {
+                                if (!isStopping && ServiceState.runningService.value == RunningService.ROOT) {
+                                    ServiceState.setReady(RunningService.ROOT)
+                                }
+                            }
+                            // Fresh daemon: reopen the stability window only after
+                            // the REST API is reachable; a PID alone proves nothing.
+                            stableSinceMillis = SystemClock.elapsedRealtime()
+                        }
                     }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: org.mihomet.app.core.AppException) {
+                    failDaemonRestart(getString(error.code.stringRes(), *error.args))
+                } catch (_: java.io.IOException) {
+                    failDaemonRestart(getString(R.string.root_error, getString(R.string.root_error_timeout)))
+                } catch (_: IllegalStateException) {
+                    failDaemonRestart(getString(R.string.root_error, getString(R.string.root_error_timeout)))
                 }
+
             }
+        } catch (e: CancellationException) {
+            if (rootDaemonStarted) rollbackRootStart()
+            throw e
+        } catch (e: org.mihomet.app.core.AppException) {
+            failRootStart(rootDaemonStarted, getString(e.code.stringRes(), *e.args))
         } catch (e: Exception) {
-            // Rollback (audit F11/N06): a failure at ANY point of the start must
-            // not leave a live daemon with modified Private DNS / OEM chains and
-            // half-applied firewall rules behind. rootDaemonStarted is armed
-            // before the first system change (N06), so this covers every failure
-            // from the recovery step onwards; the rollback is best-effort and
-            // idempotent, which also makes it safe on the earliest failures.
-            if (rootDaemonStarted) {
-                android.util.Log.e("RootTProxy", "Root start failed — rolling back", e)
-                rollbackRootStart()
-            } else {
-                ServiceState.stopService(org.mihomet.app.core.RunningService.ROOT)
-            }
-            updateNotification(getString(R.string.root_error, e.message ?: "null"))
+            failRootStart(rootDaemonStarted, getString(R.string.root_error, e.message ?: "null"))
             e.printStackTrace()
         }
     }
@@ -586,6 +623,16 @@ class RootTProxyService : Service(), KoinComponent {
         }
     }
 
+    private suspend fun failDaemonRestart(message: String) {
+        rootMutex.withLock { if (!isStopping) rollbackRootStart() }
+        if (!isStopping) updateNotification(message)
+    }
+
+    private fun failRootStart(rollback: Boolean, message: String) {
+        if (rollback) rollbackRootStart() else ServiceState.stopService(RunningService.ROOT)
+        updateNotification(message)
+    }
+
     /**
      * Full rollback of a failed root start (audit F11): kill the daemon — its
      * stop command also restores Private DNS and the OEM DNS reject chains —
@@ -595,6 +642,7 @@ class RootTProxyService : Service(), KoinComponent {
      * we got here, and a clean ServiceState flip with a widget refresh.
      */
     private fun rollbackRootStart() {
+        apiClientProvider.clearRuntime()
         speedJob?.cancel()
         speedJob = null
         unregisterScreenStateReceiver()
@@ -622,7 +670,7 @@ class RootTProxyService : Service(), KoinComponent {
      * the user can dismiss it (VPN abortStart parity).
      */
     private fun abortRootStart(message: String) {
-        rollbackRootStart()
+        if (needsTeardown) rollbackRootStart() else ServiceState.stopService(RunningService.ROOT)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         updateNotification(message, ongoing = false)
@@ -657,6 +705,7 @@ class RootTProxyService : Service(), KoinComponent {
                 firewallManager.teardown(settings.ipv6Enabled)
             } finally {
                 // Stop the daemon even if the firewall teardown failed
+                apiClientProvider.clearRuntime()
                 RootShellManager.stopDaemon()
             }
         } catch (e: Exception) {

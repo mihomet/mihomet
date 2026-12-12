@@ -139,10 +139,13 @@ class DashboardViewModel(
                     if (_uiState.value.isRootMode && ServiceState.connectionPhase.value == ConnectionPhase.DISCONNECTED) {
                         val rootRunning = withContext(Dispatchers.IO) { RootShellManager.isDaemonRunning() }
                         if (rootRunning) {
-                            val ready = withTimeoutOrNull(ROOT_ADOPTION_PROBE_TIMEOUT_MS) {
-                                apiClientProvider.awaitCurrent().hasLoadedProxyMap()
-                            } ?: false
-                            if (ready) ServiceState.adoptRootIfDisconnected()
+                            val adoptable = withContext(Dispatchers.IO) {
+                                RootShellManager.awaitAdoptableController(
+                                    apiClientProvider,
+                                    ROOT_ADOPTION_PROBE_TIMEOUT_MS
+                                )
+                            }
+                            if (adoptable) ServiceState.adoptRootIfDisconnected()
                         }
                     }
                     delay(5000)

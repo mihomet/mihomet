@@ -13,6 +13,8 @@ internal class XrayConfigScope(val index: Int, val item: JsonObject) {
     val members = linkedMapOf<String, List<String>>()
     val outbounds = item.array("outbounds")
     val balancers = item.obj("routing").array("balancers").filterIsInstance<JsonObject>()
+    var reservedRequests = 0L
+    var reservedSamples = 0L
     var defaultTarget: String? = null
 
     fun isBalancerMember(tag: String): Boolean = balancers.any { balancer ->

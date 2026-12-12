@@ -56,6 +56,8 @@ class MihomoApiClientProvider(
 
     private val lastKey = AtomicReference(ClientKey(CoreConstants.DEFAULT_CONTROLLER_PORT, ""))
     private val keyLock = Any()
+    private var runtimeKey: ClientKey? = null
+    private var latestSettingsKey = ClientKey(CoreConstants.DEFAULT_CONTROLLER_PORT, "")
     private val retiredClients = mutableSetOf<MihomoApiClient>()
 
     /** Handle for the settings collector + scheduled closes; cancelled by [dispose]. */
@@ -88,8 +90,26 @@ class MihomoApiClientProvider(
         return current()
     }
 
+    internal fun bindRuntime(port: Int, secret: String) {
+        require(secret.isNotBlank())
+        synchronized(keyLock) {
+            runtimeKey = ClientKey(port, secret)
+            swapClient(requireNotNull(runtimeKey))
+        }
+    }
+
+    internal fun clearRuntime() {
+        synchronized(keyLock) { runtimeKey = null; swapClient(latestSettingsKey) }
+    }
+
     private fun onSettingsChanged(settings: AppSettings) {
-        val newKey = ClientKey(settings.controllerPort, settings.controllerSecret)
+        synchronized(keyLock) {
+            latestSettingsKey = ClientKey(settings.controllerPort, settings.controllerSecret)
+            swapClient(runtimeKey ?: latestSettingsKey)
+        }
+    }
+
+    private fun swapClient(newKey: ClientKey) {
         synchronized(keyLock) {
             if (disposed) return
             if (newKey != lastKey.get()) {

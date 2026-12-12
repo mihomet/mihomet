@@ -131,6 +131,9 @@ object CoreConstants {
     // Root-mode filesystem layout
     const val ROOT_BASE_DIR = "/data/adb/mihomet"
     const val ROOT_BIN_DIR = "$ROOT_BASE_DIR/bin"
+    const val ROOT_EXECUTABLE_LEASE_PREFIX = "$ROOT_BIN_DIR/owned-"
+    const val ROOT_EXECUTABLE_ID_FILE = "$ROOT_BASE_DIR/run/daemon.identity"
+
     const val ROOT_BIN_PATH = "$ROOT_BIN_DIR/mihomo"
     const val ROOT_RUN_DIR = "$ROOT_BASE_DIR/run"
     const val ROOT_COMPATIBILITY_PROBE_PREFIX = "$ROOT_RUN_DIR/compatibility-"

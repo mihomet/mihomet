@@ -1054,20 +1054,32 @@ class FirewallCommandsStrictTest {
         assertTrue(dnsBlock.contains("settings put global private_dns_mode"))
         assertTrue(dnsBlock.contains("rm -f ${CoreConstants.ROOT_RUN_DIR}/.prev_dns"))
 
-        // Regression: a broad pattern kill would murder unrelated processes
-        assertFalse("stopDaemon must never use 'pkill -9 -f'", joined.contains("pkill -9 -f"))
-        // F10: leftover core processes are matched by our FULL binary path only —
-        // name-based killall (or any other pattern) can hit a foreign same-named process
-        assertTrue(
-            "stopDaemon must kill leftover cores by our full binary path",
-            joined.contains("pkill -f '${CoreConstants.ROOT_BIN_PATH}'")
-        )
+        assertTrue(pidBlock.contains("stat -Lc %d:%i /proc/\$PID/exe"))
+        assertTrue(pidBlock.contains("/proc/\$PID/stat"))
+        assertTrue(pidBlock.contains(CoreConstants.ROOT_EXECUTABLE_ID_FILE))
+        assertTrue("receipt must take precedence over the legacy path", pidBlock.contains("if [ -s ${CoreConstants.ROOT_EXECUTABLE_ID_FILE} ]"))
+        assertTrue("recheck ownership before SIGKILL", pidBlock.substringAfter("sleep 0.2;").substringBefore("kill -9").contains("stat -Lc"))
+        assertFalse("pattern kills can hit stale or foreign processes", joined.contains("pkill"))
         assertFalse("name-based killall can hit a foreign same-named process", joined.contains("killall"))
 
         // 4 / 6 are the per-family suffixes of the OEM chain save files
         // (.oplus_v4.rules / .oplus_v6.rules) restored in the trailing block
-        val foreign = allInts(joined).filter { it !in setOf(0, 1, 2, 4, 6, 9, 15, 3005) }
+        val foreign = allInts(joined).filter { it !in setOf(0, 1, 2, 4, 6, 9, 15, 22, 3005) }
         assertTrue("stop commands must not contain numeric magic, found: $foreign", foreign.isEmpty())
+    }
+
+    @Test
+    fun `owned daemon launch verifies exact inode and persists start time for stop after replacement`() {
+        val binary = CoreConstants.ROOT_EXECUTABLE_LEASE_PREFIX + "00000000-0000-0000-0000-000000000000"
+        val commands = RootShellManager.buildStartDaemonCommands(CoreConstants.ROOT_CONFIG_PATH, binary, "123:456:" + "a".repeat(64))
+        assertEquals(4, commands.size)
+        assertTrue(commands[1].contains("nohup \$EXEC_PREFIX $binary"))
+        val receipt = commands[2]
+        assertTrue(receipt.contains("/proc/\$PID/exe"))
+        assertTrue(receipt.contains("!= '123:456'"))
+        assertTrue(receipt.contains("[ \$N -le 50 ] || exit 1"))
+        assertTrue(receipt.contains("/proc/\$PID/stat"))
+        assertTrue(receipt.contains("> ${CoreConstants.ROOT_EXECUTABLE_ID_FILE}"))
     }
 
     @Test

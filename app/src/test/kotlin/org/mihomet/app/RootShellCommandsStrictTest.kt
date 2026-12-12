@@ -58,9 +58,9 @@ import org.mihomet.app.data.preferences.PerAppMode
  *   - the pref-100 rule purge loops filter by OUR fwmark
  *     ([CoreConstants.CORE_ROUTING_MARK]); foreign pref-100 rules with other
  *     fwmarks (verified in a netns with fwmark 123 vs 666) must survive;
- *   - stopDaemon kills leftover core processes by the FULL binary path only —
- *     name-based `killall mihomo` can murder a foreign same-named process —
- *     with the pid-file kill (SIGTERM then SIGKILL) as the primary mechanism;
+ *   - stopDaemon signals only its PID-file process after verifying the executable
+ *     receipt (device/inode plus process start time), with a path check only for
+ *     pre-receipt legacy daemons; it never uses pattern-based process matching;
  *   - the sysctls the engines change (ip_forward, rp_filter all/default) are
  *     snapshotted before the first change and restored on teardown; with no
  *     snapshot present they are left untouched.
@@ -371,40 +371,25 @@ class RootShellCommandsStrictTest {
         assertEquals(restore, cmds.takeLast(restore.size))
     }
 
-    // ---------- F10: targeted leftover-core kill ----------
+    // ---------- F10: receipt-owned daemon teardown ----------
 
     @Test
-    fun `stopDaemon kills leftover cores by full path only and never by name`() {
+    fun `stopDaemon signals only the receipt-owned pid and never pattern-matches processes`() {
         val cmds = RootShellManager.buildStopDaemonCommands()
         val joined = cmds.joinToString("\n")
-
-        // F10 regression: name-based killall would murder a foreign same-named process
-        assertFalse(
-            "stopDaemon must never use name-based killall (foreign mihomo would die)",
-            joined.contains("killall")
-        )
-        // the only process kill besides the pid-file kill matches OUR full binary path
-        assertTrue(
-            "stopDaemon must kill leftover cores by our full path",
-            joined.contains("pkill -f '${CoreConstants.ROOT_BIN_PATH}'")
-        )
-        // never a broad pattern kill
-        assertFalse("stopDaemon must never use 'pkill -9 -f'", joined.contains("pkill -9 -f"))
-
         val pidBlock = cmds.first { "PID=\$(cat" in it }
-        assertTrue("pid must be accepted only when it is numeric", pidBlock.contains("*[!0-9]*"))
-        assertTrue("pid liveness must verify the executable path", pidBlock.contains("readlink -f /proc/\$PID/exe"))
-        assertTrue("pid liveness must match Mihomet's exact binary", pidBlock.contains(CoreConstants.ROOT_BIN_PATH))
-        assertTrue("pid teardown must quote the validated pid", pidBlock.contains("kill -15 \"\$PID\""))
 
-        // shutdown pairing: the pid-file kill (SIGTERM -> SIGKILL) stays primary
-        val pidIdx = cmds.indexOfFirst { "kill -15" in it }
-        val pkillIdx = cmds.indexOfFirst { it.startsWith("pkill -f") }
-        assertTrue("the pid-file kill block must exist", pidIdx >= 0)
-        assertTrue(
-            "pid-file kill must precede the path-based pkill cleanup",
-            pidIdx < pkillIdx
-        )
+        assertFalse("stopDaemon must not use name-based process cleanup", joined.contains("killall"))
+        assertFalse("stopDaemon must not match command lines", joined.contains("pkill") || joined.contains("pgrep"))
+        assertTrue("pid must be accepted only when it is numeric", pidBlock.contains("*[!0-9]*"))
+        assertTrue("owned receipt must be read before signaling", pidBlock.contains("${CoreConstants.ROOT_EXECUTABLE_ID_FILE}"))
+        assertTrue("receipt binds the executable inode", pidBlock.contains("stat -Lc %d:%i /proc/\$PID/exe"))
+        assertTrue("receipt binds the process start time", pidBlock.contains("awk '{print \$22}' /proc/\$PID/stat"))
+        assertTrue("legacy pid fallback still checks the exact executable path", pidBlock.contains(CoreConstants.ROOT_BIN_PATH))
+        assertTrue("validated pid is quoted for SIGTERM", pidBlock.contains("kill -15 \"\$PID\""))
+        assertTrue("validated pid is quoted for SIGKILL", pidBlock.contains("kill -9 \"\$PID\""))
+        assertTrue("ownership is rechecked before SIGKILL", pidBlock.indexOf("kill -15") < pidBlock.indexOf("kill -9"))
+        assertTrue("receipt and pid are cleared together", pidBlock.contains("rm -f ${CoreConstants.ROOT_PID_FILE} ${CoreConstants.ROOT_EXECUTABLE_ID_FILE}"))
     }
 
     // ---------- F10: fwmark-filtered purge loops (both engines) ----------

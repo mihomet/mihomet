@@ -5,6 +5,11 @@ internal object ClashYamlNormalizer {
     fun convert(content: String, inspection: ClashYamlInspection): ConversionOutcome {
         val root = inspection.root
             ?: return ConversionOutcome(content, listOf(ConversionWarning.YamlError(null)), ConversionReport(format = "clash-yaml"), "clash-yaml")
+        val requirements = runCatching { org.mihomet.app.core.capabilities.CoreRequirements.forYaml(content) }
+        if (requirements.isFailure) return nativeRefusal("capability-contract")
+        if (requirements.getOrThrow().isNotEmpty() && !MihomoProfileChecks.valid(root)) {
+            return nativeRefusal("config.dependencies")
+        }
         if (MihomoProfileChecks.valid(root)) return outcome(content, root)
         val issues = mutableListOf<ConversionIssue>()
         val source = (root["proxies"] as? List<*>).orEmpty()
@@ -79,6 +84,12 @@ internal object ClashYamlNormalizer {
         val report = ConversionReport("clash-yaml", source.size, if (valid) nodes.size else 0, duplicateNodes = duplicates, sourceRules = sourceRules.size,
             importedRules = if (valid) rules.size else 0, issues = issues.distinct())
         return ConversionOutcome(yaml, report.issues.map { ConversionWarning.ConversionLoss(it) }, report, "clash-yaml")
+    }
+
+    private fun nativeRefusal(path: String): ConversionOutcome {
+        val issue = ConversionIssue(ConversionIssueCode.NATIVE_CONTRACT_REJECTED, path)
+        return ConversionOutcome("", listOf(ConversionWarning.ConversionLoss(issue)),
+            ConversionReport(format = "clash-yaml", issues = listOf(issue)), "clash-yaml")
     }
 
     private fun outcome(content: String, root: Map<*, *>): ConversionOutcome {

@@ -283,33 +283,49 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                     ?: if (path in setOf("", "source") && "v" in value && "add" in value) "vmess" else protocol
             } else protocol
             val publicNumbers = numericFields(path, sourceProtocol)
-            val costMatch = if (schemaContext && path == "routing/balancers/strategy/settings/costs") {
+            val costMatch = if (schemaContext && path in setOf("routing/balancers/strategy/settings/costs", "proxygroups/leastload/costs")) {
                 (value["match"] as? JsonPrimitive)?.takeIf { it.isString }?.let {
                     matcher(it.content, (value["regexp"] as? JsonPrimitive)?.booleanOrNull == true)
                 }
             } else null
             value.forEach { (childKey, child) ->
+                if (path == "requiredcapabilities" && childKey == "id" && child is JsonPrimitive) {
+                    val id = child.content.takeIf { it in org.mihomet.app.core.capabilities.CoreCapabilities.supported }
+                    put(childKey, JsonPrimitive(id ?: "[unsupported capability omitted]"))
+                    return@forEach
+                }
+                if (path == "requiredcapabilities" && childKey == "revision") {
+                    val revision = (child as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toLongOrNull()
+                    put(childKey, if (revision in 1L..4294967295L) JsonPrimitive(revision) else JsonPrimitive("[invalid revision omitted]"))
+                    return@forEach
+                }
                 val safeKey = when (key.normalized()) {
+                    "xrayobservatories" -> label(childKey)
                     "hosts" -> endpoint(childKey)
                     in labelMapKeys -> label(childKey)
                     else -> childKey.takeIf { it in schemaKeys }
                         ?: fieldMappings.getOrPut(childKey) { "field-${fieldMappings.size + 1}" }
                 }
+                val nativeObserver = path == "xrayobservatories"
                 val valueKey = if (key.normalized() == "headers") "" else childKey
+                val childPath = if (nativeObserver) "xrayobservatories/declaration" else listOf(path, childKey.normalized()).filter(String::isNotEmpty).joinToString("/")
                 val redacted = when {
+                    childKey in setOf("probe-interval", "interval", "timeout", "baselines", "max-rtt") &&
+                        path in setOf("xrayobservatories/declaration", "xrayobservatories/declaration/pingconfig", "proxygroups/leastload") ->
+                        nativeDuration(child)
                     costMatch != null && childKey == "match" -> JsonPrimitive(costMatch.first)
                     costMatch != null && childKey == "regexp" -> JsonPrimitive(costMatch.second)
                     else -> redact(child, valueKey,
                         schemaContext && key.normalized() != "headers" &&
                             (childKey in schemaKeys || key.normalized() == "hosts" || key.normalized() in labelMapKeys),
-                        path = listOf(path, childKey.normalized()).filter(String::isNotEmpty).joinToString("/"),
+                        path = childPath,
                         protocol = sourceProtocol,
                         publicNumber = childKey.normalized() in publicNumbers)
                 }
                 put(safeKey, redacted)
             }
             if (costMatch != null) put("regexp", JsonPrimitive(costMatch.second))
-            if (schemaContext && path == "routing/balancers/strategy/settings") (value["costs"] as? JsonArray)?.let { costs ->
+            if (schemaContext && path in setOf("routing/balancers/strategy/settings", "proxygroups/leastload")) (value["costs"] as? JsonArray)?.let { costs ->
                 costDiagnostics(costs)?.let { put("_mihometDiagnosticCosts", it) }
             }
         }
@@ -327,11 +343,20 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
         is JsonPrimitive -> if (schemaContext) redactPrimitive(value, key, publicNumber) else JsonPrimitive("[redacted]")
     }
 
+    private fun nativeDuration(value: JsonElement): JsonElement = when (value) {
+        is JsonArray -> JsonArray(value.map(::nativeDuration))
+        is JsonPrimitive -> if (value.isString && runCatching { org.mihomet.app.core.config.XrayNativeBalancer.durationNanos(value.content) }.isSuccess) value else JsonPrimitive("[invalid duration omitted]")
+        else -> JsonPrimitive("[invalid duration omitted]")
+    }
+
     private fun collect(value: JsonElement, key: String = "") {
         when (value) {
             is JsonObject -> value.forEach { (childKey, child) ->
                 if (key.normalized() == "headers") return@forEach
                 if (key.normalized() !in labelMapKeys && childKey !in schemaKeys) return@forEach
+                if (key.normalized() == "entries") {
+                    (child as? JsonPrimitive)?.takeIf { childKey == "tag" && it.isString }?.content?.let(outboundTagValues::add)
+                }
                 if (childKey.normalized() == "outbounds") (child as? JsonArray)?.forEach { outbound ->
                     ((outbound as? JsonObject)?.get("tag") as? JsonPrimitive)?.takeIf { it.isString }
                         ?.content?.let(outboundTagValues::add)
@@ -360,7 +385,7 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
             val normalized = key.normalized()
             val replacement = when {
                 normalized in tagReferenceKeys -> tag(raw)
-                normalized in labelKeys -> label(raw)
+                normalized in labelKeys || normalized in setOf("proxy", "scope", "observatory", "fallback") -> label(raw)
                 normalized in endpointKeys -> endpoint(raw)
                 normalized == "port" || normalized.endsWith("port") -> port(raw).toString()
                 normalized in ipKeys -> redactIp(raw)
@@ -386,7 +411,10 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     // A familiar leaf name is public only in its actual source schema, never in arbitrary settings.
     private fun numericFields(path: String, protocol: String): Set<String> = when (path) {
         "routing/balancers/strategy/settings" -> setOf("expected", "maxrtt", "tolerance", "baselines")
-        "routing/balancers/strategy/settings/costs" -> setOf("value")
+        "routing/balancers/strategy/settings/costs", "proxygroups/leastload/costs" -> setOf("value")
+        "proxygroups/leastload" -> setOf("expected", "failureratio")
+        "xrayobservatories/declaration" -> setOf("maxnodes")
+        "xrayobservatories/declaration/pingconfig" -> setOf("sampling")
         "proxygroups" -> setOf("interval", "tolerance", "timeout")
         "burstobservatory/pingconfig" -> setOf("timeout", "sampling", "interval")
         "outbounds/settings" -> if (protocol == "wireguard") setOf("mtu") else emptySet()
@@ -427,8 +455,8 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
             "encryption" -> setOf("none")
             "domainmatcher" -> setOf("linear", "hybrid")
             "packetencoding" -> setOf("xudp", "packetaddr")
-            "strategy" -> setOf("random", "roundrobin", "leastping", "leastload")
-            "mode" -> setOf("default", "unshaped", "unsafe-raw")
+            "strategy" -> setOf("random", "roundrobin", "leastping", "leastload", "least-load")
+            "mode" -> setOf("default", "unshaped", "unsafe-raw", "basic", "burst")
             "obfs", "headertype", "header" -> setOf("none", "http", "tls", "utp", "srtp", "wechat-video", "dtls", "wireguard")
             "fingerprint" -> setOf("chrome", "firefox", "safari", "edge", "random", "ios", "android")
             "allowinsecure", "insecure", "tls" -> return raw.takeIf { it.lowercase() in setOf("true", "false", "1", "0") }
@@ -552,16 +580,18 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
         val selectorKeys = setOf("selector", "subjectselector")
         val tagReferenceKeys = setOf("tag", "outbound", "outbounds", "outboundtag", "balancertag", "inboundtag", "detour", "ruletag", "fallbacktag", "default", "final")
         val nameReferenceKeys = setOf("proxies", "use")
-        val labelMapKeys = setOf("proxyproviders", "ruleproviders", "headers")
+        val labelMapKeys = setOf("proxyproviders", "ruleproviders", "headers", "xrayobservatories")
         val labelKeys = setOf("name", "remarks", "remark", "profile", "profilename", "ps", "dialerproxy")
         val endpointKeys = setOf("address", "add", "server", "host", "servername", "servernames", "sni", "peer", "endpoint", "hostname")
         val ipKeys = setOf("ip", "ips", "allowedips")
         val domainKeys = setOf("domain", "domains", "domainsuffix", "domainkeyword")
         val secretKeys = setOf("id", "uuid", "password", "passwd", "token", "secret", "auth", "authstr", "privatekey", "publickey", "presharedkey", "shortid", "psk", "username", "user", "key", "email")
-        val booleanKeys = setOf("regexp", "enabled", "enable", "udp", "tls", "allowinsecure", "insecure", "skipcertverify",
+        val booleanKeys = setOf("enableconcurrency", "regexp", "enabled", "enable", "udp", "tls", "allowinsecure", "insecure", "skipcertverify",
             "multimode", "tcpfastopen", "tcpmptcp", "disablemtudiscovery", "disableudp", "lazy", "tfo", "mptcp", "useconcurrent")
         // Only schema keys may leave the device; user-defined keys can themselves be credentials.
         val schemaKeys = """
+            required-capabilities revision xray-observatories subject-map scope entries proxy subject-selector max-nodes
+            least-load fallback observatory selector max-rtt failure-ratio probe-url probe-interval enable-concurrency ping-config http-method
             outbounds inbounds routing route rules balancers strategy settings streamSettings proxySettings mux
             tag tags outbound outboundTag balancerTag inboundTag ruleTag detour fallbackTag default final selector subjectSelector
             observatory burstObservatory pingConfig probeURL probeInterval destination interval timeout sampling connectivity

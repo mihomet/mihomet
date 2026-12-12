@@ -11,7 +11,7 @@ internal object SubscriptionConversionPipeline {
             ConversionSourceFormat.EMPTY -> error("Empty input was handled above")
             ConversionSourceFormat.HAPP_ROUTING -> HappRoutingConverter.convert(input.content)
             ConversionSourceFormat.WIREGUARD -> WireGuardConfParser.convert(input.content)
-            ConversionSourceFormat.XRAY -> XrayJsonConverter.convert(requireNotNull(input.json))
+            ConversionSourceFormat.XRAY -> XrayJsonConverter.convert(input.content)
             ConversionSourceFormat.SING_BOX -> SingBoxConverter.convert(requireNotNull(input.json))
             ConversionSourceFormat.CLASH_YAML -> ClashYamlConverter.convert(input.content, requireNotNull(input.clashYaml))
             ConversionSourceFormat.URI_LIST -> UriListConverter.convert(input.content)

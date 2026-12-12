@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.mihomet.app.R
+import org.mihomet.app.core.stringRes
 import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.ServiceState
@@ -275,7 +276,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             }
             android.util.Log.d("MihometVpn", "cleanupVpnResources() done")
 
-            val settings = settingsRepository.settingsFlow.first()
+            val settings = settingsRepository.settingsFlow.first().copy(controllerSecret = CoreConstants.generateRandomHexSecret())
             val selectedProfile = profileDao.getSelectedProfile()
 
             // Fail-closed (audit N01-services): a missing file of the ALREADY
@@ -309,31 +310,6 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                 return
             }
 
-            // "Settings" button in the system VPN dialog opens our app (CMFA/FlClash pattern)
-            val configureIntent = android.app.PendingIntent.getActivity(
-                this,
-                2,
-                Intent(this, MainActivity::class.java),
-                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
-            )
-
-            val builder = TunBuilder(settings, packageName, packageManager)
-                .configure(Builder(), configureIntent)
-
-            val pfd = builder.establish() ?: throw RuntimeException("Failed to establish VpnService")
-            vpnInterface = pfd
-
-            // Acquire partial wake lock to prevent OEM OS background freezing (ColorOS, HyperOS, OneUI)
-            runCatching {
-                val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
-                wakeLock = powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Mihomet:VpnWakeLock")?.apply {
-                    setReferenceCounted(false)
-                    // Keep the partial wake lock for the lifetime of the VPN.
-                    // A timed lock silently expires after 24 hours on long-lived tunnels.
-                    acquire()
-                }
-            }
-
             val vpnRunDir = File(filesDir, "vpn_run")
             val lastGoodConfigFile = File(vpnRunDir, "config.lastgood.yaml")
 
@@ -350,7 +326,8 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                     tunFd = CoreConstants.TUN_FILE_DESCRIPTOR,
                     overridePatch = selectedProfile?.overridePatch ?: ""
                 )
-            } catch (e: IllegalStateException) {
+            } catch (e: org.mihomet.app.core.AppException) {
+                if (e.code.name.startsWith("CORE_")) throw e
                 val lastGoodYaml = if (lastGoodConfigFile.isFile) {
                     runCatching { lastGoodConfigFile.readText() }.getOrNull()
                 } else {
@@ -386,73 +363,110 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                 }
             }
 
-            val launch = processLauncher.launch(runtimeYaml, vpnRunDir, pfd)
-            val proc = launch.process
-            val vpnLogFile = launch.logFile
-            mihomoProcess = proc
+            coreManager.withBundledExecutable { executable ->
+                executable.admit(runtimeYaml)
+                executable.checkConfig(runtimeYaml, vpnRunDir)
 
-            // Register NetworkCallback to handle WiFi <-> Mobile roaming dynamically
-            networkTracker.register()
-
-            coreWatchdog.watch(proc, vpnLogFile)
-
-            // Readiness gate: the controller port may already be bound while the
-            // core is still booting, and a spawned process alone proves nothing —
-            // only a /version answer means the core (TUN fd handed over, API up)
-            // is actually usable. Until then the UI must NOT show "connected".
-            android.util.Log.d("MihometVpn", "Waiting for core readiness (REST API /version)")
-            if (!readinessProbe.await(proc) { isStopping || mihomoProcess !== proc }) {
-                // Ownership check: a user stop or a newer start (watchdog restart)
-                // owns the state now — stay silent, they are responsible for cleanup.
-                if (isStopping || mihomoProcess !== proc) {
-                    android.util.Log.d("MihometVpn", "Readiness aborted: stop pending or process replaced")
-                    return
-                }
-                // Timed out: treat the start as failed instead of showing a
-                // "connected" tunnel that was never proven to forward traffic.
-                // The watchdog stays silent here: mihomoProcess is nulled by the
-                // cleanup below, so the exit callback sees it no longer owns the
-                // process, and the service is torn down right after.
-                android.util.Log.e(
-                    "MihometVpn",
-                    "Core did not answer the REST API within ${CoreReadinessProbe.TIMEOUT_MS / 1000}s — failing start"
+                // "Settings" button in the system VPN dialog opens our app (CMFA/FlClash pattern)
+                val configureIntent = android.app.PendingIntent.getActivity(
+                    this,
+                    2,
+                    Intent(this, MainActivity::class.java),
+                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
                 )
-                abortStart(getString(R.string.vpn_error_core_timeout))
-                return
+
+                val builder = TunBuilder(settings, packageName, packageManager)
+                    .configure(Builder(), configureIntent)
+
+                val pfd = builder.establish() ?: throw RuntimeException("Failed to establish VpnService")
+                vpnInterface = pfd
+
+                // Acquire partial wake lock to prevent OEM OS background freezing (ColorOS, HyperOS, OneUI)
+                runCatching {
+                    val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    wakeLock = powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Mihomet:VpnWakeLock")?.apply {
+                        setReferenceCounted(false)
+                        // Keep the partial wake lock for the lifetime of the VPN.
+                        // A timed lock silently expires after 24 hours on long-lived tunnels.
+                        acquire()
+                    }
+                }
+                apiClientProvider.bindRuntime(settings.controllerPort, settings.controllerSecret)
+                val launch = processLauncher.launch(runtimeYaml, vpnRunDir, pfd, executable)
+                val proc = launch.process
+                val vpnLogFile = launch.logFile
+                mihomoProcess = proc
+
+                // Register NetworkCallback to handle WiFi <-> Mobile roaming dynamically
+                networkTracker.register()
+
+                coreWatchdog.watch(proc, vpnLogFile)
+
+                // Readiness gate: the controller port may already be bound while the
+                // core is still booting, and a spawned process alone proves nothing —
+                // only a /version answer means the core (TUN fd handed over, API up)
+                // is actually usable. Until then the UI must NOT show "connected".
+                android.util.Log.d("MihometVpn", "Waiting for core readiness (REST API /version)")
+                if (!readinessProbe.await(proc) { isStopping || mihomoProcess !== proc }) {
+                    // Ownership check: a user stop or a newer start (watchdog restart)
+                    // owns the state now — stay silent, they are responsible for cleanup.
+                    if (isStopping || mihomoProcess !== proc) {
+                        android.util.Log.d("MihometVpn", "Readiness aborted: stop pending or process replaced")
+                        return@withBundledExecutable
+                    }
+                    // Timed out: treat the start as failed instead of showing a
+                    // "connected" tunnel that was never proven to forward traffic.
+                    // The watchdog stays silent here: mihomoProcess is nulled by the
+                    // cleanup below, so the exit callback sees it no longer owns the
+                    // process, and the service is torn down right after.
+                    android.util.Log.e(
+                        "MihometVpn",
+                        "Core did not answer the REST API within ${CoreReadinessProbe.TIMEOUT_MS / 1000}s — failing start"
+                    )
+                    abortStart(getString(R.string.vpn_error_core_timeout))
+                    return@withBundledExecutable
+                }
+
+                executable.verifyLaunched(launch.pidFile)
+                executable.verifyController(apiClientProvider.awaitCurrent())
+                android.util.Log.d("MihometVpn", "Core ready — setting ServiceState.setRunning(VPN)")
+                if (isStopping || mihomoProcess !== proc || !ServiceState.setReady(org.mihomet.app.core.RunningService.VPN)) return@withBundledExecutable
+                // Persist the mode as the autostart signal: the BootReceiver starts this
+                // service on the next boot only when the VPN has started successfully
+                // before (settings.autoStartOnBoot gates the feature). Best-effort.
+                runCatching { settingsRepository.updateLastMode(org.mihomet.app.data.preferences.LastRunMode.VPN) }
+                // Refresh the last known-good runtime config: this exact file has just
+                // started successfully, so it is safe to fall back to on a broken profile.
+                runCatching { lastGoodConfigFile.writeText(runtimeYaml) }
+                val profileLabel = selectedProfile?.name ?: getString(R.string.dashboard_default_profile_name)
+                notifications.activeTitle = profileLabel
+                val baseText = if (profileBroken) {
+                    // F13: name the profile whose start failed, so the user sees
+                    // which profile is actually serving traffic (the last-good one).
+                    getString(R.string.vpn_last_good_used, profileLabel)
+                } else {
+                    getString(R.string.tile_connected)
+                }
+                notifications.baseText = baseText
+                notifications.update(baseText)
+
+                notifications.registerScreenStateReceiver()
+
+                // Live speed in the notification (optional toggle in settings).
+                // Updates run only while the screen is on (FlClash pattern) — a 1 Hz
+                // notification refresh in the pocket wastes battery for nothing.
+                notifications.stopSpeedUpdates()
+                if (settings.showSpeedInNotification && notifications.screenOn) {
+                    notifications.startSpeedUpdates()
+                }
+
+                coreWatchdog.scheduleStabilityReset(proc)
             }
-
-            android.util.Log.d("MihometVpn", "Core ready — setting ServiceState.setRunning(VPN)")
-            if (isStopping || mihomoProcess !== proc || !ServiceState.setReady(org.mihomet.app.core.RunningService.VPN)) return
-            // Persist the mode as the autostart signal: the BootReceiver starts this
-            // service on the next boot only when the VPN has started successfully
-            // before (settings.autoStartOnBoot gates the feature). Best-effort.
-            runCatching { settingsRepository.updateLastMode(org.mihomet.app.data.preferences.LastRunMode.VPN) }
-            // Refresh the last known-good runtime config: this exact file has just
-            // started successfully, so it is safe to fall back to on a broken profile.
-            runCatching { lastGoodConfigFile.writeText(runtimeYaml) }
-            val profileLabel = selectedProfile?.name ?: getString(R.string.dashboard_default_profile_name)
-            notifications.activeTitle = profileLabel
-            val baseText = if (profileBroken) {
-                // F13: name the profile whose start failed, so the user sees
-                // which profile is actually serving traffic (the last-good one).
-                getString(R.string.vpn_last_good_used, profileLabel)
-            } else {
-                getString(R.string.tile_connected)
-            }
-            notifications.baseText = baseText
-            notifications.update(baseText)
-
-            notifications.registerScreenStateReceiver()
-
-            // Live speed in the notification (optional toggle in settings).
-            // Updates run only while the screen is on (FlClash pattern) — a 1 Hz
-            // notification refresh in the pocket wastes battery for nothing.
-            notifications.stopSpeedUpdates()
-            if (settings.showSpeedInNotification && notifications.screenOn) {
-                notifications.startSpeedUpdates()
-            }
-
-            coreWatchdog.scheduleStabilityReset(proc)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            releaseVpnResources()
+            throw e
+        } catch (e: org.mihomet.app.core.AppException) {
+            abortStart(getString(e.code.stringRes(), *e.args))
         } catch (e: Exception) {
             android.util.Log.e("MihometVpn", "startVpn() exception", e)
             // Release whatever was already acquired (TUN interface, wake lock) so a
@@ -516,12 +530,14 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     }
 
     private fun releaseVpnResources() {
+        apiClientProvider.clearRuntime()
         mihomoProcess?.let { proc ->
             proc.destroy()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 runCatching {
                     if (!proc.waitFor(1200, TimeUnit.MILLISECONDS)) {
                         proc.destroyForcibly()
+                        proc.waitFor()
                     }
                 }
             }

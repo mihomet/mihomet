@@ -218,7 +218,7 @@ class ConfigGeneratorWhitelistStrictTest {
             setOf(
                 "proxies", "proxy-groups", "proxy-providers",
                 "rules", "rule-providers", "sub-rules",
-                "dns", "sniffer", "tun", "hosts"
+                "dns", "sniffer", "tun", "hosts", "required-capabilities", "xray-observatories"
             ),
             ConfigGenerator.ALLOWED_PROFILE_KEYS
         )

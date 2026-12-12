@@ -57,9 +57,10 @@ internal object UriLinkSupport {
         params["fp"]?.takeIf { it.isNotBlank() }?.let { map["client-fingerprint"] = it }
         if (listOf("allowInsecure", "insecure", "skip-cert-verify").any { params[it] in setOf("1", "true") }) map["skip-cert-verify"] = true
         if (security == "reality") {
-            requirePortable(params["pqv"].isNullOrBlank(), "security")
             require(ConverterSupport.validReality(params["pbk"].orEmpty(), params["sid"].orEmpty()))
-            map["reality-opts"] = ConverterSupport.realityOptions(params["pbk"].orEmpty(), params["sid"].orEmpty())
+            map["reality-opts"] = runCatching {
+                org.mihomet.app.core.capabilities.RealityVerification.options(ConverterSupport.realityOptions(params["pbk"].orEmpty(), params["sid"].orEmpty()), params["pqv"]?.takeIf { it.isNotBlank() })
+            }.getOrElse { throw ConversionRejected(ConversionIssueCode.UNSUPPORTED_FIELD, "security") }
             map.putIfAbsent("client-fingerprint", "chrome")
         }
     }

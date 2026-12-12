@@ -1,0 +1,198 @@
+[
+  {
+    "remarks": "Display alias one",
+    "outbounds": [
+      {
+        "tag": "edge/a x0",
+        "protocol": "socks",
+        "settings": {
+          "servers": [
+            {
+              "address": "127.0.0.1",
+              "port": 12345,
+              "users": [
+                {
+                  "user": "synthetic-one",
+                  "pass": "fixture-only-one"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "tag": "edge/z x2.5",
+        "protocol": "socks",
+        "settings": {
+          "servers": [
+            {
+              "address": "127.0.0.1",
+              "port": 12345
+            }
+          ]
+        }
+      },
+      {
+        "tag": "route/fallback",
+        "protocol": "freedom"
+      }
+    ],
+    "observatory": {
+      "subjectSelector": [
+        "edge/",
+        "edge/a"
+      ],
+      "probeInterval": "1h"
+    },
+    "routing": {
+      "balancers": [
+        {
+          "tag": "balance/a",
+          "selector": [
+            "edge/a"
+          ],
+          "fallbackTag": "route/fallback",
+          "strategy": {
+            "type": "leastLoad",
+            "settings": {
+              "costs": [
+                {
+                  "match": "x",
+                  "value": 0
+                },
+                {
+                  "match": "x[0-9]+",
+                  "regexp": true,
+                  "value": 0
+                },
+                {
+                  "match": "edge/",
+                  "value": 2.5
+                }
+              ],
+              "expected": 1,
+              "baselines": [
+                "2s",
+                "1s"
+              ]
+            }
+          }
+        },
+        {
+          "tag": "balance/all",
+          "selector": [
+            "edge/"
+          ],
+          "fallbackTag": "route/fallback",
+          "strategy": {
+            "type": "leastLoad"
+          }
+        }
+      ],
+      "rules": [
+        {
+          "network": "tcp,udp",
+          "balancerTag": "balance/a"
+        }
+      ]
+    }
+  },
+  {
+    "remarks": "Display alias two",
+    "outbounds": [
+      {
+        "tag": "edge/a x0",
+        "protocol": "socks",
+        "settings": {
+          "servers": [
+            {
+              "address": "127.0.0.1",
+              "port": 12345,
+              "users": [
+                {
+                  "user": "synthetic-two",
+                  "pass": "fixture-only-two"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "tag": "edge/z x2.5",
+        "protocol": "socks",
+        "settings": {
+          "servers": [
+            {
+              "address": "127.0.0.1",
+              "port": 12345
+            }
+          ]
+        }
+      },
+      {
+        "tag": "route/fallback",
+        "protocol": "freedom"
+      }
+    ],
+    "observatory": {
+      "subjectSelector": [
+        "edge/",
+        "edge/a"
+      ],
+      "probeInterval": "1h"
+    },
+    "routing": {
+      "balancers": [
+        {
+          "tag": "balance/a",
+          "selector": [
+            "edge/a"
+          ],
+          "fallbackTag": "route/fallback",
+          "strategy": {
+            "type": "leastLoad",
+            "settings": {
+              "costs": [
+                {
+                  "match": "x",
+                  "value": 0
+                },
+                {
+                  "match": "x[0-9]+",
+                  "regexp": true,
+                  "value": 0
+                },
+                {
+                  "match": "edge/",
+                  "value": 2.5
+                }
+              ],
+              "expected": 1,
+              "baselines": [
+                "2s",
+                "1s"
+              ]
+            }
+          }
+        },
+        {
+          "tag": "balance/all",
+          "selector": [
+            "edge/"
+          ],
+          "fallbackTag": "route/fallback",
+          "strategy": {
+            "type": "leastLoad"
+          }
+        }
+      ],
+      "rules": [
+        {
+          "network": "tcp,udp",
+          "balancerTag": "balance/a"
+        }
+      ]
+    }
+  }
+]

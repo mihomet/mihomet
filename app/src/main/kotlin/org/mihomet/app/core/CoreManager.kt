@@ -92,6 +92,18 @@ class CoreManager(private val context: Context) {
         }
     }
 
+    internal suspend fun <T> withBundledExecutable(block: suspend (org.mihomet.app.core.capabilities.OwnedCoreExecutable) -> T): T =
+        coreUpdateMutex.withLock {
+            org.mihomet.app.core.capabilities.OwnedCoreExecutable.open(getBundledLibraryPath()).use { block(it) }
+        }
+
+    internal suspend fun <T> withRootExecutable(
+        selected: String = CoreConstants.ROOT_BIN_PATH,
+        block: suspend (org.mihomet.app.core.capabilities.OwnedRootExecutable) -> T
+    ): T = coreUpdateMutex.withLock {
+        org.mihomet.app.core.capabilities.OwnedRootExecutable.open(selected).use { block(it) }
+    }
+
     fun getBundledLibraryPath(): String {
         return context.applicationInfo.nativeLibraryDir + "/libmihomo.so"
     }
@@ -177,11 +189,12 @@ class CoreManager(private val context: Context) {
                     val setupCmds = listOf(
                         "mkdir -p ${CoreConstants.ROOT_BIN_DIR}",
                         "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
-                        "cp \"$bundledPath\" ${CoreConstants.ROOT_BIN_PATH}",
+                        "cp \"$bundledPath\" ${CoreConstants.ROOT_BIN_PATH}.bootstrap",
+                        "mv -f ${CoreConstants.ROOT_BIN_PATH}.bootstrap ${CoreConstants.ROOT_BIN_PATH}",
                         "chmod 755 ${CoreConstants.ROOT_BIN_PATH}",
                         "chcon u:object_r:system_file:s0 ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null || true"
                     )
-                    val res = Shell.cmd(*setupCmds.toTypedArray()).exec()
+                    val res = Shell.cmd(setupCmds.joinToString(" && ")).exec()
                     if (!res.isSuccess) {
                         throw RuntimeException("Failed to bootstrap root binary: ${res.err.joinToString("\n")}")
                     }
@@ -201,7 +214,7 @@ class CoreManager(private val context: Context) {
                 }
 
                 CoreConstants.ROOT_BIN_PATH
-            }
+            }.onFailure { if (it is CancellationException) throw it }
         }
     }
 
@@ -383,7 +396,17 @@ class CoreManager(private val context: Context) {
                     AppSettings(controllerPort = port, controllerSecret = secret)
                 )
             )
-            RootCoreProbe.verify(directory, port, secret, expectedVersion)
+            org.mihomet.app.core.capabilities.OwnedRootExecutable.open(CoreConstants.ROOT_RUN_NEW_BIN).use { executable ->
+                val running = org.mihomet.app.core.root.RootShellManager.isDaemonRunning()
+                if (running) {
+                    val active = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
+                    check(active.isSuccess) { "Cannot read the owned root configuration" }
+                    executable.admit(active.out.joinToString("\n"))
+                    executable.checkConfig(active.out.joinToString("\n"), context.cacheDir)
+                }
+                executable.admit(File(directory, "config.yaml").readText())
+                RootCoreProbe.verify(directory, port, secret, expectedVersion, executable.path, executable.report)
+            }
         } finally {
             directory.deleteRecursively()
         }
@@ -429,70 +452,77 @@ class CoreManager(private val context: Context) {
         block: suspend (apiClient: MihomoApiClient) -> T
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
-            val binaryPath = getBundledLibraryPath()
-            val probeDir = File(context.cacheDir, "core_probe_${java.util.UUID.randomUUID()}").apply { mkdirs() }
-            try {
-
-                // Audit P1 §2.2: per-run random secret + ephemeral free port. The probe
-                // core is a fully functional mihomo instance — a static secret baked into
-                // the APK (or a fixed port) would let any local app reach its controller
-                // API and would race with other listeners.
-                val probePort = CoreConstants.findFreePort()
-                val probeSecret = CoreConstants.generateRandomHexSecret()
-                val probeConfig = ConfigGenerator.generateProbeConfig(
-                    profileYamlContent = rawYaml,
-                    settings = AppSettings(
-                        controllerPort = probePort,
-                        controllerSecret = probeSecret
-                    )
-                )
-
-                ensureGeoDatabases(probeDir)
-
-                val testConfigFile = File(probeDir, "config.yaml").apply { writeText(probeConfig) }
-                val testLogFile = File(probeDir, "probe.log")
-
-                val pb = ProcessBuilder(
-                    binaryPath,
-                    "-d", probeDir.absolutePath,
-                    "-f", testConfigFile.absolutePath
-                ).redirectErrorStream(true)
-                 .redirectOutput(testLogFile)
-
-                pb.environment()["HOME"] = probeDir.absolutePath
-                pb.environment()["TMPDIR"] = context.cacheDir.absolutePath
-
-                val probeApiClient = MihomoApiClient(
-                    host = "127.0.0.1",
-                    port = probePort,
-                    secret = probeSecret
-                )
-
+            withBundledExecutable { executable ->
+                val probeDir = File(context.cacheDir, "core_probe_${java.util.UUID.randomUUID()}").apply { mkdirs() }
                 try {
-                    val process = pb.start()
-                    try {
-                        val ready = withTimeoutOrNull(CoreConstants.COMPATIBILITY_READY_TIMEOUT_MS) {
-                            while (process.isAlive) {
-                                if (probeApiClient.hasLoadedProxyMap()) return@withTimeoutOrNull true
-                                delay(80)
-                            }
-                            false
-                        } == true
-                        if (!ready) {
-                            throw IllegalStateException("Core probe failed to initialize in time")
-                        }
 
-                        block(probeApiClient)
+                    // Audit P1 §2.2: per-run random secret + ephemeral free port. The probe
+                    // core is a fully functional mihomo instance — a static secret baked into
+                    // the APK (or a fixed port) would let any local app reach its controller
+                    // API and would race with other listeners.
+                    val probePort = CoreConstants.findFreePort()
+                    val probeSecret = CoreConstants.generateRandomHexSecret()
+                    val probeConfig = ConfigGenerator.generateProbeConfig(
+                        profileYamlContent = rawYaml,
+                        settings = AppSettings(
+                            controllerPort = probePort,
+                            controllerSecret = probeSecret
+                        )
+                    )
+
+                    executable.admit(probeConfig)
+                    ensureGeoDatabases(probeDir)
+                    executable.checkConfig(probeConfig, probeDir)
+
+                    val testConfigFile = File(probeDir, "config.yaml").apply { writeText(probeConfig) }
+                    val testLogFile = File(probeDir, "probe.log")
+
+                    val pidFile = File(probeDir, "probe.pid")
+                    val pb = ProcessBuilder(
+                        "/system/bin/sh", "-c",
+                        "echo \$\$ > \"${pidFile.absolutePath}\" && exec \"${executable.path}\" -d \"${probeDir.absolutePath}\" -f \"${testConfigFile.absolutePath}\""
+                    ).redirectErrorStream(true)
+                     .redirectOutput(testLogFile)
+
+                    pb.environment()["HOME"] = probeDir.absolutePath
+                    pb.environment()["TMPDIR"] = context.cacheDir.absolutePath
+
+                    val probeApiClient = MihomoApiClient(
+                        host = "127.0.0.1",
+                        port = probePort,
+                        secret = probeSecret
+                    )
+
+                    try {
+                        val process = pb.start()
+                        try {
+                            val ready = withTimeoutOrNull(CoreConstants.COMPATIBILITY_READY_TIMEOUT_MS) {
+                                while (process.isAlive) {
+                                    if (probeApiClient.hasLoadedProxyMap()) return@withTimeoutOrNull true
+                                    delay(80)
+                                }
+                                false
+                            } == true
+                            if (!ready) {
+                                throw IllegalStateException("Core probe failed to initialize in time")
+                            }
+
+                            executable.verify()
+                            executable.verifyLaunched(pidFile)
+                            executable.verifyController(probeApiClient)
+                            block(probeApiClient)
+                        } finally {
+                            process.destroy()
+                            if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) process.destroyForcibly()
+                            process.waitFor()
+                        }
                     } finally {
-                        process.destroy()
-                        if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) process.destroyForcibly()
+                        // Release the probe client's Ktor engine (short-lived client, single probe run).
+                        probeApiClient.close()
                     }
                 } finally {
-                    // Release the probe client's Ktor engine (short-lived client, single probe run).
-                    probeApiClient.close()
+                    probeDir.deleteRecursively()
                 }
-            } finally {
-                probeDir.deleteRecursively()
             }
         }.onFailure { if (it is CancellationException) throw it }
     }

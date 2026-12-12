@@ -50,6 +50,17 @@ internal object XrayNodeConverter {
             issue(ConversionIssueCode.UNSUPPORTED_TRANSPORT, path)
             return null
         }
+        // Validate the converted node in its profile position so REALITY marker
+        // placement is checked against an actual outbound, rather than treating
+        // the node map itself as an arbitrary top-level document.
+        if (runCatching {
+                org.mihomet.app.core.capabilities.RealityVerification.validateTree(
+                    mapOf("proxies" to listOf(proxy))
+                )
+            }.isFailure) {
+            issue(ConversionIssueCode.UNSUPPORTED_TRANSPORT, "$path.streamSettings.realitySettings")
+            return null
+        }
         val mux = outbound.obj("mux")["enabled"]
         if (mux != null && (mux as? JsonPrimitive)?.booleanOrNull == null) {
             issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.mux.enabled")

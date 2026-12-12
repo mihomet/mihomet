@@ -7,6 +7,7 @@ internal data class XrayGraphModel(
     val nodeSignatures: Map<String, Map<String, Any>>,
     val groups: LinkedHashMap<String, MutableMap<String, Any>>,
     val balancerGroups: Set<String>,
+    val observatories: Map<String, Any>,
     val issues: List<ConversionIssue>,
     val sourceNodes: Int,
     val duplicates: Int,
@@ -20,7 +21,16 @@ internal data class XrayGraphModel(
     fun leafNodes(target: String, path: Set<String> = emptySet()): Set<String> {
         if (target in nodes) return setOf(target)
         if (target in path) return emptySet()
-        val children = (groups[target]?.get("proxies") as? List<*>).orEmpty().map { it.toString() }
+        val group = groups[target]
+        val least = group?.get("least-load") as? Map<*, *>
+        if (least != null) {
+            val declaration = observatories[least["observatory"]] as? Map<*, *>
+            val entries = ((declaration?.get("subject-map") as? Map<*, *>)?.get("entries") as? List<*>).orEmpty()
+            val selected = (least["selector"] as? List<*>)?.filterIsInstance<String>().orEmpty()
+            return entries.filterIsInstance<Map<*, *>>().filter { e -> selected.any(e["tag"].toString()::startsWith) }
+                .mapNotNull { it["proxy"] as? String }.toSet()
+        }
+        val children = (group?.get("proxies") as? List<*>).orEmpty().map { it.toString() }
         return children.flatMap { leafNodes(it, path + target) }.toSet()
     }
 }
@@ -29,12 +39,19 @@ internal data class XrayGraphModel(
 internal class XrayNameAllocator {
     private val used = mutableSetOf("DIRECT", "REJECT", "GLOBAL", "COMPATIBLE", "dns-out")
 
-    fun allocate(raw: String): String {
+    fun allocate(raw: String, maxBytes: Int = Int.MAX_VALUE): String {
         val base = raw.filterNot { it.isISOControl() }.replace(',', '，').trim()
             .take(160).trimEnd { it.isHighSurrogate() }.ifBlank { "Node" }
-        var result = base
+        fun bounded(value: String, suffix: String): String {
+            var end = value.length
+            while (value.substring(0, end).toByteArray().size + suffix.toByteArray().size > maxBytes) {
+                end = value.offsetByCodePoints(end, -1)
+            }
+            return value.substring(0, end) + suffix
+        }
+        var result = bounded(base, "")
         var index = 2
-        while (!used.add(result)) result = "$base (${index++})"
+        while (!used.add(result)) result = bounded(base, " (${index++})")
         return result
     }
 }

@@ -22,6 +22,7 @@ import io.ktor.http.encodeURLPathPart
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +101,24 @@ class MihomoApiClient(
             error("Mihomo API returned HTTP ${status.value}")
         }
         return this
+    }
+
+    internal suspend fun getCapabilityReport(): Result<org.mihomet.app.core.capabilities.CoreCapabilities.Report> = apiCall {
+        val response = httpClient.get("$baseUrl/version") { applyAuth() }.requireSuccessful()
+        val channel = response.bodyAsChannel()
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(1024)
+        try {
+            while (true) {
+                val n = channel.readAvailable(buffer, 0, buffer.size)
+                if (n < 0) break
+                if (output.size() + n > org.mihomet.app.core.capabilities.CoreCapabilities.MAX_REPORT_BYTES) {
+                    org.mihomet.app.core.capabilities.CoreCapabilities.refuse(org.mihomet.app.core.AppErrorCode.CORE_DISCOVERY_INVALID)
+                }
+                output.write(buffer, 0, n)
+            }
+            org.mihomet.app.core.capabilities.CoreCapabilities.decode(output.toByteArray())
+        } finally { channel.cancel(null) }
     }
 
     suspend fun getVersion(): Result<MihomoVersion> = apiCall {

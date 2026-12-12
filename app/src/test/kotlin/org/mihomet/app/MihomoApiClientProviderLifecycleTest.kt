@@ -50,4 +50,26 @@ class MihomoApiClientProviderLifecycleTest {
             server.shutdown()
         }
     }
+    @Test fun `runtime identity overrides settings until owner releases it`() = runBlocking {
+        val server = MockWebServer().apply { start() }
+        val settings = MutableStateFlow(AppSettings(controllerPort = server.port, controllerSecret = "settings-secret"))
+        val provider = MihomoApiClientProvider(settings)
+        try {
+            provider.awaitCurrent()
+            provider.bindRuntime(server.port, "owned-launch-secret")
+            val owned = provider.current()
+            settings.value = settings.value.copy(controllerSecret = "later-settings")
+            delay(100)
+            assertSame(owned, provider.current())
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"version":"fixture"}"""))
+            assertTrue(owned.getVersion().isSuccess)
+            assertEquals("Bearer owned-launch-secret", server.takeRequest().getHeader("Authorization"))
+            provider.clearRuntime()
+            assertNotSame(owned, provider.current())
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"version":"fixture"}"""))
+            assertTrue(provider.current().getVersion().isSuccess)
+            assertEquals("Bearer later-settings", server.takeRequest().getHeader("Authorization"))
+        } finally { provider.dispose(); server.shutdown() }
+    }
+
 }

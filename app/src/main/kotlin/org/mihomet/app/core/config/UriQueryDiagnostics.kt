@@ -17,7 +17,7 @@ internal object UriQueryDiagnostics {
         }
         val wg = setOf("pk", "peer_pk", "preshared_key", "pre_shared_key", "local_address", "reserved", "dns", "mtu")
         val known = when (uri.substringBefore("://")) {
-            "vless" -> tls + transport + setOf("encryption", "flow", "pbk", "sid")
+            "vless" -> tls + transport + setOf("encryption", "flow", "pbk", "sid", "pqv")
             "trojan" -> tls + transport
             "vmess" -> emptySet()
             "ss" -> setOf("plugin")

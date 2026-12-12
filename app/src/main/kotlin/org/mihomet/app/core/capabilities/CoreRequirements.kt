@@ -1,0 +1,197 @@
+package org.mihomet.app.core.capabilities
+
+import org.mihomet.app.core.config.ConverterSupport
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.nodes.*
+import org.yaml.snakeyaml.reader.StreamReader
+import org.yaml.snakeyaml.scanner.ScannerImpl
+import org.yaml.snakeyaml.tokens.KeyToken
+import org.yaml.snakeyaml.tokens.ScalarToken
+import org.yaml.snakeyaml.tokens.ValueToken
+import java.io.StringReader
+
+/** Storage is offline: retain requested semantics; executable admission happens on every use. */
+internal object CoreRequirements {
+    private val critical = setOf("required-capabilities", "xray-observatories")
+    private val featureKeys = setOf("required-capabilities", "xray-observatories", "least-load", "mldsa65-verify")
+
+    fun containsFeatureFields(yaml: String): Boolean {
+        val root = runCatching { ConverterSupport.newYaml().compose(StringReader(yaml)) }.getOrNull()
+        if (root == null) return containsFeatureKeyToken(yaml)
+        val seen = mutableSetOf<Node>()
+        fun visit(node: Node): Boolean {
+            if (!seen.add(node)) return false
+            return when (node) {
+                is MappingNode -> node.value.any { (it.keyNode as? ScalarNode)?.value in featureKeys || visit(it.valueNode) }
+                is SequenceNode -> node.value.any(::visit)
+                else -> false
+            }
+        }
+        return visit(root)
+    }
+
+    /** Scanner tokens preserve key/value roles and ignore comments and quoted scalar contents. */
+    private fun containsFeatureKeyToken(yaml: String): Boolean {
+        var expectsKey = false
+        return try {
+            val scanner = ScannerImpl(StreamReader(yaml), LoaderOptions())
+            while (scanner.checkToken()) {
+                when (val token = scanner.getToken()) {
+                    is KeyToken -> expectsKey = true
+                    is ScalarToken -> {
+                        if (expectsKey && token.value in featureKeys) return true
+                        expectsKey = false
+                    }
+                    is ValueToken -> expectsKey = false
+                }
+            }
+            false
+        } catch (_: org.yaml.snakeyaml.error.YAMLException) {
+            false
+        }
+    }
+
+    fun read(yaml: String): Map<String, Long> = try {
+        val root = ConverterSupport.newYaml().compose(StringReader(yaml)) as? MappingNode
+            ?: CoreCapabilities.refuse()
+        val result = linkedMapOf<String, Long>()
+        fun requirements(node: Node) {
+            require(node is SequenceNode && node.anchor == null && node.value.size <= 32)
+            node.value.forEach { entry ->
+                require(entry is MappingNode && entry.anchor == null && entry.value.size == 2)
+                val fields = linkedMapOf<String, ScalarNode>()
+                entry.value.forEach { tuple ->
+                    val key = tuple.keyNode as? ScalarNode ?: CoreCapabilities.refuse()
+                    val value = tuple.valueNode as? ScalarNode ?: CoreCapabilities.refuse()
+                    require(key.tag == Tag.STR && key.anchor == null && value.anchor == null)
+                    require(key.value in setOf("id", "revision") && fields.put(key.value, value) == null)
+                }
+                val id = fields["id"] ?: CoreCapabilities.refuse()
+                val revision = fields["revision"] ?: CoreCapabilities.refuse()
+                require(id.tag == Tag.STR && id.value.length in 1..96 && CoreCapabilities.idPattern.matches(id.value))
+                require(revision.tag == Tag.INT && revision.value.matches(Regex("[1-9][0-9]*")))
+                val number = revision.value.toLong()
+                require(number in 1..4294967295L && id.value in CoreCapabilities.supported && number == 1L)
+                require(result.put(id.value, number) == null)
+            }
+        }
+        fun strict(node: Node, depth: Int, visited: MutableSet<Node>, budget: IntArray) {
+            require(depth <= 10 && --budget[0] >= 0 && node.anchor == null && visited.add(node))
+            when (node) {
+                is MappingNode -> {
+                    require(node.value.size <= 64)
+                    val keys = mutableSetOf<String>()
+                    node.value.forEach { tuple ->
+                        val key = tuple.keyNode as? ScalarNode ?: CoreCapabilities.refuse()
+                        require(key.tag == Tag.STR && key.anchor == null && keys.add(key.value))
+                        strict(tuple.valueNode, depth + 1, visited, budget)
+                    }
+                }
+                is SequenceNode -> { require(node.value.size <= 256); node.value.forEach { strict(it, depth + 1, visited, budget) } }
+                is ScalarNode -> require(node.tag != Tag.NULL)
+                else -> CoreCapabilities.refuse()
+            }
+        }
+        fun rootFields(map: MappingNode, depth: Int = 0): Map<String, Node> {
+            require(depth <= 8)
+            val keys = mutableSetOf<String>()
+            val inherited = linkedMapOf<String, Node>()
+            val direct = linkedMapOf<String, Node>()
+            map.value.forEach { tuple ->
+                val key = tuple.keyNode as? ScalarNode ?: CoreCapabilities.refuse()
+                require(keys.add(key.value))
+                if (key.tag == Tag.MERGE) {
+                    val merges = when (val merged = tuple.valueNode) {
+                        is MappingNode -> listOf(merged)
+                        is SequenceNode -> merged.value.map { it as MappingNode }
+                        else -> CoreCapabilities.refuse()
+                    }
+                    merges.forEach { source -> rootFields(source, depth + 1).forEach { (name, node) -> inherited.putIfAbsent(name, node) } }
+                } else direct[key.value] = tuple.valueNode
+            }
+            return inherited + direct
+        }
+        val effective = rootFields(root)
+        effective["required-capabilities"]?.let(::requirements)
+        critical.forEach { key -> effective[key]?.let { strict(it, 0, mutableSetOf(), intArrayOf(8192)) } }
+        fun featureNodes(node: Node, depth: Int, remaining: IntArray) {
+            require(depth <= 32 && --remaining[0] >= 0)
+            when (node) {
+                is MappingNode -> node.value.forEach { tuple ->
+                    val key = (tuple.keyNode as? ScalarNode)?.value
+                    val realityFeature = key == "reality-opts" && (tuple.valueNode as? MappingNode)?.let { "mldsa65-verify" in rootFields(it) } == true
+                    if (key == "least-load" || realityFeature) strict(tuple.valueNode, 0, mutableSetOf(), intArrayOf(8192))
+                    else featureNodes(tuple.valueNode, depth + 1, remaining)
+                }
+                is SequenceNode -> node.value.forEach { featureNodes(it, depth + 1, remaining) }
+                else -> Unit
+            }
+        }
+        if (Regex("least-load|mldsa65-verify|reality-opts").containsMatchIn(yaml)) featureNodes(root, 0, intArrayOf(200000))
+        result
+    } catch (e: org.mihomet.app.core.AppException) { throw e }
+      catch (_: Exception) { CoreCapabilities.refuse() }
+
+    fun derive(root: Map<*, *>): Map<String, Long> {
+        val required = linkedMapOf<String, Long>()
+        fun feature(id: String) { required[id] = 1L }
+        fun visit(value: Any?, depth: Int) {
+            if (depth > 24) CoreCapabilities.refuse()
+            when (value) {
+                is Map<*, *> -> {
+                    if ("mldsa65-verify" in value) {
+                        feature(CoreCapabilities.REALITY)
+                        RealityVerification.validateKey(value["mldsa65-verify"])
+                    }
+                    value.values.forEach { visit(it, depth + 1) }
+                }
+                is List<*> -> value.forEach { visit(it, depth + 1) }
+            }
+        }
+        visit(root, 0)
+        if ("xray-observatories" in root) {
+            feature(CoreCapabilities.FINITE)
+            val declarations = root["xray-observatories"] as? Map<*, *> ?: CoreCapabilities.refuse()
+            requireFeature(declarations.size in 1..4)
+            if (declarations.values.any { it is Map<*, *> && "subject-map" in it }) feature(CoreCapabilities.SCOPED)
+        }
+        (root["proxy-groups"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach { group ->
+            if (group["strategy"] == "least-load" || "least-load" in group) {
+                requireFeature(group["strategy"] == "least-load" && group["type"] == "load-balance")
+                val options = group["least-load"] as? Map<*, *> ?: CoreCapabilities.refuse()
+                feature(if ("observatory" in options) CoreCapabilities.FINITE else CoreCapabilities.NATIVE)
+            }
+        }
+        NativeFeatureValidation.validate(root)
+        RealityVerification.validateTree(root)
+        return required
+    }
+
+    fun apply(root: MutableMap<String, Any>, retained: Map<String, Long> = emptyMap()): Map<String, Long> {
+        val explicit = root["required-capabilities"]
+        val requirements = linkedMapOf<String, Long>().apply { putAll(retained) }
+        if (explicit != null) {
+            requireFeature(explicit is List<*> && explicit.size <= 32)
+            (explicit as List<*>).forEach { value ->
+                val entry = value as? Map<*, *> ?: CoreCapabilities.refuse()
+                requireFeature(entry.keys == setOf("id", "revision"))
+                val id = entry["id"] as? String ?: CoreCapabilities.refuse()
+                val revision = entry["revision"]
+                requireFeature(id in CoreCapabilities.supported && (revision is Int || revision is Long) && (revision as Number).toLong() == 1L)
+                requirements[id] = 1L
+            }
+        } else if ("required-capabilities" in root) CoreCapabilities.refuse()
+        requirements.putAll(derive(root))
+        if (requirements.isNotEmpty()) root["required-capabilities"] = requirements.map { (id, revision) -> mapOf("id" to id, "revision" to revision) }
+        return requirements
+    }
+
+    fun forYaml(yaml: String): Map<String, Long> = try {
+        val explicit = read(yaml)
+        val root = ConverterSupport.newYaml().load<Any>(yaml) as? Map<*, *> ?: CoreCapabilities.refuse()
+        explicit + derive(root)
+    } catch (error: org.mihomet.app.core.AppException) { throw error }
+      catch (_: Exception) { CoreCapabilities.refuse() }
+
+    private fun requireFeature(value: Boolean) { if (!value) CoreCapabilities.refuse() }
+}

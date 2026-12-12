@@ -16,6 +16,7 @@ internal object XrayBalancerBuilder {
         issue: (ConversionIssueCode, String) -> Unit
     ) {
         scope.balancers.forEachIndexed { index, balancer ->
+            if (balancer.obj("strategy").text("type") == "leastLoad" && XrayNativeBalancer.enabled(scope)) return@forEachIndexed
             val path = "configs[${scope.index}].routing.balancers[$index]"
             val selectors = balancer.array("selector").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             val members = scope.members.filterKeys { tag -> selectors.any(tag::startsWith) }.values.flatten().distinct()

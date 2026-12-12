@@ -27,12 +27,11 @@ internal object XrayTlsOptionsMapper {
         if (security == "xtls") proxy["tls"] = true
         if (security == "reality") {
             val reality = stream.obj("realitySettings")
-            require(reality.text("mldsa65Verify").isBlank())
             proxy["tls"] = true
             proxy["servername"] = reality.text("serverName").ifBlank { proxy["server"].toString() }
             proxy["reality-opts"] = ConverterSupport.realityOptions(
                 reality.text("publicKey").ifBlank { reality.text("password") }, reality.text("shortId")
-            )
+            ).let { org.mihomet.app.core.capabilities.RealityVerification.options(it, reality["mldsa65Verify"]?.takeUnless { it is JsonNull }?.let { value -> require(value is JsonPrimitive && value.isString); value.content.takeIf { it.isNotBlank() } }) }
             proxy["client-fingerprint"] = reality.text("fingerprint").ifBlank { "chrome" }
             if (reality.text("spiderX").isNotBlank()) omitted("streamSettings.realitySettings.spiderX")
             reality.keys.filterNot {

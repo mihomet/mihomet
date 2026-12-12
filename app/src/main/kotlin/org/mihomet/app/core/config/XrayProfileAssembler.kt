@@ -35,14 +35,14 @@ internal object XrayProfileAssembler {
         val routingScope = model.routingScope
         val mainName = model.nameAllocator.allocate("PROXY")
         val childProxies = groups.values
-            .flatMap { (it["proxies"] as? List<*>).orEmpty() }
+            .flatMap { (it["proxies"] as? List<*>).orEmpty() + listOfNotNull(it["fallback"]) }
             .mapTo(mutableSetOf()) { it.toString() }
         val firstScope = model.scopes.firstOrNull()
         val firstTarget = firstScope?.defaultTarget
         val balancerMembers = model.balancerGroups.flatMap { groupName ->
             (groups[groupName]?.get("proxies") as? List<*>).orEmpty().map { it.toString() }
         }.toSet()
-        val balancedNodes = balancerMembers.flatMap(model::leafNodes).toSet()
+        val balancedNodes = (balancerMembers + model.balancerGroups).flatMap(model::leafNodes).toSet()
 
         fun isBalancedTarget(target: String): Boolean {
             if (target in model.balancerGroups) return false
@@ -89,11 +89,14 @@ internal object XrayProfileAssembler {
             if (scope.item["dns"] != null) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${scope.index}].dns")
         }
         if (rules.none { it.startsWith("MATCH,") }) rules.add("MATCH,$mainName")
-        val yaml = MihomoYamlEmitter.emit(linkedMapOf(
+        val output = linkedMapOf<String, Any>(
             "proxies" to nodes.values.toList(),
             "proxy-groups" to (listOf(groups.getValue(mainName)) + groups.filterKeys { it != mainName }.values),
             "rules" to rules.toList()
-        ))
+        )
+        if (model.observatories.isNotEmpty()) output["xray-observatories"] = model.observatories
+        org.mihomet.app.core.capabilities.CoreRequirements.apply(output)
+        val yaml = MihomoYamlEmitter.emit(output)
         return result(yaml)
     }
 }

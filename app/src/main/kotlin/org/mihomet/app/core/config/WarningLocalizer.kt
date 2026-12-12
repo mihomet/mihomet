@@ -32,6 +32,7 @@ object WarningLocalizer {
             ConversionIssueCode.BALANCER_APPROXIMATION -> R.string.conv_xray_balancer
             ConversionIssueCode.MUX_UNSUPPORTED -> R.string.conv_xray_mux
             ConversionIssueCode.ALTERNATIVE_RULES_NOT_MERGED -> R.string.conv_xray_alternative_rules
+            ConversionIssueCode.NATIVE_CONTRACT_REJECTED -> R.string.conv_native_contract_rejected
         } to listOf(warning.issue.path)
 
         is ConversionWarning.UnrecognizedNode ->

@@ -8,6 +8,7 @@ private val xrayServiceProtocols = setOf("freedom", "blackhole", "dns", "dokodem
 internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, invalidConfigs: List<Int>) {
     private val nodes = linkedMapOf<String, MutableMap<String, Any>>()
     private val nodeSignatures = mutableMapOf<String, Map<String, Any>>()
+    private val observatories = linkedMapOf<String, Any>()
     private val groups = linkedMapOf<String, MutableMap<String, Any>>()
     private val nameAllocator = XrayNameAllocator()
     private val equivalent = hashMapOf<Map<String, Any>, String>()
@@ -39,6 +40,9 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
         scopes.sortedBy { it.balancers.isNotEmpty() }.forEach(::collectNodes)
         scopes.forEach(::collectBalancers)
         removeBrokenDependencies()
+        if (observatories.size > 4 || scopes.sumOf { it.reservedRequests } > 8192 || scopes.sumOf { it.reservedSamples } > 65536 || balancerGroups.size > 32) {
+            throw NativeMappingRejected("observatory")
+        }
 
         return XrayGraphModel(
             scopes = scopes,
@@ -46,6 +50,7 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
             nodeSignatures = nodeSignatures,
             groups = groups,
             balancerGroups = balancerGroups,
+            observatories = observatories,
             issues = issues,
             sourceNodes = sourceNodes,
             duplicates = duplicates,
@@ -57,6 +62,7 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
     }
 
     private fun collectNodes(scope: XrayConfigScope) {
+        fun allocateNode(label: String): String = nameAllocator.allocate(label, if (XrayNativeBalancer.enabled(scope)) 256 else Int.MAX_VALUE)
         val real = scope.outbounds.filter { (it as? JsonObject)?.text("protocol")?.lowercase() !in xrayServiceProtocols }
         scope.outbounds.forEachIndexed { index, element ->
             val path = "configs[${scope.index}].outbounds[$index]"
@@ -69,7 +75,15 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
             val tag = ob.text("tag")
             when (ob.text("protocol").lowercase()) {
                 "freedom" -> {
-                    scope.registerTarget(index, tag, "DIRECT")
+                    val target = if (XrayNativeBalancer.enabled(scope)) {
+                        sourceNodes++
+                        val name = allocateNode(tag)
+                        nodes[name] = linkedMapOf("name" to name, "type" to "direct")
+                        nodeSignatures[name] = mapOf("scope" to scope.index, "tag" to tag)
+                        scope.members[tag] = listOf(name)
+                        name
+                    } else "DIRECT"
+                    scope.registerTarget(index, tag, target)
                     ob.obj("settings").filterNot { (key, value) ->
                         key == "domainStrategy" && (value as? JsonPrimitive)?.contentOrNull == "AsIs" ||
                             key == "userLevel" && (value as? JsonPrimitive)?.intOrNull == 0
@@ -77,7 +91,15 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
                     return@forEachIndexed
                 }
                 "blackhole" -> {
-                    scope.registerTarget(index, tag, "REJECT")
+                    val target = if (XrayNativeBalancer.enabled(scope)) {
+                        sourceNodes++
+                        val name = allocateNode(tag)
+                        nodes[name] = linkedMapOf("name" to name, "type" to "reject")
+                        nodeSignatures[name] = mapOf("scope" to scope.index, "tag" to tag)
+                        scope.members[tag] = listOf(name)
+                        name
+                    } else "REJECT"
+                    scope.registerTarget(index, tag, target)
                     if (ob.obj("settings").obj("response").text("type").let { it.isNotBlank() && it != "none" }) {
                         issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.settings.response")
                     }
@@ -100,21 +122,21 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
                 val map = XrayNodeConverter.convert(ob, settings, label, variantPath, ::issue)
                     ?: return@forEachIndexed
                 val chain = map["dialer-proxy"] as? String
-                val key = map.filterKeys { it != "name" } + if (chain != null) mapOf("scope" to scope.index) else emptyMap()
+                val key = map.filterKeys { it != "name" } + (if (XrayNativeBalancer.enabled(scope)) mapOf("subject-scope" to scope.index, "subject-index" to index, "variant" to variant) else emptyMap()) + if (chain != null) mapOf("scope" to scope.index) else emptyMap()
                 val existing = equivalent[key]
                 if (existing != null) {
                     duplicates++
                     val existingName = nodes[existing]?.get("name")?.toString()
                     if (scope.isBalancerMember(tag)) {
                         // Keep balancer tag identities separate from named profile copies.
-                        val balancerNode = nameAllocator.allocate(label.ifBlank { "Node ${scope.index + 1}.${index + 1}" })
+                        val balancerNode = allocateNode(label.ifBlank { "Node ${scope.index + 1}.${index + 1}" })
                         nodes[balancerNode] = map.toMutableMap().apply { this["name"] = balancerNode }
                         nodeSignatures[balancerNode] = key
                         names.add(balancerNode)
                         if (chain != null) chains.add(Triple(scope, balancerNode, chain))
                     } else if (label.isNotBlank() && label != existingName) {
                         val alias = duplicateAliases.getOrPut(existing to label) {
-                            val aliasName = nameAllocator.allocate(label)
+                            val aliasName = allocateNode(label)
                             nodes[aliasName] = map.toMutableMap().apply { this["name"] = aliasName }
                             nodeSignatures[aliasName] = key
                             if (chain != null) chains.add(Triple(scope, aliasName, chain))
@@ -126,7 +148,7 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
                     }
                 }
                 else {
-                    val nodeName = nameAllocator.allocate(label.ifBlank { "Node ${scope.index + 1}.${index + 1}" })
+                    val nodeName = allocateNode(label.ifBlank { "Node ${scope.index + 1}.${index + 1}" })
                     map["name"] = nodeName
                     nodes[nodeName] = map
                     nodeSignatures[nodeName] = key
@@ -151,11 +173,12 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
     }
 
     private fun collectBalancers(scope: XrayConfigScope) {
+        XrayNativeBalancer.collect(scope, nodes, groups, observatories, balancerGroups) { nameAllocator.allocate(it) }
         XrayBalancerBuilder.collect(
             scope = scope,
             groups = groups,
             balancerGroups = balancerGroups,
-            allocateName = nameAllocator::allocate,
+            allocateName = { nameAllocator.allocate(it) },
             exists = ::exists,
             issue = ::issue
         )
@@ -165,6 +188,6 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
         target == "DIRECT" || target == "REJECT" || target in nodes || target in groups
 
     private fun removeBrokenDependencies() {
-        XrayReferenceResolver.resolve(nodes, groups, chains, ::issue)
+        XrayReferenceResolver.resolve(nodes, groups, chains, observatories, ::issue)
     }
 }

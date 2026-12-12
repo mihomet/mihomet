@@ -35,7 +35,7 @@ object ConfigGenerator {
     val ALLOWED_PROFILE_KEYS: Set<String> = setOf(
         "proxies", "proxy-groups", "proxy-providers",
         "rules", "rule-providers", "sub-rules",
-        "dns", "sniffer", "tun", "hosts"
+        "dns", "sniffer", "tun", "hosts", "required-capabilities", "xray-observatories"
     )
 
     /**
@@ -144,8 +144,13 @@ object ConfigGenerator {
         } catch (e: AppException) {
             throw e
         } catch (e: Exception) {
+            if (org.mihomet.app.core.capabilities.CoreRequirements.containsFeatureFields(profileYamlContent)) {
+                org.mihomet.app.core.capabilities.CoreCapabilities.refuse()
+            }
             throw AppException(AppErrorCode.PROFILE_YAML_INVALID, e.message ?: "unknown parse error", cause = e)
         }
+
+        val retainedRequirements = org.mihomet.app.core.capabilities.CoreRequirements.read(profileYamlContent)
 
         // Profile-key whitelist (audit P1 §2.1): drop every top-level key the app does
         // not explicitly allow BEFORE the override patch is merged. Each dropped key
@@ -161,6 +166,10 @@ object ConfigGenerator {
         // the patch may only add or override core-behaviour keys the app does not manage.
         val patch = overridePatch.trim()
         if (patch.isNotEmpty()) {
+            // Legacy malformed patches stay ignored; feature subtrees always fail closed.
+            if (org.mihomet.app.core.capabilities.CoreRequirements.containsFeatureFields(patch)) {
+                org.mihomet.app.core.capabilities.CoreRequirements.read(patch)
+            }
             try {
                 when (val parsedPatch = yaml.load<Any>(patch)) {
                     is Map<*, *> -> {
@@ -339,7 +348,7 @@ object ConfigGenerator {
         val rawGroups = configMap["proxy-groups"] as? List<*>
         val groupsList = rawGroups?.filterIsInstance<Map<String, Any>>()?.map {
             val g = it.toMutableMap()
-            g.putIfAbsent("udp", true)
+            if (g["strategy"] != "least-load") g.putIfAbsent("udp", true)
             g
         }?.toMutableList() ?: mutableListOf()
 
@@ -435,10 +444,12 @@ object ConfigGenerator {
             configMap["tun"] = tunMap
         }
 
+        val requirements = org.mihomet.app.core.capabilities.CoreRequirements.apply(configMap, retainedRequirements)
         val dumperOptions = DumperOptions().apply {
             defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
             isPrettyFlow = true
             indent = 2
+            if (requirements.isNotEmpty()) nonPrintableStyle = DumperOptions.NonPrintableStyle.ESCAPE
         }
         val outputYaml = Yaml(dumperOptions)
         val writer = StringWriter()

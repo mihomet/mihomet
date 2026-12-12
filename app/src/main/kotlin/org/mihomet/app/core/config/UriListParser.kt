@@ -53,6 +53,11 @@ internal object UriListParser {
                 }
             }
             require(proxy == null || MihomoProfileChecks.validNode(proxy))
+            if (proxy != null) {
+                org.mihomet.app.core.capabilities.RealityVerification.validateTree(
+                    mapOf("proxies" to listOf(proxy))
+                )
+            }
             if (proxy != null) UriQueryDiagnostics.reportQueryOptions(cleanUri, query, warnings)
             if (proxy == null) {
                 // A matched scheme that failed to parse must not vanish silently either

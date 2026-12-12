@@ -14,6 +14,7 @@ internal object MihomoProfileChecks {
     fun ruleTarget(rule: String): String = MihomoRuleValidator.target(rule)
 
     fun valid(root: Map<*, *>): Boolean {
+        if (runCatching { org.mihomet.app.core.capabilities.CoreRequirements.derive(root) }.isFailure) return false
         val rawNodes = root["proxies"]
         if (rawNodes != null && rawNodes !is List<*>) return false
         val nodes = rawNodes.orEmpty()
@@ -31,7 +32,7 @@ internal object MihomoProfileChecks {
         if (names.size != names.toSet().size || names.any { it in builtins }) return false
         val edges = (nodes + groups).filterIsInstance<Map<*, *>>().associate { item ->
             item["name"].toString() to (
-                listOfNotNull(item["dialer-proxy"] as? String) +
+                listOfNotNull(item["dialer-proxy"] as? String, item["fallback"] as? String) +
                     (item["proxies"] as? List<*>).orEmpty().map(Any?::toString)
                 )
         }
@@ -41,6 +42,8 @@ internal object MihomoProfileChecks {
             if (node["dialer-proxy"].let { it != null && it !in targets }) return false
         }
         for (group in groups.filterIsInstance<Map<*, *>>()) {
+            if (group["fallback"].let { it != null && it !in targets }) return false
+            if (group["strategy"] == "least-load" && (group["least-load"] as? Map<*, *>)?.get("observatory") is String) continue
             if ((group["proxies"] as? List<*>)?.any { it !in targets } == true) return false
             if ((group["use"] as? List<*>)?.any { it !in providers.orEmpty() } == true) return false
             if ((group["proxies"] as? List<*>).isNullOrEmpty() &&
