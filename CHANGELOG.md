@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Fixed
+- Keep VPN/ROOT start admission closed until owned teardown finishes; preserve rendered
+  widget mode/actions after process recreation and coalesce duplicate service commands.
+- Keep VPN interface binding idle before and after consent, reject unconsented startup,
+  and acknowledge rejected foreground commands within Android's lifecycle contract.
+- Retain owned VPN admission through revoked-command cleanup and retire its ownership
+  before a later destruction callback can affect a replacement session.
+- Complete cached ROOT STOP in a recreated process without reconfiguring an existing
+  libsu shell or restarting a stopped service.
 - Follow Android 12+ wallpaper colors in every widget surface and control instead
   of using fixed brand colors; keep light/dark fallback colors on Android 8–11.
 - Let the launcher resolve the activity icon resource for widget artwork and the current adaptive launcher
