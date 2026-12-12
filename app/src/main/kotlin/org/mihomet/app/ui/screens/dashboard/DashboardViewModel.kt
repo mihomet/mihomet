@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.mihomet.app.core.ConnectionPhase
 import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.ServiceState
@@ -64,9 +63,6 @@ class DashboardViewModel(
     private val historyBuffer = mutableListOf<TrafficSample>()
 
     private companion object {
-        /** Bounded wait for the opposite-mode teardown during a mode switch. */
-        const val TEARDOWN_WAIT_TIMEOUT_MS = 10_000L
-
         /** Poll interval for the connections-count / core-memory stats. */
         const val CORE_STATS_POLL_INTERVAL_MS = 15_000L
 
@@ -162,41 +158,11 @@ class DashboardViewModel(
         android.util.Log.d("MihometVpn", "DashboardViewModel.startProxy() called, isRoot=$isRoot")
         _uiState.update { it.copy(isConnecting = true, isDisconnecting = false) }
         viewModelScope.launch {
-            if (isRoot) {
-                if (ServiceState.runningService.value == RunningService.VPN) {
-                    // Mode switch VPN -> ROOT: stop the VPN and wait until it has
-                    // fully torn down (its ACTION_STOP handler clears ServiceState)
-                    // before arming root firewall rules.
-                    MihometVpnService.stop(context)
-                    val stopped = withTimeoutOrNull(TEARDOWN_WAIT_TIMEOUT_MS) {
-                        ServiceState.runningService.first { it == RunningService.NONE }
-                    }
-                    if (stopped == null) {
-                        _uiState.update { it.copy(isConnecting = false, isDisconnecting = false) }
-                        return@launch
-                    }
-                }
-                RootTProxyService.start(context)
-            } else {
-                // Mode switch ROOT -> VPN: stop the root session if it is tracked as
-                // running, or if an untracked daemon is still up (the 5s adoption
-                // loop may not have fired yet), and WAIT for the asynchronous
-                // teardown (firewall rules + daemon) before claiming the TUN.
-                val rootSessionUp = ServiceState.runningService.value == RunningService.ROOT ||
-                        withContext(Dispatchers.IO) { RootShellManager.isDaemonRunning() }
-                if (rootSessionUp) {
-                    RootTProxyService.stop(context)
-                    val stopped = withTimeoutOrNull(TEARDOWN_WAIT_TIMEOUT_MS) {
-                        RootTProxyService.teardownCompleted?.await()
-                    }
-                    if (stopped == null) {
-                        _uiState.update { it.copy(isConnecting = false, isDisconnecting = false) }
-                        return@launch
-                    }
-                }
-                if (!MihometVpnService.start(context)) {
-                    _uiState.update { it.copy(isConnecting = false, isDisconnecting = false) }
-                }
+            try {
+                if (isRoot) RootTProxyService.start(context, allowModeHandoff = true)
+                else MihometVpnService.start(context, allowModeHandoff = true)
+            } finally {
+                _uiState.update { it.copy(isConnecting = ServiceState.connectionPhase.value == ConnectionPhase.CONNECTING) }
             }
         }
     }

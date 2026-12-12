@@ -33,6 +33,19 @@ object ServiceState {
     private val _runningService = MutableStateFlow(RunningService.NONE)
     val runningService = _runningService.asStateFlow()
 
+    private var sessionGeneration = 0L
+    internal data class ReadySession(val service: RunningService, val generation: Long)
+
+    internal fun readySession(): ReadySession? = synchronized(stateLock) {
+        if (_connectionPhase.value == ConnectionPhase.CONNECTED) ReadySession(_runningService.value, sessionGeneration) else null
+    }
+
+    internal fun setStoppingIfReady(expected: ReadySession): Boolean = synchronized(stateLock) {
+        if (readySession() != expected) return false
+        setStopping(expected.service)
+        true
+    }
+
     private var transitionService = RunningService.NONE
     private val _connectionPhase = MutableStateFlow(ConnectionPhase.DISCONNECTED)
     val connectionPhase = _connectionPhase.asStateFlow()
@@ -131,6 +144,7 @@ object ServiceState {
                 nowElapsed = nowElapsed
             )
 
+            if (_runningService.value != service || _connectionStartTime.value == null) sessionGeneration++
             _runningService.value = service
             _isRunning.value = true
             _connectionStartTime.value = startTime
@@ -159,6 +173,7 @@ object ServiceState {
     }
 
     private fun clearRunningState() {
+        sessionGeneration++
         _runningService.value = RunningService.NONE
         _isRunning.value = false
         _connectionStartTime.value = null

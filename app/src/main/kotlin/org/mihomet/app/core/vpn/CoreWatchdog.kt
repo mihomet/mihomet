@@ -1,6 +1,7 @@
 package org.mihomet.app.core.vpn
 
 import android.os.SystemClock
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -82,9 +83,13 @@ class CoreWatchdog(
     @Volatile
     private var coreRestartAttempts = 0
 
+    private var restartJob: Job? = null
+
+    fun cancelRestart() { restartJob?.cancel() }
+
     /** Starts watching [process]; call exactly once per spawned generation. */
     fun watch(process: Process, logFile: File) {
-        scope.launch {
+        restartJob = scope.launch {
             try {
                 val exitCode = process.waitFor()
                 android.util.Log.d("MihometVpn", "Mihomo process exited with code $exitCode")

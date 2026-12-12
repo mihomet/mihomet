@@ -41,6 +41,7 @@ import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.network.NetworkEligibility
 import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.ServiceState
+import org.mihomet.app.core.ModeHandoff
 import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.firewall.FirewallManager
@@ -100,10 +101,11 @@ class RootTProxyService : Service(), KoinComponent {
         var teardownCompleted: CompletableDeferred<Unit>? = null
             private set
 
-        fun start(context: Context, isBootStart: Boolean = false) {
+        fun start(context: Context, isBootStart: Boolean = false, allowModeHandoff: Boolean = false) {
             val intent = Intent(context, RootTProxyService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_BOOT_START, isBootStart)
+                putExtra(ModeHandoff.EXTRA_ALLOW_HANDOFF, allowModeHandoff)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -112,12 +114,17 @@ class RootTProxyService : Service(), KoinComponent {
             }
         }
 
-        fun stop(context: Context) {
+        fun stop(context: Context) = dispatchStop(context, null)
+
+        internal fun stopForHandoff(context: Context, id: String) = dispatchStop(context, id)
+
+        private fun dispatchStop(context: Context, handoffId: String?) {
             // Arm the teardown signal before delivering the stop intent so that
             // awaiters always observe a non-null deferred after stop() returns.
             teardownCompleted = CompletableDeferred()
             val intent = Intent(context, RootTProxyService::class.java).apply {
                 action = ACTION_STOP
+                if (handoffId != null) putExtra(ModeHandoff.EXTRA_HANDOFF_STOP, handoffId)
             }
             // A daemon can outlive this process; the cached widget STOP may arrive in background.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && currentInstance?.get() == null) {
@@ -207,7 +214,9 @@ class RootTProxyService : Service(), KoinComponent {
                     (startJob != null && ServiceState.runningService.value == RunningService.ROOT)) {
                     return START_STICKY
                 }
-                if (!ServiceState.setStarting(RunningService.ROOT)) {
+                val handoff = ModeHandoff.prepare(RunningService.ROOT,
+                    intent?.getBooleanExtra(ModeHandoff.EXTRA_ALLOW_HANDOFF, false) == true)
+                if (handoff == null) {
                     android.util.Log.d("RootTProxy", "ROOT START rejected before startup: connection owned or stopping")
                     stopSelf(startId)
                     return START_NOT_STICKY
@@ -217,15 +226,25 @@ class RootTProxyService : Service(), KoinComponent {
                 isStopping = false
                 startJob = serviceScope.launch {
                     rootMutex.withLock {
-                        if (!isStopping) startProxyLocked(isBootStart = intent?.getBooleanExtra(EXTRA_BOOT_START, false) == true)
+                        if (!isStopping) startProxyLocked(isBootStart = intent?.getBooleanExtra(EXTRA_BOOT_START, false) == true, handoff = handoff)
                     }
                 }
             }
             ACTION_STOP -> {
+                val handoffStop = if (intent.hasExtra(ModeHandoff.EXTRA_HANDOFF_STOP)) {
+                    ModeHandoff.acceptStop(intent.getStringExtra(ModeHandoff.EXTRA_HANDOFF_STOP), RunningService.ROOT)
+                        ?: run {
+                            if (ServiceState.connectionService == RunningService.ROOT || startJob?.isActive == true) return START_STICKY
+                            stopSelf(startId)
+                            return START_NOT_STICKY
+                        }
+                } else null
                 // Set synchronously (not inside the coroutine): a readiness probe
                 // in flight checks this flag and aborts at once instead of racing
                 // the queued stopProxy() below (VPN service parity).
                 if (ServiceState.connectionService !in listOf(RunningService.NONE, RunningService.ROOT)) {
+                    isStopping = true
+                    startJob?.cancel()
                     teardownCompleted?.complete(Unit)
                     stopSelf(startId)
                     return START_NOT_STICKY
@@ -233,16 +252,21 @@ class RootTProxyService : Service(), KoinComponent {
                 android.util.Log.d("RootTProxy", "ROOT STOP accepted pid=${android.os.Process.myPid()}")
                 needsTeardown = true // A cached STOP may address a daemon surviving this app process.
                 isStopping = true
+                daemonMonitorJob?.cancel()
+                startJob?.cancel()
                 ServiceState.setStopping(RunningService.ROOT)
                 // Snapshot the deferred armed by stop() so THIS teardown completes
                 // exactly the deferred its requester is awaiting (a newer stop()
                 // may have re-armed the volatile field in the meantime).
                 val completion = teardownCompleted
                 serviceScope.launch {
-                    stopProxy(completion)
-                    android.util.Log.d("RootTProxy", "ROOT STOP finished pid=${android.os.Process.myPid()}")
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    try {
+                        stopProxy(completion)
+                        android.util.Log.d("RootTProxy", "ROOT STOP finished pid=${android.os.Process.myPid()}")
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                        handoffStop?.completion?.complete(true)
+                    } finally { handoffStop?.completion?.complete(false) }
                 }
                 return START_NOT_STICKY
             }
@@ -251,12 +275,12 @@ class RootTProxyService : Service(), KoinComponent {
         return START_STICKY
     }
 
-    private suspend fun startProxyLocked(isBootStart: Boolean = false) {
+    private suspend fun startProxyLocked(isBootStart: Boolean = false, handoff: ModeHandoff? = null) {
         // The start command clears a stale stop flag synchronously in
         // onStartCommand. Never clear it here: a STOP may arrive while this
         // coroutine is queued on rootMutex.
         // Arm rollback after executable/config admission, before the first DNS/firewall change.
-        if (!ServiceState.setStarting(RunningService.ROOT)) return
+        if (handoff == null && !ServiceState.setStarting(RunningService.ROOT)) return
         var rootDaemonStarted = false
         try {
             // 0. Fail-closed profile gate (audit N01-services) BEFORE any system
@@ -362,6 +386,11 @@ class RootTProxyService : Service(), KoinComponent {
             coreManager.withRootExecutable { executable ->
                 executable.admit(runtimeYaml)
                 executable.checkConfig(runtimeYaml, cacheDir)
+                if (handoff != null && !handoff.claim(this) { isStopping }) {
+                    abortRootStart(getString(R.string.core_handoff_cancelled))
+                    return@withRootExecutable
+                }
+                if (isStopping) return@withRootExecutable
                 apiClientProvider.bindRuntime(settings.controllerPort, settings.controllerSecret)
                 rootDaemonStarted = true
                 needsTeardown = true
@@ -588,9 +617,9 @@ class RootTProxyService : Service(), KoinComponent {
             if (rootDaemonStarted) rollbackRootStart()
             throw e
         } catch (e: org.mihomet.app.core.AppException) {
-            failRootStart(rootDaemonStarted, getString(e.code.stringRes(), *e.args))
+            abortRootStart(getString(e.code.stringRes(), *e.args))
         } catch (e: Exception) {
-            failRootStart(rootDaemonStarted, getString(R.string.root_error, e.message ?: "null"))
+            abortRootStart(getString(R.string.root_error, e.message ?: "null"))
             e.printStackTrace()
         }
     }
@@ -629,11 +658,6 @@ class RootTProxyService : Service(), KoinComponent {
     private suspend fun failDaemonRestart(message: String) {
         rootMutex.withLock { if (!isStopping) rollbackRootStart() }
         if (!isStopping) updateNotification(message)
-    }
-
-    private fun failRootStart(rollback: Boolean, message: String) {
-        if (rollback) rollbackRootStart() else ServiceState.stopService(RunningService.ROOT)
-        updateNotification(message)
     }
 
     /**

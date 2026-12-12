@@ -224,7 +224,8 @@ class WidgetActionInstrumentedTest {
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    @Test fun modeSwitchTimeoutNeverStartsTheOtherServiceOrLeavesBusyUi() = runTest {
+    @Test fun modeSwitchDispatchesTargetAdmissionWithoutStoppingTheWorkingService() = runTest {
+        grantVpnConsent()
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             for (root in listOf(true, false)) {
@@ -248,8 +249,9 @@ class WidgetActionInstrumentedTest {
                     assertEquals(1, context.commands.size)
                     advanceTimeBy(10_001)
                     runCurrent()
-                    assertEquals("A teardown timeout launched a competing service", 1, context.commands.size)
-                    assertEquals(if (root) MihometVpnService.ACTION_STOP else RootTProxyService.ACTION_STOP,
+                    assertEquals("Only the target admission command may be dispatched", 1, context.commands.size)
+                    assertTrue(context.commands.single().getBooleanExtra(org.mihomet.app.core.ModeHandoff.EXTRA_ALLOW_HANDOFF, false))
+                    assertEquals(if (root) RootTProxyService.ACTION_START else MihometVpnService.ACTION_START,
                         context.commands.single().action)
                     assertEquals(active, ServiceState.runningService.value)
                     assertFalse(vm.uiState.value.isConnecting || vm.uiState.value.isDisconnecting)
@@ -292,6 +294,31 @@ class WidgetActionInstrumentedTest {
             instrumentation.waitForIdleSync()
             assertEquals(1, context.commands.size)
         } finally { instrumentation.runOnMainSync { tile.onDestroy() } }
+    }
+
+    private fun grantVpnConsent() {
+        val context = instrumentation.targetContext
+        val consent = android.net.VpnService.prepare(context) ?: return
+        androidx.test.core.app.ActivityScenario.launch(org.mihomet.app.ui.MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.startActivityForResult(consent, 614) }
+            fun find(node: android.view.accessibility.AccessibilityNodeInfo?, id: String): android.view.accessibility.AccessibilityNodeInfo? {
+                if (node == null) return null
+                if (node.viewIdResourceName == id && node.isEnabled) return node
+                for (index in 0 until node.childCount) find(node.getChild(index), id)?.let { return it }
+                return null
+            }
+            val deadline = android.os.SystemClock.elapsedRealtime() + 10_000
+            while (android.os.SystemClock.elapsedRealtime() < deadline && android.net.VpnService.prepare(context) != null) {
+                val root = instrumentation.uiAutomation.rootInActiveWindow
+                if (root?.packageName?.toString() == "com.android.vpndialogs") {
+                    find(root, "android:id/checkbox")?.takeIf { !it.isChecked }
+                        ?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                    find(root, "android:id/button1")?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                }
+                android.os.SystemClock.sleep(100)
+            }
+            assertNull("Mode dispatch requires actual VPN consent", android.net.VpnService.prepare(context))
+        }
     }
 
     private fun command(mode: RunningService, connect: Boolean) = Intent(MihometWidgetProvider.ACTION_WIDGET_TOGGLE)

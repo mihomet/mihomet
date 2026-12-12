@@ -22,6 +22,7 @@ import org.mihomet.app.R
 import org.mihomet.app.core.stringRes
 import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.CoreManager
+import org.mihomet.app.core.ModeHandoff
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.data.db.ProfileDao
@@ -66,7 +67,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
         @Volatile
         private var currentInstance: WeakReference<MihometVpnService>? = null
 
-        fun start(context: Context): Boolean {
+        fun start(context: Context, allowModeHandoff: Boolean = false): Boolean {
             if (VpnService.prepare(context) != null) {
                 android.util.Log.i("MihometVpn", "VPN START not dispatched: consent required")
                 stopWithoutConsent(context, Intent(context, MihometVpnService::class.java).setAction(ACTION_STOP))
@@ -74,6 +75,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             }
             val intent = Intent(context, MihometVpnService::class.java).apply {
                 action = ACTION_START
+                putExtra(ModeHandoff.EXTRA_ALLOW_HANDOFF, allowModeHandoff)
             }
             // Background callers need foreground delivery; the command handler acknowledges it.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -84,11 +86,16 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             return true
         }
 
-        fun stop(context: Context) {
+        fun stop(context: Context) = dispatchStop(context, null)
+
+        internal fun stopForHandoff(context: Context, id: String) = dispatchStop(context, id)
+
+        private fun dispatchStop(context: Context, handoffId: String?) {
             val intent = Intent(context, MihometVpnService::class.java).apply {
                 action = ACTION_STOP
+                if (handoffId != null) putExtra(ModeHandoff.EXTRA_HANDOFF_STOP, handoffId)
             }
-            if (VpnService.prepare(context) != null) {
+            if (handoffId == null && VpnService.prepare(context) != null) {
                 stopWithoutConsent(context, intent)
             } else {
                 context.startService(intent)
@@ -170,27 +177,39 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                     (startJob != null && ServiceState.runningService.value == org.mihomet.app.core.RunningService.VPN)) {
                     return START_STICKY
                 }
-                if (!ServiceState.setStarting(org.mihomet.app.core.RunningService.VPN)) {
+                val handoff = ModeHandoff.prepare(org.mihomet.app.core.RunningService.VPN,
+                    intent?.getBooleanExtra(ModeHandoff.EXTRA_ALLOW_HANDOFF, false) == true)
+                if (handoff == null) {
                     android.util.Log.d("MihometVpn", "VPN START rejected before startup: connection owned or stopping")
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
-                ownsSession = true
-                startJob = serviceScope.launch { startVpn() }
+                ownsSession = handoff.ownsState
+                startJob = serviceScope.launch { startVpn(handoff) }
             }
             ACTION_STOP -> {
+                val handoffStop = if (intent.hasExtra(ModeHandoff.EXTRA_HANDOFF_STOP)) {
+                    ModeHandoff.acceptStop(intent.getStringExtra(ModeHandoff.EXTRA_HANDOFF_STOP), org.mihomet.app.core.RunningService.VPN)
+                        ?: run {
+                            if (ServiceState.connectionService == org.mihomet.app.core.RunningService.VPN || startJob?.isActive == true) return START_STICKY
+                            stopSelf(startId)
+                            return START_NOT_STICKY
+                        }
+                } else null
                 if (isStopping) return START_NOT_STICKY
                 // Set synchronously (not inside the coroutine): a readiness probe
                 // in flight checks this flag and releases the start mutex at once,
                 // so the queued stopVpn() below never waits out the 15s budget.
                 if (ServiceState.connectionService !in listOf(org.mihomet.app.core.RunningService.NONE,
                         org.mihomet.app.core.RunningService.VPN)) {
-                    android.util.Log.d("MihometVpn", "VPN STOP rejected before teardown: connection owned")
+                    isStopping = true
+                    startJob?.cancel()
+                    android.util.Log.d("MihometVpn", "VPN preflight cancelled: connection owned")
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
                 ownsSession = true
-                stopOwnedSession()
+                stopOwnedSession(handoffStop)
                 return START_NOT_STICKY
             }
         }
@@ -221,14 +240,19 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     }
 
     @Synchronized
-    private fun stopOwnedSession() {
+    private fun stopOwnedSession(handoffStop: ModeHandoff.StopRequest? = null) {
         if (stopJob != null) return
         isStopping = true
         ServiceState.setStopping(org.mihomet.app.core.RunningService.VPN)
+        coreWatchdog.cancelRestart()
+        startJob?.cancel()
         stopJob = serviceScope.launch {
-            vpnMutex.withLock { stopVpn() }
-            stopForegroundNotification()
-            stopSelf()
+            try {
+                vpnMutex.withLock { stopVpn() }
+                stopForegroundNotification()
+                stopSelf()
+                handoffStop?.completion?.complete(true)
+            } finally { handoffStop?.completion?.complete(false) }
         }
     }
 
@@ -252,30 +276,16 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
      * The core watchdog restarts [startVpnInternal] directly once it has re-acquired
      * the mutex, so a user STOP/START issued during the backoff delay always wins.
      */
-    private suspend fun startVpn() {
+    private suspend fun startVpn(handoff: ModeHandoff) {
         vpnMutex.withLock {
-            if (!isStopping) startVpnInternal()
+            if (!isStopping) startVpnInternal(handoff)
         }
     }
 
-    private suspend fun startVpnInternal() {
+    private suspend fun startVpnInternal(handoff: ModeHandoff? = null) {
         android.util.Log.d("MihometVpn", "startVpnInternal() initiated")
         try {
-            if (!ServiceState.setStarting(org.mihomet.app.core.RunningService.VPN)) return
-            releaseVpnResources()
-            runCatching {
-                if (org.mihomet.app.core.root.RootShellManager.isRootAvailable()) {
-                    org.mihomet.app.core.root.RootShellManager.stopDaemon()
-                    // Clear leftover root firewall rules from a non-graceful root
-                    // session (audit §5a): root session settings are unknown here,
-                    // so teardown without IPv6
-                    runCatching {
-                        firewallManager.teardown(false)
-                    }
-                }
-            }
-            android.util.Log.d("MihometVpn", "cleanupVpnResources() done")
-
+            if (handoff == null && !ServiceState.setStarting(org.mihomet.app.core.RunningService.VPN)) return
             val settings = settingsRepository.settingsFlow.first().copy(controllerSecret = CoreConstants.generateRandomHexSecret())
             val selectedProfile = profileDao.getSelectedProfile()
 
@@ -366,6 +376,26 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             coreManager.withBundledExecutable { executable ->
                 executable.admit(runtimeYaml)
                 executable.checkConfig(runtimeYaml, vpnRunDir)
+
+                if (handoff != null && !handoff.claim(this) { isStopping }) {
+                    abortStart(getString(R.string.core_handoff_cancelled))
+                    return@withBundledExecutable
+                }
+                if (isStopping) return@withBundledExecutable
+                ownsSession = true
+                releaseVpnResources()
+                runCatching {
+                    if (org.mihomet.app.core.root.RootShellManager.isRootAvailable()) {
+                        org.mihomet.app.core.root.RootShellManager.stopDaemon()
+                        // Clear leftover root firewall rules from a non-graceful root
+                        // session (audit §5a): root session settings are unknown here,
+                        // so teardown without IPv6
+                        runCatching {
+                            firewallManager.teardown(false)
+                        }
+                    }
+                }
+                android.util.Log.d("MihometVpn", "cleanupVpnResources() done")
 
                 // "Settings" button in the system VPN dialog opens our app (CMFA/FlClash pattern)
                 val configureIntent = android.app.PendingIntent.getActivity(
@@ -530,7 +560,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     }
 
     private fun releaseVpnResources() {
-        apiClientProvider.clearRuntime()
+        if (ownsSession) apiClientProvider.clearRuntime()
         mihomoProcess?.let { proc ->
             proc.destroy()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

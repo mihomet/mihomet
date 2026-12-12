@@ -562,4 +562,5 @@
     <string name="core_identity_mismatch">The running core could not be matched to the verified executable. The connection was refused.</string>
     <string name="core_profile_rejected">The verified core refused this feature profile during validation. Review the profile settings; the connection was not started.</string>
     <string name="conv_native_contract_rejected">Native feature contract rejected at %1$s. Check capability requirements, observer settings, costs, fallback and subject identities.</string>
+    <string name="core_handoff_cancelled">Mode change cancelled. The active connection was kept until the target configuration was admitted.</string>
 </resources>
