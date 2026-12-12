@@ -12,6 +12,8 @@ import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--label', required=True)
+parser.add_argument('--evidence-dir', default='work/app-core-android-integration')
+parser.add_argument('--reference-inputs', action='store_true', help='Hash existing APK/SO inputs without duplicating bytes')
 parser.add_argument('command', nargs=argparse.REMAINDER)
 args = parser.parse_args()
 assert args.label and all(c.isalnum() or c in '-_' for c in args.label)
@@ -24,7 +26,9 @@ try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError: raise SystemExit('Shared resource lock is busy; no phase started')
 affinity = sorted(os.sched_getaffinity(0))[:2]
 os.sched_setaffinity(0, affinity)
-base = repo/'work/app-core-android-integration'/('phase-'+args.label)
+evidence_dir = (repo/args.evidence_dir).resolve()
+assert evidence_dir.is_relative_to(repo/'work')
+base = evidence_dir/('phase-'+args.label)
 base.mkdir(parents=True, exist_ok=False)
 
 def sha(path):
@@ -43,8 +47,8 @@ for part in command:
     path = Path(part)
     if part.endswith(('.apk', '.so')) and path.is_file():
         target = base/(str(len(artifacts))+'-'+path.name)
-        shutil.copy2(path, target)
-        artifacts.append({'path': str(path.resolve()), 'saved': str(target), 'sha256': sha(target), 'bytes': target.stat().st_size})
+        if not args.reference_inputs: shutil.copy2(path, target)
+        artifacts.append({'path': str(path.resolve()), 'saved': None if args.reference_inputs else str(target), 'sha256': sha(path), 'bytes': path.stat().st_size})
 env = {k: v for k, v in os.environ.items() if not k.startswith('KEYSTORE_') and k not in ['KEY_ALIAS', 'KEY_PASSWORD']}
 env['JAVA_HOME'] = '/home/misha/.jdks/jdk-21'
 env['PATH'] = env['JAVA_HOME']+'/bin:'+env.get('PATH', '')

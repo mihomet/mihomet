@@ -91,4 +91,54 @@ class MemoryGuardTest(unittest.TestCase):
                 self.assertEqual(kib, scope['memory_samples'][0]['PssKiB'])
                 self.assertTrue((Path(output)/'host-memory.json').is_file())
 
+
+class OwnedWifiInterruptionTest(unittest.TestCase):
+    def test_identity_checked_commands_restore_wifi_even_after_capture_failure(self):
+        import json
+        import tempfile
+        import threading
+        function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'interrupt_owned_wifi')
+        for fail_during in [False, True]:
+            calls = []
+            def adb(*argv, **kwargs):
+                calls.append(argv)
+                if argv == ('shell', 'cmd', 'wifi', 'help'): self.assertFalse(kwargs['check'])
+                if fail_during and argv == ('shell', 'dumpsys', 'connectivity') and ('shell', 'cmd', 'wifi', 'set-wifi-enabled', 'disabled') in calls:
+                    raise RuntimeError('capture control failure')
+                return types.SimpleNamespace(returncode=0, stdout='set-wifi-enabled enabled|disabled' if argv == ('shell', 'cmd', 'wifi', 'help') else 'owned guest evidence')
+            with tempfile.TemporaryDirectory() as directory:
+                scope = {'relay': types.SimpleNamespace(lock=threading.Lock(), records=[{'nonce': 'interrupt-ready'}]),
+                    'network_stop': types.SimpleNamespace(wait=lambda seconds: False, is_set=lambda: False), 'network_restored': True,
+                    'network_errors': [], 'output': Path(directory), 'adb': adb, 'json': json, 'time': __import__('time'),
+                    'serial': 'emulator-5580', 'process': types.SimpleNamespace(pid=234), 'start_ticks': '567'}
+                exec(compile(ast.Module(body=[function], type_ignores=[]), '<owned-wifi>', 'exec'), scope)
+                scope['interrupt_owned_wifi']()
+                self.assertEqual(('shell', 'cmd', 'wifi', 'set-wifi-enabled', 'disabled'), calls[3])
+                self.assertEqual(('shell', 'cmd', 'wifi', 'set-wifi-enabled', 'enabled'), calls[-1])
+                self.assertEqual(fail_during, bool(scope['network_errors']))
+                self.assertTrue(scope['network_restored'])
+
+    def test_missing_app_ack_times_out_without_any_network_toggle(self):
+        import json
+        import tempfile
+        import threading
+        function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'interrupt_owned_wifi')
+        calls = []
+        def adb(*argv, **kwargs):
+            calls.append(argv)
+            return types.SimpleNamespace(returncode=1, stdout='')
+        clock = iter([0, 31])
+        with tempfile.TemporaryDirectory() as directory:
+            scope = {'relay': types.SimpleNamespace(lock=threading.Lock(), records=[{'nonce': 'interrupt-ready'}]),
+                'network_stop': types.SimpleNamespace(wait=lambda seconds: False, is_set=lambda: False),
+                'network_restored': True, 'network_errors': [], 'output': Path(directory), 'adb': adb,
+                'time': types.SimpleNamespace(monotonic=lambda: next(clock)), 'json': json,
+                'serial': 'emulator-5580', 'process': types.SimpleNamespace(pid=234), 'start_ticks': '567'}
+            exec(compile(ast.Module(body=[function], type_ignores=[]), '<owned-wifi-ack>', 'exec'), scope)
+            scope['interrupt_owned_wifi']()
+            self.assertEqual(1, len(calls))
+            self.assertEqual(('shell', 'test', '-f', '/sdcard/Android/data/org.mihomet.app/files/vpn-direct-routing/interrupt-armed'), calls[0])
+            self.assertTrue(scope['network_restored'])
+            self.assertIn('did not acknowledge', scope['network_errors'][0])
+
 if __name__ == '__main__': unittest.main()
