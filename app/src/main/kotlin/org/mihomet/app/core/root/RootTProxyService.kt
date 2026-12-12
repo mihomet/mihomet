@@ -45,6 +45,7 @@ import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.firewall.FirewallManager
 import org.mihomet.app.data.db.ProfileDao
+import org.mihomet.app.data.preferences.AppSettings
 import org.mihomet.app.data.preferences.SettingsRepository
 import org.mihomet.app.data.subs.ProfileValidation
 import org.mihomet.app.ui.MainActivity
@@ -265,7 +266,8 @@ class RootTProxyService : Service(), KoinComponent {
             //    profile without any routing source must never start the core.
             //    Only the first launch without any profile
             //    (selectedProfile == null) may use the default.
-            val settings = settingsRepository.settingsFlow.first().copy(controllerSecret = CoreConstants.generateRandomHexSecret())
+            val session = RootSessionConfig.capture(settingsRepository.settingsFlow)
+            val settings = session.settings
             val selectedProfile = profileDao.getSelectedProfile()
 
             val rawYaml = if (selectedProfile != null) {
@@ -452,7 +454,7 @@ class RootTProxyService : Service(), KoinComponent {
                 }
                 activeNotificationContent = statusContent
                 updateNotification(content = statusContent, title = profileLabel)
-                registerNetworkTracker()
+                registerNetworkTracker(settings)
                 registerScreenStateReceiver()
                 startSpeedUpdates()
 
@@ -543,8 +545,9 @@ class RootTProxyService : Service(), KoinComponent {
                                 val saved = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
                                 check(saved.isSuccess)
                                 coreManager.withRootExecutable { executable ->
-                                    val restartSettings = settingsRepository.settingsFlow.first().copy(controllerSecret = CoreConstants.generateRandomHexSecret())
-                                    val restartYaml = ConfigGenerator.generateRuntimeConfig(saved.out.joinToString("\n"), restartSettings)
+                                    val restart = session.restart(saved.out.joinToString("\n"))
+                                    val restartSettings = restart.settings
+                                    val restartYaml = restart.yaml
                                     executable.admit(restartYaml)
                                     executable.checkConfig(restartYaml, cacheDir)
                                     val tempConfig = File(cacheDir, "root-restart-${java.util.UUID.randomUUID()}.yaml")
@@ -887,7 +890,7 @@ class RootTProxyService : Service(), KoinComponent {
         return runCatching { cm.getLinkProperties(network)?.interfaceName }.getOrNull()
     }
 
-    private fun registerNetworkTracker() {
+    private fun registerNetworkTracker(settings: AppSettings) {
         val registration = synchronized(networkTrackerLock) {
             if (networkCallback != null || networkRegistering) return
             networkRegistering = true
@@ -922,7 +925,7 @@ class RootTProxyService : Service(), KoinComponent {
                     networkSelectionGeneration++
                     RootNetworkChange(registration, networkSelectionGeneration, selected)
                 }
-                serviceScope.launch { applyNetworkChange(change) }
+                serviceScope.launch { applyNetworkChange(change, settings) }
             }
 
             fun updateKnownNetwork(network: Network, capabilities: NetworkCapabilities?) {
@@ -1051,14 +1054,9 @@ class RootTProxyService : Service(), KoinComponent {
                 networkCallback != null
         }
 
-    private suspend fun applyNetworkChange(change: RootNetworkChange) {
+    private suspend fun applyNetworkChange(change: RootNetworkChange, settings: AppSettings) {
         networkUpdateMutex.withLock networkUpdate@{
             if (!isCurrentNetworkChange(change)) return@networkUpdate
-            val settings = if (change.network != null) {
-                runCatching { settingsRepository.settingsFlow.first() }.getOrNull()
-            } else {
-                null
-            }
             val interfaceName = change.network?.let { resolvePhysicalInterface(it) }
             rootMutex.withLock rootLock@{
                 if (!isCurrentNetworkChange(change) || isStopping || !ServiceState.isRunning.value) {
@@ -1066,7 +1064,7 @@ class RootTProxyService : Service(), KoinComponent {
                 }
                 // Never leave the previous network's policy table in place when
                 // the new network is unknown or its LinkProperties are not ready.
-                val result = if (change.network == null || interfaceName == null || settings == null) {
+                val result = if (change.network == null || interfaceName == null) {
                     firewallManager.clearCoreRouting()
                 } else {
                     firewallManager.refreshCoreRouting(

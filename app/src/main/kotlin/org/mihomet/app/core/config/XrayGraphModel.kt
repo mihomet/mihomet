@@ -27,7 +27,11 @@ internal data class XrayGraphModel(
             val declaration = observatories[least["observatory"]] as? Map<*, *>
             val entries = ((declaration?.get("subject-map") as? Map<*, *>)?.get("entries") as? List<*>).orEmpty()
             val selected = (least["selector"] as? List<*>)?.filterIsInstance<String>().orEmpty()
-            return entries.filterIsInstance<Map<*, *>>().filter { e -> selected.any(e["tag"].toString()::startsWith) }
+            val observed = (declaration?.get("subject-selector") as? List<*>)?.filterIsInstance<String>().orEmpty()
+            return entries.filterIsInstance<Map<*, *>>().filter { entry ->
+                val tag = entry["tag"] as? String ?: return@filter false
+                observed.any(tag::startsWith) && selected.any(tag::startsWith)
+            }
                 .mapNotNull { it["proxy"] as? String }.toSet()
         }
         val children = (group?.get("proxies") as? List<*>).orEmpty().map { it.toString() }

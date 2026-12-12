@@ -40,7 +40,12 @@ controller report against CLI discovery. Bundled launch also checks the actual
 child inode; root launch records inode and process start time. Root STOP checks
 that receipt before each signal and retains a path-only compatibility branch for
 sessions started by the earlier client. It performs no pattern-based cleanup.
-Watchdog and temporary-probe launches perform fresh admission. Capability failures
+Watchdog and temporary-probe launches perform fresh admission. Root watchdog
+regeneration retains the active session's settings snapshot and rotates only the
+controller secret, so listeners keep matching the installed firewall. Physical-network
+routing refresh uses that same snapshot's IPv6 setting while resolving the current
+interface. A full stop/start, including an accepted core-update restart, captures new
+preferences and rebuilds both listeners and firewall. Capability failures
 cannot select last-good; a legitimately selected last-good config is regenerated
 with current settings and passes the same executable gates.
 
@@ -65,7 +70,9 @@ DIRECT/REJECT leaves retain independent identities. Runtime aliases are bounded
 to 256 UTF-8 bytes; source tags remain unchanged. Multiple expanded users/servers,
 conflicting declarations and unresolved identities refuse the full native mapping.
 
-Observer and balancer prefix selectors remain separate. Overlapping pools,
+Observer and balancer prefix selectors remain separate. A native balancer's leaf
+membership is their intersection; only those actual members are hidden from the
+main manual selector. Unobserved and observer-only leaves remain selectable. Overlapping pools,
 multiple balancers sharing one observer, ordered substring/Go-regexp costs,
 zero/auto values, expected, baselines, maxRTT, tolerance and explicit fallback
 pass through the finite contract. The app does not execute Java regexes to
