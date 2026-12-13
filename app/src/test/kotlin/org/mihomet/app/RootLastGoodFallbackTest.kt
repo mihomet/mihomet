@@ -62,7 +62,8 @@ class RootLastGoodFallbackTest {
         // Sanity: the stale values really are inside the last-good file, i.e. the
         // test fails if the fallback ever skips the regeneration step.
         val stale = Yaml().load<Map<String, Any>>(lastGoodYaml)
-        assertEquals(7893, stale["tproxy-port"])
+        assertNull(stale["tproxy-port"])
+        assertEquals("7893", ((stale["listeners"] as List<Map<String, Any>>).single())["port"])
         assertEquals("127.0.0.1:1053", (stale["dns"] as Map<String, Any>)["listen"])
 
         // Session N+1: the user changed the ports, then the profile broke — the
@@ -82,11 +83,10 @@ class RootLastGoodFallbackTest {
 
         val parsed = Yaml().load<Map<String, Any>>(fallbackYaml)
         // Ports the firewall is built from → the core MUST listen on the same ones.
-        assertEquals(
-            "tproxy-port must match the CURRENT settings the firewall rules are built from",
-            7999,
-            parsed["tproxy-port"]
-        )
+        assertNull("implicit TProxy listener must stay disabled", parsed["tproxy-port"])
+        val tproxyListener = (parsed["listeners"] as List<Map<String, Any>>).single()
+        assertEquals("TProxy listener must match the CURRENT firewall port", "7999", tproxyListener["port"])
+        assertEquals("127.0.0.1", tproxyListener["listen"])
         assertEquals(
             "dns.listen must match the CURRENT dns port (redirect target)",
             "127.0.0.1:2053",
@@ -138,9 +138,10 @@ class RootLastGoodFallbackTest {
         // Defensive: even if the last-good file was tampered with (or written by an
         // older app version) and carries a local listener / permissive keys, the
         // root-mode regeneration must sanitize them exactly like the normal start
-        // path does. (A profile-owned `tun:` block is preserved by the generator in
-        // root mode — pre-existing parity for both paths, out of F13 scope.)
+        // path does. A legacy implicit TProxy port must not coexist with the new listeners.
         val tamperedLastGood = """
+            tproxy-port: 7893
+            tun: {enable: true}
             mixed-port: 7890
             port: 8080
             socks-port: 7891
@@ -156,6 +157,7 @@ class RootLastGoodFallbackTest {
             tunFd = null
         )
         val parsed = Yaml().load<Map<String, Any>>(fallbackYaml)
+        assertNull(parsed["tun"])
         assertNull("Root mode must strip mixed-port from the fallback config", parsed["mixed-port"])
         assertNull("Root mode must strip port from the fallback config", parsed["port"])
         assertNull("Root mode must strip socks-port from the fallback config", parsed["socks-port"])
@@ -163,7 +165,8 @@ class RootLastGoodFallbackTest {
         assertEquals("bind-address must be forced back to loopback", "127.0.0.1", parsed["bind-address"])
         assertEquals("external-controller must be rebuilt from settings", "127.0.0.1:9099", parsed["external-controller"])
         org.junit.Assert.assertNotEquals("secret must be rebuilt from settings", "tampered", parsed["secret"])
-        assertEquals("tproxy-port must be rebuilt from settings", 7999, parsed["tproxy-port"])
+        assertNull(parsed["tproxy-port"])
+        assertEquals("7999", ((parsed["listeners"] as List<Map<String, Any>>).single())["port"])
         assertTrue("Routing content must survive the regeneration", (parsed["proxies"] as List<*>).isNotEmpty())
     }
 }

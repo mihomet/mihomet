@@ -7,8 +7,12 @@ import java.security.SecureRandom
  */
 object CoreConstants {
 
+    // Loopback addresses shared by generated listeners, controller and firewall routing.
+    const val LOOPBACK_IPV4 = "127.0.0.1"
+    const val LOOPBACK_IPV6 = "::1"
+
     // External controller / API
-    const val DEFAULT_CONTROLLER_HOST = "127.0.0.1"
+    const val DEFAULT_CONTROLLER_HOST = LOOPBACK_IPV4
     const val DEFAULT_MIXED_PORT = 7890
     const val DEFAULT_TPROXY_PORT = 7893
     const val DEFAULT_REDIR_PORT = 7892

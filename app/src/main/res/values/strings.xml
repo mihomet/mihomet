@@ -443,7 +443,8 @@
     <string name="root_notification_starting">Starting Root TProxy...</string>
     <string name="root_running">Running (%1$s)</string>
     <string name="root_error">Error: %1$s</string>
-    <string name="root_error_timeout">Core did not respond within 15 seconds</string>
+    <string name="core_root_port_conflict">Choose valid, distinct ports for TProxy, DNS and the controller in Settings.</string>
+    <string name="root_error_timeout">The core controller or a required TCP or UDP TProxy listener is unavailable.</string>
     <string name="root_last_good_used">Profile is broken — running the last working configuration (%1$s)</string>
     <string name="profiles_subscription_undecryptable">Could not decrypt the subscription data — the encryption key is unavailable or was replaced. Please add the subscription again.</string>
     <string name="profiles_encrypt_failed">Could not encrypt subscription data — key unavailable</string>

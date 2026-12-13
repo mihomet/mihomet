@@ -219,7 +219,7 @@ class NftablesEngine : FirewallEngine {
                 ""
             }
             val ipv6TproxyRule = if (ipv6Enabled) {
-                "        meta nfproto ipv6 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV6} tproxy to :$tproxyPort accept"
+                "        meta nfproto ipv6 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV6} tproxy ip6 to [${CoreConstants.LOOPBACK_IPV6}]:$tproxyPort accept"
             } else {
                 ""
             }
@@ -274,7 +274,7 @@ class NftablesEngine : FirewallEngine {
                 appendLine("        type filter hook prerouting priority mangle; policy accept;")
                 appendLine("        meta mark ${CoreConstants.CORE_ROUTING_MARK} accept")
                 appendLine("        jump bypass")
-                appendLine("        meta nfproto ipv4 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV4} tproxy to :$tproxyPort accept")
+                appendLine("        meta nfproto ipv4 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV4} tproxy ip to ${CoreConstants.LOOPBACK_IPV4}:$tproxyPort accept")
                 if (ipv6TproxyRule.isNotBlank()) {
                     appendLine(ipv6TproxyRule)
                 }

@@ -3,6 +3,7 @@ package org.mihomet.app.core.config
 import org.mihomet.app.core.AppErrorCode
 import org.mihomet.app.core.AppException
 import org.mihomet.app.core.CoreConstants
+import org.mihomet.app.core.root.TProxyBinding
 import org.mihomet.app.core.dns.DnsCategory
 import org.mihomet.app.core.dns.DnsPresets
 import org.mihomet.app.data.preferences.AppSettings
@@ -187,6 +188,12 @@ object ConfigGenerator {
             }
         }
 
+        // Profile and override-patch listeners are never allowed to reach runtime config.
+        // Root mode installs only its own loopback-bound transparent listeners below.
+        configMap.remove("listeners")
+        configMap.remove("tproxy-port")
+        configMap.remove("redir-port")
+
         // Standard ports & controllers
         // Security: no unauthenticated local proxy listener. All phone traffic enters
         // via TUN (VPN) or tproxy/redir (root); a mixed-port on 127.0.0.1 would let any
@@ -195,20 +202,26 @@ object ConfigGenerator {
         configMap.remove("port")
         configMap.remove("socks-port")
         if (forProbe) {
-            configMap.remove("tproxy-port")
-            configMap.remove("redir-port")
             configMap.remove("routing-mark")
             configMap.remove("tun")
         } else if (tunFd == null || tunFd < 0) {
-            // Root mode can use TProxy and Redir, and SO_MARK for iptables loop prevention
-            configMap["tproxy-port"] = settings.tproxyPort
-            configMap["redir-port"] = CoreConstants.DEFAULT_REDIR_PORT
+            // TPROXY receives packets whose original destination is not a local address.
+            // The transparent listener must therefore be looked up at loopback explicitly
+            // by the firewall's --on-ip / nft `tproxy to` target, while bind-address stays
+            // loopback so this unauthenticated listener is never exposed on LAN interfaces.
+            val binding = TProxyBinding(settings.tproxyPort, settings.ipv6Enabled)
+            if (!binding.validPorts(settings.dnsPort, settings.controllerPort)) {
+                throw AppException(AppErrorCode.CORE_ROOT_PORT_CONFLICT)
+            }
+            configMap["listeners"] = binding.listeners()
+            // REDIR is optional. Never let its fixed fallback port compete with a configured service.
+            if (CoreConstants.DEFAULT_REDIR_PORT !in listOf(settings.tproxyPort, settings.dnsPort, settings.controllerPort)) {
+                configMap["redir-port"] = CoreConstants.DEFAULT_REDIR_PORT
+            }
             configMap["routing-mark"] = CoreConstants.CORE_ROUTING_MARK
             configMap.remove("tun")
         } else {
             // Non-root VPN mode: SO_MARK and TProxy/Redir require CAP_NET_ADMIN (not available in non-root)
-            configMap.remove("tproxy-port")
-            configMap.remove("redir-port")
             configMap.remove("routing-mark")
             // Opt-in HTTP proxy through the VPN profile (CMFA/FlClash setHttpProxy
             // pattern): vpnHttpProxy re-exposes the mixed-port listener that is
@@ -227,7 +240,7 @@ object ConfigGenerator {
             }
         }
         configMap["allow-lan"] = false
-        configMap["bind-address"] = "127.0.0.1"
+        configMap["bind-address"] = CoreConstants.LOOPBACK_IPV4
         configMap["mode"] = settings.proxyMode.apiValue
         configMap["log-level"] = settings.overrideLogLevel.takeIf { ProfileOverrides.isValidLogLevel(it) }
             ?: ProfileOverrides.DEFAULT_LOG_LEVEL
@@ -428,7 +441,7 @@ object ConfigGenerator {
         configMap["rules"] = rulesList
 
         // TUN configuration for non-root VpnService
-        if (tunFd != null && tunFd >= 0) {
+        if (!forProbe && tunFd != null && tunFd >= 0) {
             val tunMap = mutableMapOf<String, Any>(
                 "enable" to true,
                 // Sanitized: only gvisor/system/mixed survive, garbage falls back to gvisor
@@ -485,6 +498,7 @@ object ConfigGenerator {
         }
         return dst
     }
+
     private fun availableGroupName(base: String, occupied: Set<String>): String =
         generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base ($it)" }.first { it !in occupied }
 

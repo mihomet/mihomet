@@ -78,7 +78,7 @@ class RootTProxyService : Service(), KoinComponent {
         /** Total budget for the core REST API readiness gate after the daemon spawns. */
         private const val CORE_READINESS_TIMEOUT_MS = 15_000L
 
-        /** Per-probe cap so a hanging /version call cannot stretch the readiness budget. */
+        /** Per-probe cap so a hanging /proxies call cannot stretch the readiness budget. */
         private const val CORE_READINESS_PROBE_TIMEOUT_MS = 2_000L
 
         /** Interval between core REST API readiness probes. */
@@ -292,6 +292,7 @@ class RootTProxyService : Service(), KoinComponent {
             //    (selectedProfile == null) may use the default.
             val session = RootSessionConfig.capture(settingsRepository.settingsFlow)
             val settings = session.settings
+            val binding = TProxyBinding(settings.tproxyPort, settings.ipv6Enabled)
             val selectedProfile = profileDao.getSelectedProfile()
 
             val rawYaml = if (selectedProfile != null) {
@@ -353,12 +354,12 @@ class RootTProxyService : Service(), KoinComponent {
                 android.util.Log.w("RootTProxy", "Profile YAML is broken, starting with last known-good config", e)
                 profileBroken = true
                 // Consistency (external audit F13): the last-good YAML was generated
-                // under the settings of a PREVIOUS session — tproxy-port, dns.listen,
+                // under the settings of a PREVIOUS session — the TProxy listener and port, dns.listen,
                 // controller port/secret may have changed since — while the firewall
                 // in step 5 is built from the CURRENT settings. Re-run the last-good
                 // content through the ConfigGenerator (tunFd = null → root mode) so
                 // every app-managed mandatory key is rebuilt on top of it from the
-                // current settings: tproxy-port/redir-port/routing-mark,
+                // current settings: TProxy listener/redir-port/routing-mark,
                 // external-controller + secret, dns.listen + nameservers,
                 // allow-lan/bind-address, mode/log-level — the core listeners and the
                 // netfilter rules can then never disagree on ports. Root mode also
@@ -417,7 +418,17 @@ class RootTProxyService : Service(), KoinComponent {
                 RootShellManager.startDaemon(CoreConstants.ROOT_CONFIG_PATH, executable.path, executable.identity).getOrThrow()
                 rootDaemonStarted = true
 
-                // 5. Setup netfilter firewall rules. Android can keep policy tables
+                // 5. A named listener may fail while /proxies already reports GLOBAL. Do not
+                // redirect packets until this daemon owns every configured TCP and UDP socket.
+                if (!awaitCoreReadiness(binding)) {
+                    if (!isStopping) abortRootStart(getString(R.string.root_error_timeout))
+                    return@withRootExecutable
+                }
+                if (isStopping) return@withRootExecutable
+                executable.verifyController(apiClientProvider.awaitCurrent())
+                if (isStopping) return@withRootExecutable
+
+                // 6. Setup netfilter firewall rules. Android can keep policy tables
                 // for both Wi-Fi and cellular; bind the initial lookup to the same
                 // physical interface selected by ConnectivityManager. Re-read after
                 // bootstrap: Wi-Fi/mobile may have changed during the core copy/start.
@@ -434,34 +445,13 @@ class RootTProxyService : Service(), KoinComponent {
                     preferredInterface = preferredInterface
                 ).getOrThrow()
 
-                // 6. Readiness gate: a PID from nohup proves nothing — the core may die
-                // on an invalid config moments later, and a spawned process alone must
-                // not report "connected" (audit F11). Only a REST /version answer means
-                // the daemon is actually usable.
-                android.util.Log.d("RootTProxy", "Waiting for core readiness (REST API /version)")
-                if (!awaitCoreReadiness()) {
-                    if (isStopping) {
-                        // A user stop is in flight and owns the teardown — stay silent.
-                        android.util.Log.d("RootTProxy", "Readiness aborted: stop pending")
-                        return@withRootExecutable
-                    }
-                    android.util.Log.e(
-                        "RootTProxy",
-                        "Core did not answer the REST API within ${CORE_READINESS_TIMEOUT_MS / 1000}s — rolling back"
-                    )
-                    // Full rollback: daemon, firewall rules, Private DNS / OEM chains.
-                    rollbackRootStart()
-                    updateNotification(getString(R.string.root_error, getString(R.string.root_error_timeout)))
+                // Interface discovery and firewall setup can take time. Recheck before publishing.
+                if (isStopping) return@withRootExecutable
+                if (!isDaemonReady(binding)) {
+                    if (!isStopping) abortRootStart(getString(R.string.root_error_timeout))
                     return@withRootExecutable
                 }
-                if (isStopping) {
-                    // Core became ready but a stop was requested meanwhile — the
-                    // stopProxy() teardown owns the state now; do not resurrect it.
-                    android.util.Log.d("RootTProxy", "Core ready but stop pending — aborting start")
-                    return@withRootExecutable
-                }
-
-                executable.verifyController(apiClientProvider.awaitCurrent())
+                if (isStopping) return@withRootExecutable
                 if (!ServiceState.setReady(RunningService.ROOT)) return@withRootExecutable
                 // Persist the mode as the autostart signal: the BootReceiver starts this
                 // service on the next boot only when the daemon + firewall have started
@@ -508,7 +498,7 @@ class RootTProxyService : Service(), KoinComponent {
                     var unreadySinceMillis: Long? = null
                     while (isActive && !isStopping && ServiceState.runningService.value == RunningService.ROOT) {
                         kotlinx.coroutines.delay(10_000)
-                        val ready = isDaemonReady()
+                        val ready = isDaemonReady(binding)
                         if (isStopping) break
                         if (ready) {
                             rootMutex.withLock {
@@ -586,12 +576,12 @@ class RootTProxyService : Service(), KoinComponent {
                                     } finally { tempConfig.delete() }
                                     apiClientProvider.bindRuntime(restartSettings.controllerPort, restartSettings.controllerSecret)
                                     RootShellManager.startDaemon(CoreConstants.ROOT_CONFIG_PATH, executable.path, executable.identity).getOrThrow()
-                                    check(awaitCoreReadiness())
+                                    check(awaitCoreReadiness(binding))
                                     executable.verifyController(apiClientProvider.awaitCurrent())
                                 }
                             }
                         }
-                        if (!isStopping && awaitCoreReadiness()) {
+                        if (!isStopping && awaitCoreReadiness(binding)) {
                             rootMutex.withLock {
                                 if (!isStopping && ServiceState.runningService.value == RunningService.ROOT) {
                                     ServiceState.setReady(RunningService.ROOT)
@@ -624,30 +614,25 @@ class RootTProxyService : Service(), KoinComponent {
         }
     }
 
-    /**
-     * Polls the core REST API (`GET /proxies`) until the profile is loaded, a stop is
-     * requested, or [CORE_READINESS_TIMEOUT_MS] elapses. Root mode has no TUN
-     * fd to verify, but its profile proxy map must be published before use. The
-     * controller host/port and secret come from [apiClientProvider], which
-     * mirrors the settings the runtime config was generated with.
-     */
-    private suspend fun awaitCoreReadiness(): Boolean {
+    /** Readiness follows the captured routing session, including after a watchdog restart. */
+    private suspend fun awaitCoreReadiness(binding: TProxyBinding): Boolean {
         val deadline = SystemClock.elapsedRealtime() + CORE_READINESS_TIMEOUT_MS
         while (!isStopping) {
+            if (isDaemonReady(binding)) return true
             if (!RootShellManager.isDaemonRunning()) return false
-            if (isDaemonReady()) return true
             if (SystemClock.elapsedRealtime() >= deadline) break
             kotlinx.coroutines.delay(CORE_READINESS_INTERVAL_MS)
         }
         return false
     }
 
-    private suspend fun isDaemonReady(): Boolean {
-        if (!RootShellManager.isDaemonRunning()) return false
+    private suspend fun isDaemonReady(binding: TProxyBinding): Boolean {
         return try {
-            withTimeoutOrNull(CORE_READINESS_PROBE_TIMEOUT_MS) {
+            val owner = RootShellManager.daemonOwnershipMarker() ?: return false
+            val loaded = withTimeoutOrNull(CORE_READINESS_PROBE_TIMEOUT_MS) {
                 apiClientProvider.awaitCurrent().hasLoadedProxyMap()
             } ?: false
+            loaded && !isStopping && RootShellManager.ownsTproxyListeners(owner, binding)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
