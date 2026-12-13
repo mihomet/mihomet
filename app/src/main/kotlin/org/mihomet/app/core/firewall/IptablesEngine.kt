@@ -405,8 +405,9 @@ class IptablesEngine : FirewallEngine {
             add("$tool -t mangle -N MIHOMET_PREROUTING 2>/dev/null || $tool -t mangle -F MIHOMET_PREROUTING")
             add("$tool -t mangle -A MIHOMET_PREROUTING -m mark --mark ${CoreConstants.CORE_ROUTING_MARK} -j ACCEPT")
             add("$tool -t mangle -A MIHOMET_PREROUTING -j MIHOMET_BYPASS")
-            add("$tool -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-port $tproxyPort --tproxy-mark $tproxyMark")
-            add("$tool -t mangle -A MIHOMET_PREROUTING -p udp -j TPROXY --on-port $tproxyPort --tproxy-mark $tproxyMark")
+            val listenerAddress = if (tool == "ip6tables") CoreConstants.LOOPBACK_IPV6 else CoreConstants.LOOPBACK_IPV4
+            add("$tool -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-ip $listenerAddress --on-port $tproxyPort --tproxy-mark $tproxyMark")
+            add("$tool -t mangle -A MIHOMET_PREROUTING -p udp -j TPROXY --on-ip $listenerAddress --on-port $tproxyPort --tproxy-mark $tproxyMark")
         }
 
         /** Attach the user chains to the built-in OUTPUT / PREROUTING hooks. */

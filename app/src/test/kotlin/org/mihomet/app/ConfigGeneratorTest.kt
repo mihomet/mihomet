@@ -33,7 +33,7 @@ class ConfigGeneratorTest {
     fun `temporary probe opens only the authenticated controller and needs no root`() {
         val parsed = Yaml().load<Map<String, Any>>(ConfigGenerator.generateProbeConfig(sampleYaml,
             AppSettings(controllerPort = 19098, controllerSecret = "fixture-secret", vpnHttpProxy = true)))
-        for (key in listOf("tun", "tproxy-port", "redir-port", "routing-mark", "mixed-port", "port", "socks-port")) {
+        for (key in listOf("tun", "listeners", "tproxy-port", "redir-port", "routing-mark", "mixed-port", "port", "socks-port")) {
             assertFalse("Probe must not inherit $key", parsed.containsKey(key))
         }
         assertFalse((parsed["dns"] as Map<*, *>).containsKey("listen"))
@@ -43,7 +43,7 @@ class ConfigGeneratorTest {
 
     @Test
     @Suppress("UNCHECKED_CAST")
-    fun `test config generator injects routing-mark and tproxy port`() {
+    fun `config generator injects routing mark and loopback TProxy listener`() {
         val settings = AppSettings(
             tproxyPort = 7893,
             mixedPort = 7890,
@@ -63,7 +63,10 @@ class ConfigGeneratorTest {
         val parsed = yaml.load<Map<String, Any>>(output)
 
         assertEquals(666, parsed["routing-mark"])
-        assertEquals(7893, parsed["tproxy-port"])
+        assertNull(parsed["tproxy-port"])
+        val tproxy = (parsed["listeners"] as List<Map<String, Any>>).single()
+        assertEquals("127.0.0.1", tproxy["listen"])
+        assertEquals("7893", tproxy["port"])
         assertNull("mixed-port must not be exposed on 127.0.0.1", parsed["mixed-port"])
         assertEquals("127.0.0.1:9090", parsed["external-controller"])
         assertEquals("test_secret", parsed["secret"])

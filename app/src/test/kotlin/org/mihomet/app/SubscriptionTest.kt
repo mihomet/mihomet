@@ -46,7 +46,9 @@ class SubscriptionTest {
         )
         val runtimeParsed = yaml.load<Map<String, Any>>(runtimeConfig)
         assertEquals(666, runtimeParsed["routing-mark"])
-        assertEquals(7893, runtimeParsed["tproxy-port"])
+        val tproxy = (runtimeParsed["listeners"] as List<Map<String, Any>>).single()
+        assertEquals("127.0.0.1", tproxy["listen"])
+        assertEquals("7893", tproxy["port"])
         val runtimeProxies = runtimeParsed["proxies"] as List<Map<String, Any>>
         assertEquals(proxies.size, runtimeProxies.size)
     }

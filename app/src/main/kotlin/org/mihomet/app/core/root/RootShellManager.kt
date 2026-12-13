@@ -50,6 +50,7 @@ object RootShellManager {
         if (!saved.isSuccess) return false
         val yaml = saved.out.joinToString("\n")
         val root = runCatching { org.mihomet.app.core.config.ConverterSupport.newYaml().load<Any>(yaml) as? Map<*, *> }.getOrNull() ?: return false
+        val binding = TProxyBinding.fromRuntime(root) ?: return false
         val controller = root["external-controller"] as? String ?: return false
         val port = controller.removePrefix("${CoreConstants.DEFAULT_CONTROLLER_HOST}:").toIntOrNull() ?: return false
         val secret = root["secret"] as? String ?: return false
@@ -82,7 +83,7 @@ object RootShellManager {
                 return false
             }
         }
-        if (daemonOwnershipMarker() != owner) return false
+        if (!ownsTproxyListeners(owner, binding)) return false
         provider.bindRuntime(port, secret)
         val ready = withTimeoutOrNull(readinessTimeoutMillis) {
             provider.awaitCurrent().hasLoadedProxyMap()
@@ -90,7 +91,13 @@ object RootShellManager {
         return ready && daemonOwnershipMarker() == owner
     }
 
-    private fun daemonOwnershipMarker(): String? {
+    internal fun ownsTproxyListeners(owner: String, binding: TProxyBinding): Boolean {
+        val pid = owner.substringBefore(':').toIntOrNull()?.takeIf { it > 0 } ?: return false
+        val result = Shell.cmd(binding.socketCheck(pid)).exec()
+        return result.isSuccess && result.out.singleOrNull() == "READY" && daemonOwnershipMarker() == owner
+    }
+
+    internal fun daemonOwnershipMarker(): String? {
         val result = Shell.cmd(buildDaemonOwnershipMarkerCommand()).exec()
         return result.out.singleOrNull()?.trim()?.takeIf { result.isSuccess && it.matches(Regex("[0-9]+:[0-9]+:[0-9]+:[0-9]+")) }
     }

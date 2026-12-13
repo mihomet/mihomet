@@ -14,6 +14,8 @@ internal data class RootDaemonRestart(val settings: AppSettings, val yaml: Strin
 internal class RootSessionConfig private constructor(
     val settings: AppSettings
 ) {
+    val binding = TProxyBinding(settings.tproxyPort, settings.ipv6Enabled)
+
     fun restart(savedYaml: String): RootDaemonRestart {
         // Preferences may change while the installed firewall still belongs to this session.
         val restartSettings = settings.copy(controllerSecret = CoreConstants.generateRandomHexSecret())

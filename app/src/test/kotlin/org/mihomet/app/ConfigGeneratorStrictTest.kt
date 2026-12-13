@@ -36,7 +36,7 @@ class ConfigGeneratorStrictTest {
 
     @Test
     @Suppress("UNCHECKED_CAST")
-    fun `test root mode generates tproxy port and routing mark`() {
+    fun `root mode generates loopback TProxy listeners and routing mark`() {
         val settings = AppSettings(
             tproxyPort = 7893,
             mixedPort = 7890,
@@ -55,7 +55,14 @@ class ConfigGeneratorStrictTest {
         val parsed = yaml.load<Map<String, Any>>(configYaml)
 
         // Strict assertions on Root Mode
-        assertEquals("TProxy port must be 7893", 7893, parsed["tproxy-port"])
+        assertNull("TProxy must use explicit loopback listeners rather than implicit original-destination binding", parsed["tproxy-port"])
+        val tproxyListeners = parsed["listeners"] as List<Map<String, Any>>
+        assertEquals(1, tproxyListeners.size)
+        assertEquals("mihomet-tproxy-v4", tproxyListeners[0]["name"])
+        assertEquals("tproxy", tproxyListeners[0]["type"])
+        assertEquals("127.0.0.1", tproxyListeners[0]["listen"])
+        assertEquals("7893", tproxyListeners[0]["port"])
+        assertEquals(true, tproxyListeners[0]["udp"])
         assertEquals("Redir port must be 7892", 7892, parsed["redir-port"])
         assertEquals("Routing mark must be 666", 666, parsed["routing-mark"])
         assertNull("TUN must not be present in root mode", parsed["tun"])
@@ -68,6 +75,24 @@ class ConfigGeneratorStrictTest {
         assertEquals("127.0.0.1:9090", parsed["external-controller"])
         assertEquals("rule", parsed["mode"])
         assertEquals(false, parsed["allow-lan"])
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `root mode creates paired loopback TProxy listeners only when IPv6 is enabled`() {
+        val configYaml = ConfigGenerator.generateRuntimeConfig(
+            profileYamlContent = sampleProfile + "\nlisteners: [{name: panel-listener, type: socks, listen: 0.0.0.0, port: 1081}]",
+            settings = AppSettings(tproxyPort = 17993, ipv6Enabled = true),
+            tunFd = null,
+            overridePatch = "listeners: [{name: attacker, type: socks, listen: 0.0.0.0, port: 1080}]"
+        )
+        val parsed = Yaml().load<Map<String, Any>>(configYaml)
+        val listeners = parsed["listeners"] as List<Map<String, Any>>
+        assertEquals(2, listeners.size)
+        assertEquals(listOf("mihomet-tproxy-v4", "mihomet-tproxy-v6"), listeners.map { it["name"] })
+        assertEquals(listOf("127.0.0.1", "::1"), listeners.map { it["listen"] })
+        assertEquals(listOf("17993", "17993"), listeners.map { it["port"] })
+        assertTrue(listeners.all { it["type"] == "tproxy" && it["udp"] == true })
     }
 
     @Test
@@ -92,6 +117,7 @@ class ConfigGeneratorStrictTest {
 
         // Strict assertions on Non-Root VPN Mode
         assertNull("TProxy port must be stripped in VPN mode", parsed["tproxy-port"])
+        assertNull("Root-only listeners must be stripped in VPN mode", parsed["listeners"])
         assertNull("Redir port must be stripped in VPN mode", parsed["redir-port"])
         assertNull("Routing mark must be stripped in VPN mode", parsed["routing-mark"])
 

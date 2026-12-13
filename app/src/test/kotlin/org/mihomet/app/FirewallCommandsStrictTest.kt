@@ -437,16 +437,16 @@ class FirewallCommandsStrictTest {
     fun `iptables prerouting tproxies the marked packets per family`() {
         val on = iptablesSetup(ipv6Enabled = true).joinToString("\n")
         assertTrue(
-            on.contains("iptables -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV4}")
+            on.contains("iptables -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-ip 127.0.0.1 --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV4}")
         )
         assertTrue(
-            on.contains("iptables -t mangle -A MIHOMET_PREROUTING -p udp -j TPROXY --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV4}")
+            on.contains("iptables -t mangle -A MIHOMET_PREROUTING -p udp -j TPROXY --on-ip 127.0.0.1 --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV4}")
         )
         assertTrue(
-            on.contains("ip6tables -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV6}")
+            on.contains("ip6tables -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-ip ::1 --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV6}")
         )
         assertTrue(
-            on.contains("ip6tables -t mangle -A MIHOMET_PREROUTING -p udp -j TPROXY --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV6}")
+            on.contains("ip6tables -t mangle -A MIHOMET_PREROUTING -p udp -j TPROXY --on-ip ::1 --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV6}")
         )
         // loop prevention must exist in prerouting for both families
         assertTrue(on.contains("iptables -t mangle -A MIHOMET_PREROUTING -m mark --mark ${CoreConstants.CORE_ROUTING_MARK} -j ACCEPT"))
@@ -732,12 +732,12 @@ class FirewallCommandsStrictTest {
             "iptables -t mangle -N MIHOMET_BYPASS",
             "iptables -t mangle -N MIHOMET_OUTPUT",
             "iptables -t mangle -N MIHOMET_PREROUTING",
-            "iptables -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV4}",
-            "iptables -t mangle -A MIHOMET_PREROUTING -p udp -j TPROXY --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV4}",
+            "iptables -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-ip 127.0.0.1 --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV4}",
+            "iptables -t mangle -A MIHOMET_PREROUTING -p udp -j TPROXY --on-ip 127.0.0.1 --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV4}",
             "iptables -t mangle -I OUTPUT 1 -p tcp -j MIHOMET_OUTPUT",
             "iptables -t mangle -I PREROUTING 1 -p udp -j MIHOMET_PREROUTING",
             "ip6tables -t mangle -N MIHOMET_PREROUTING",
-            "ip6tables -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV6}",
+            "ip6tables -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-ip ::1 --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV6}",
             "ip6tables -t mangle -A MIHOMET_BYPASS -d ff00::/8 -j ACCEPT"
         )) {
             assertTrue("mandatory set must contain: $needle", mandatory.any { it.contains(needle) })
@@ -916,10 +916,10 @@ class FirewallCommandsStrictTest {
         assertEquals("meta mark ${CoreConstants.CORE_ROUTING_MARK} accept", prerouting[1])
         assertEquals("jump bypass", prerouting[2])
         assertTrue(
-            prerouting.contains("meta nfproto ipv4 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV4} tproxy to :${CoreConstants.DEFAULT_TPROXY_PORT} accept")
+            prerouting.contains("meta nfproto ipv4 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV4} tproxy ip to 127.0.0.1:${CoreConstants.DEFAULT_TPROXY_PORT} accept")
         )
         assertTrue(
-            prerouting.contains("meta nfproto ipv6 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV6} tproxy to :${CoreConstants.DEFAULT_TPROXY_PORT} accept")
+            prerouting.contains("meta nfproto ipv6 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV6} tproxy ip6 to [::1]:${CoreConstants.DEFAULT_TPROXY_PORT} accept")
         )
 
         val off = nftChain(
@@ -927,7 +927,7 @@ class FirewallCommandsStrictTest {
             "prerouting"
         )
         assertTrue(
-            off.contains("meta nfproto ipv4 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV4} tproxy to :${CoreConstants.DEFAULT_TPROXY_PORT} accept")
+            off.contains("meta nfproto ipv4 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV4} tproxy ip to 127.0.0.1:${CoreConstants.DEFAULT_TPROXY_PORT} accept")
         )
         assertTrue("no ipv6 tproxy when ipv6 is disabled", off.none { it.contains("nfproto ipv6") })
     }

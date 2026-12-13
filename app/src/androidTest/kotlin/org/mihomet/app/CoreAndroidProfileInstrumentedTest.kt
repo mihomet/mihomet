@@ -23,6 +23,7 @@ import org.mihomet.app.core.capabilities.CoreCapabilities
 import org.mihomet.app.core.capabilities.CoreRequirements
 import org.mihomet.app.core.config.*
 import org.mihomet.app.core.root.RootSessionConfig
+import org.mihomet.app.core.root.TProxyBinding
 import org.mihomet.app.data.db.ProfileDao
 import org.mihomet.app.data.db.ProfileType
 import org.mihomet.app.data.preferences.AppSettings
@@ -61,10 +62,11 @@ class CoreAndroidProfileInstrumentedTest {
         val results = JSONObject()
         for ((kind, input) in mapOf("uri" to uri, "download" to download)) {
             val yaml = UniversalConfigConverter.convertToMihomoYamlWithOutcome(input).yaml
-            val prefs = MutableStateFlow(AppSettings(tproxyPort = 17893, dnsPort = 11053))
+            val dualStack = kind == "download"
+            val prefs = MutableStateFlow(AppSettings(tproxyPort = 17893, dnsPort = 11053, ipv6Enabled = dualStack))
             val session = RootSessionConfig.capture(prefs)
             val saved = ConfigGenerator.generateRuntimeConfig(yaml, session.settings, overridePatch = "required-capabilities: []")
-            prefs.value = prefs.value.copy(tproxyPort = 27893, dnsPort = 21053)
+            prefs.value = prefs.value.copy(tproxyPort = 27893, dnsPort = 21053, ipv6Enabled = !dualStack)
             val diagnostic = buildConversionDiagnosticText(ConversionDiagnostic(sourcePayload = input), "test", emptyList(), includeSource = true)
             assertTrue(diagnostic.contains("mldsa65Verify"))
             assertFalse(listOf(key, public, id, "PRIVATE_").any(diagnostic::contains))
@@ -82,7 +84,9 @@ class CoreAndroidProfileInstrumentedTest {
                             (proxy["xhttp-opts"] as Map<*, *>)["download-settings"] as Map<*, *>
                         } else proxy
                         assertTrue((stream["reality-opts"] as Map<*, *>)["mldsa65-verify"] == key)
-                        assertEquals(17893, root["tproxy-port"])
+                        assertNull(root["tproxy-port"])
+                        assertEquals(TProxyBinding(17893, dualStack), session.binding)
+                        assertEquals(session.binding, TProxyBinding.fromRuntime(root))
                         assertEquals("127.0.0.1:11053", (root["dns"] as Map<*, *>)["listen"])
                         image.admit(candidate)
                         image.checkConfig(candidate, context.cacheDir)

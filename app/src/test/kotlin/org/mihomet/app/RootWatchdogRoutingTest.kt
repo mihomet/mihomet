@@ -17,6 +17,7 @@ import org.mihomet.app.core.firewall.FirewallEngine
 import org.mihomet.app.core.firewall.IptablesEngine
 import org.mihomet.app.core.firewall.NftablesEngine
 import org.mihomet.app.core.root.RootSessionConfig
+import org.mihomet.app.core.root.TProxyBinding
 import org.mihomet.app.data.preferences.AppSettings
 import org.mihomet.app.data.preferences.PerAppMode
 
@@ -47,7 +48,7 @@ class RootWatchdogRoutingTest {
         val restart = session.restart(saved)
         val before = parse(saved)
         val after = parse(restart.yaml)
-        assertEquals("watchdog TProxy listener must still match installed firewall", before["tproxy-port"], after["tproxy-port"])
+        assertEquals("watchdog must preserve the active TProxy listener and port", before["listeners"], after["listeners"])
         assertEquals("watchdog DNS configuration must retain the active session", before["dns"], after["dns"])
         assertEquals(before["ipv6"], after["ipv6"])
         assertEquals(before["rules"], after["rules"])
@@ -66,7 +67,7 @@ class RootWatchdogRoutingTest {
         assertEquals("watchdog must not reread unapplied preferences", 1, preferenceReads)
     }
 
-    @Test fun `explicit full new connection captures edited preferences for both listeners and firewall`() = runBlocking {
+    @Test fun `explicit full new connection omits IPv6 listener when IPv6 is disabled`() = runBlocking {
         val preferences = MutableStateFlow(original)
         val previous = RootSessionConfig.capture(preferences)
         val previousYaml = ConfigGenerator.generateRuntimeConfig(profile, previous.settings)
@@ -75,15 +76,21 @@ class RootWatchdogRoutingTest {
         val next = RootSessionConfig.capture(preferences)
         val nextYaml = ConfigGenerator.generateRuntimeConfig(profile, next.settings)
         val parsed = parse(nextYaml)
-        assertEquals(edited.tproxyPort, parsed["tproxy-port"])
+        assertNull(parsed["tproxy-port"])
+        val tproxyListeners = parsed["listeners"] as List<Map<String, Any>>
+        assertEquals(listOf("mihomet-tproxy-v4"), tproxyListeners.map { it["name"] })
+        assertEquals(listOf("127.0.0.1"), tproxyListeners.map { it["listen"] })
+        assertTrue(tproxyListeners.all { it["port"] == edited.tproxyPort.toString() })
         assertEquals("127.0.0.1:${edited.dnsPort}", (parsed["dns"] as Map<*, *>)["listen"])
         assertEquals(edited.ipv6Enabled, parsed["ipv6"])
         assertEquals(edited.perAppMode, next.settings.perAppMode)
         assertEquals(edited.selectedAppUids, next.settings.selectedAppUids)
         assertNotEquals(parse(previousYaml)["dns"], parsed["dns"])
         assertNotEquals(parse(previousYaml)["rules"], parsed["rules"])
-        assertTrue(iptables(next.settings).contains("--on-port ${parsed["tproxy-port"]}"))
-        assertTrue(nftables(next.settings).contains("tproxy to :${parsed["tproxy-port"]}"))
+        assertTrue(iptables(next.settings).contains("--on-ip 127.0.0.1 --on-port ${edited.tproxyPort}"))
+        assertFalse(iptables(next.settings).contains("--on-ip ::1 --on-port ${edited.tproxyPort}"))
+        assertTrue(nftables(next.settings).contains("tproxy ip to 127.0.0.1:${edited.tproxyPort}"))
+        assertFalse(nftables(next.settings).contains("tproxy ip6 to [::1]:${edited.tproxyPort}"))
         assertNotEquals(iptables(previous.settings), iptables(next.settings))
         assertNotEquals(nftables(previous.settings), nftables(next.settings))
         assertNotEquals(routing(previous.settings), routing(next.settings))
@@ -111,6 +118,8 @@ class RootWatchdogRoutingTest {
             admitted = yaml
         }, stillOwned = { true }) { restart ->
             assertEquals(admitted, restart.yaml)
+            assertEquals(TProxyBinding(original.tproxyPort, original.ipv6Enabled), session.binding)
+            assertEquals(session.binding, TProxyBinding.fromRuntime(parse(restart.yaml)))
             assertEquals(original.controllerPort, restart.settings.controllerPort)
             assertEquals(restart.settings.controllerSecret, parse(restart.yaml)["secret"])
             assertEquals(iptables(original), iptables(restart.settings))

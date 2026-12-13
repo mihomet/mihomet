@@ -182,7 +182,7 @@ class ProxiesSelectionLifecycleTest {
             assertEquals(listOf("PatchedNode"), nodes.map { it["name"] })
             assertEquals(listOf("MATCH,PatchedRoot"), probe["rules"])
             assertEquals("127.0.0.1:19876", probe["external-controller"])
-            for (listener in listOf("mixed-port", "port", "socks-port", "tproxy-port", "redir-port", "tun")) {
+            for (listener in listOf("listeners", "mixed-port", "port", "socks-port", "tproxy-port", "redir-port", "tun")) {
                 assertFalse("Probe retained a traffic listener: $listener", probe.containsKey(listener))
             }
         }
