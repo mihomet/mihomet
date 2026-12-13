@@ -24,6 +24,8 @@ class CoreAndroidReportContractInstrumentedTest {
         val accepted = report("""[{"id":"$id","revision":1}]""")
         CoreCapabilities.decode(accepted.toByteArray()).require(mapOf(id to 1L))
         val cases = linkedMapOf(
+            "extra-report-field" to accepted.replaceFirst("{", "{\"extra\":\"PRIVATE\","),
+            "extra-capability-field" to accepted.replace("\"revision\":1", "\"revision\":1,\"extra\":\"PRIVATE\""),
             "future-schema" to report(schema = "2"),
             "quoted-schema" to report(schema = "\"1\""),
             "missing-schema" to report().replace("\"schemaVersion\":1,", ""),
