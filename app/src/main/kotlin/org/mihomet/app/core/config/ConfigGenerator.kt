@@ -2,6 +2,7 @@ package org.mihomet.app.core.config
 
 import org.mihomet.app.core.AppErrorCode
 import org.mihomet.app.core.AppException
+import org.mihomet.app.core.capabilities.CoreRequirements
 import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.dns.DnsCategory
 import org.mihomet.app.core.dns.DnsPresets
@@ -13,6 +14,17 @@ import org.yaml.snakeyaml.Yaml
 import java.io.StringWriter
 
 object ConfigGenerator {
+    /** Both the editor and runtime must reject malformed feature patches without parser excerpts. */
+    internal fun parseOverride(patch: String): Any? {
+        val hasFeature = CoreRequirements.containsFeatureFields(patch)
+        if (hasFeature) CoreRequirements.read(patch)
+        return try {
+            ConverterSupport.newYaml().load<Any>(patch)
+        } catch (e: Exception) {
+            if (hasFeature) throw AppException(AppErrorCode.CORE_REQUIREMENTS_INVALID)
+            throw e
+        }
+    }
 
     /**
      * Whitelist of top-level profile keys that may pass from the user's (panel-supplied,
@@ -144,13 +156,13 @@ object ConfigGenerator {
         } catch (e: AppException) {
             throw e
         } catch (e: Exception) {
-            if (org.mihomet.app.core.capabilities.CoreRequirements.containsFeatureFields(profileYamlContent)) {
+            if (CoreRequirements.containsFeatureFields(profileYamlContent)) {
                 org.mihomet.app.core.capabilities.CoreCapabilities.refuse()
             }
             throw AppException(AppErrorCode.PROFILE_YAML_INVALID, e.message ?: "unknown parse error", cause = e)
         }
 
-        val retainedRequirements = org.mihomet.app.core.capabilities.CoreRequirements.read(profileYamlContent)
+        val retainedRequirements = CoreRequirements.read(profileYamlContent)
 
         // Profile-key whitelist (audit P1 §2.1): drop every top-level key the app does
         // not explicitly allow BEFORE the override patch is merged. Each dropped key
@@ -166,24 +178,18 @@ object ConfigGenerator {
         // the patch may only add or override core-behaviour keys the app does not manage.
         val patch = overridePatch.trim()
         if (patch.isNotEmpty()) {
-            // Legacy malformed patches stay ignored; feature subtrees always fail closed.
-            if (org.mihomet.app.core.capabilities.CoreRequirements.containsFeatureFields(patch)) {
-                org.mihomet.app.core.capabilities.CoreRequirements.read(patch)
+            val parsed = try {
+                parseOverride(patch)
+            } catch (e: AppException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep ignoring malformed legacy overrides saved by older clients.
+                null
             }
-            try {
-                when (val parsedPatch = yaml.load<Any>(patch)) {
-                    is Map<*, *> -> {
-                        // Skip null values (`key:` with no value ≈ unset in YAML)
-                        val patchMap = LinkedHashMap<String, Any>(parsedPatch.size)
-                        for ((k, v) in parsedPatch) if (v != null) patchMap[k.toString()] = v
-                        deepMerge(configMap, patchMap)
-                    }
-                    // A valid-but-non-mapping patch (scalar/list) has nothing to merge — ignore it.
-                    else -> {}
-                }
-            } catch (e: Exception) {
-                // Malformed patch YAML is ignored (never crashes core start); the UI
-                // validates the fragment at save time, so this is a defensive fallback.
+            if (parsed is Map<*, *>) {
+                val patchMap = LinkedHashMap<String, Any>(parsed.size)
+                for ((k, v) in parsed) if (v != null) patchMap[k.toString()] = v
+                deepMerge(configMap, patchMap)
             }
         }
 
@@ -444,7 +450,7 @@ object ConfigGenerator {
             configMap["tun"] = tunMap
         }
 
-        val requirements = org.mihomet.app.core.capabilities.CoreRequirements.apply(configMap, retainedRequirements)
+        val requirements = CoreRequirements.apply(configMap, retainedRequirements)
         val dumperOptions = DumperOptions().apply {
             defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
             isPrettyFlow = true

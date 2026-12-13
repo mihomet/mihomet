@@ -12,8 +12,6 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
@@ -21,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.mihomet.app.core.config.ConfigGenerator
+import org.mihomet.app.core.capabilities.OwnedRootExecutable
 import org.mihomet.app.BuildConfig
 import org.mihomet.app.core.update.CoreUpdateVerifier
 import org.mihomet.app.core.update.CoreCompatibilityProbe
@@ -99,9 +98,9 @@ class CoreManager(private val context: Context) {
 
     internal suspend fun <T> withRootExecutable(
         selected: String = CoreConstants.ROOT_BIN_PATH,
-        block: suspend (org.mihomet.app.core.capabilities.OwnedRootExecutable) -> T
+        block: suspend (OwnedRootExecutable) -> T
     ): T = coreUpdateMutex.withLock {
-        org.mihomet.app.core.capabilities.OwnedRootExecutable.open(selected).use { block(it) }
+        OwnedRootExecutable.open(selected).use { block(it) }
     }
 
     fun getBundledLibraryPath(): String {
@@ -322,7 +321,7 @@ class CoreManager(private val context: Context) {
                 }
 
                 // Stage the verified binary in the app cache (never executed from here —
-                // app data is noexec; the root shell runs it from run/mihomo.new below).
+                // the root shell probes and installs a single private copy under bin/).
                 val tempBinFile = File(context.cacheDir, "mihomo_update.so")
                 try {
                     tempBinFile.writeBytes(binaryBytes)
@@ -342,20 +341,20 @@ class CoreManager(private val context: Context) {
 
                     // The candidate must parse this client's config and serve its real API,
                     // with a local 204 request proving forwarding, before replacement is allowed.
-                    runCatching { verifyStagedCore(manifest.version) }.getOrElse { error ->
-                        if (error is CancellationException) throw error
-                        throw AppException(AppErrorCode.CORE_UPDATE_INCOMPATIBLE, cause = error)
+                    var rootConnectionStartTime: Long? = null
+                    OwnedRootExecutable.open(CoreConstants.ROOT_RUN_NEW_BIN).use { executable ->
+                        executable.installUpdate(artifact.sha256) {
+                            runCatching { verifyStagedCore(manifest.version, executable) }.getOrElse { error ->
+                                if (error is CancellationException || error is AppException) throw error
+                                throw AppException(AppErrorCode.CORE_UPDATE_INCOMPATIBLE, cause = error)
+                            }
+                            onProgress(0.9f)
+                            rootConnectionStartTime = ServiceState.connectionStartTime.value?.takeIf {
+                                ServiceState.runningService.value == RunningService.ROOT &&
+                                    org.mihomet.app.core.root.RootShellManager.isDaemonRunning()
+                            }
+                        }
                     }
-                    onProgress(0.9f)
-
-                    // Capture session ownership before renaming changes the daemon's /proc/<pid>/exe.
-                    val rootConnectionStartTime = ServiceState.connectionStartTime.value?.takeIf {
-                        ServiceState.runningService.value == RunningService.ROOT &&
-                            org.mihomet.app.core.root.RootShellManager.isDaemonRunning()
-                    }
-                    // --- 6. atomic replace with backup + rollback on failure ---
-                    currentCoroutineContext().ensureActive()
-                    installVerifiedBinary()
 
                     // Record the installed core version so bootstrapRootBinary does not
                     // roll the update back on the next start (sanitized for the shell).
@@ -370,20 +369,20 @@ class CoreManager(private val context: Context) {
                     }
 
                     onProgress(1.0f)
-                    if (rootConnectionStartTime != null) {
-                        org.mihomet.app.core.root.RootTProxyService.restartAfterCoreUpdate(rootConnectionStartTime)
+                    rootConnectionStartTime?.let {
+                        org.mihomet.app.core.root.RootTProxyService.restartAfterCoreUpdate(it, artifact.sha256)
                     }
+                    Unit
                 } finally {
                     tempBinFile.delete()
-                    // The staged copy was consumed by the atomic rename; remove any
-                    // leftover from a failed attempt so run/ never keeps stale binaries.
+                    // Always remove the original upload, including after a refused probe.
                     Shell.cmd("rm -f ${CoreConstants.ROOT_RUN_NEW_BIN}").exec()
                 }
             }.onFailure { if (it is CancellationException) throw it }
         }
     }
 
-    private suspend fun verifyStagedCore(expectedVersion: String) {
+    private suspend fun verifyStagedCore(expectedVersion: String, executable: OwnedRootExecutable) {
         val directory = File(context.cacheDir, "core_compatibility_${java.util.UUID.randomUUID()}")
         check(directory.mkdirs()) { "Could not create compatibility probe directory" }
         try {
@@ -396,54 +395,17 @@ class CoreManager(private val context: Context) {
                     AppSettings(controllerPort = port, controllerSecret = secret)
                 )
             )
-            org.mihomet.app.core.capabilities.OwnedRootExecutable.open(CoreConstants.ROOT_RUN_NEW_BIN).use { executable ->
-                val running = org.mihomet.app.core.root.RootShellManager.isDaemonRunning()
-                if (running) {
-                    val active = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
-                    check(active.isSuccess) { "Cannot read the owned root configuration" }
-                    executable.admit(active.out.joinToString("\n"))
-                    executable.checkConfig(active.out.joinToString("\n"), context.cacheDir)
-                }
-                executable.admit(File(directory, "config.yaml").readText())
-                RootCoreProbe.verify(directory, port, secret, expectedVersion, executable.path, executable.report)
+            if (org.mihomet.app.core.root.RootShellManager.isDaemonRunning()) {
+                val active = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
+                check(active.isSuccess) { "Cannot read the owned root configuration" }
+                val yaml = active.out.joinToString("\n")
+                executable.admit(yaml)
+                executable.checkConfig(yaml, context.cacheDir)
             }
+            executable.admit(File(directory, "config.yaml").readText())
+            RootCoreProbe.verify(directory, port, secret, expectedVersion, executable.path, executable.report)
         } finally {
             directory.deleteRecursively()
-        }
-    }
-
-    /**
-     * Atomic replace of [CoreConstants.ROOT_BIN_PATH] with the already-validated
-     * [CoreConstants.ROOT_RUN_NEW_BIN]: the previous binary is backed up first,
-     * the new one moves into place via rename(2) (same filesystem → atomic, never
-     * a truncated file), and any failure restores the backup.
-     */
-    private fun installVerifiedBinary() {
-        fun shellOk(vararg cmds: String): Boolean =
-            Shell.cmd(cmds.joinToString(" && ")).exec().isSuccess
-
-        val backupCmds = arrayOf(
-            "if [ -s ${CoreConstants.ROOT_BIN_PATH} ]; then cp -f ${CoreConstants.ROOT_BIN_PATH} ${CoreConstants.ROOT_BIN_BACKUP_PATH}; fi"
-        )
-        if (!shellOk(*backupCmds)) {
-            throw RuntimeException("Core update failed: could not back up the previous binary")
-        }
-
-        val installCmds = arrayOf(
-            "mv -f ${CoreConstants.ROOT_RUN_NEW_BIN} ${CoreConstants.ROOT_BIN_PATH}",
-            "chmod 755 ${CoreConstants.ROOT_BIN_PATH}",
-            "(chcon u:object_r:system_file:s0 ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null || true)"
-        )
-        if (!shellOk(*installCmds)) {
-            android.util.Log.w("CoreManager", "Install failed — restoring the previous binary")
-            val restored = shellOk(
-                "if [ -s ${CoreConstants.ROOT_BIN_BACKUP_PATH} ]; then cp -f ${CoreConstants.ROOT_BIN_BACKUP_PATH} ${CoreConstants.ROOT_BIN_PATH}; fi",
-                "chmod 755 ${CoreConstants.ROOT_BIN_PATH}"
-            )
-            if (!restored) {
-                android.util.Log.e("CoreManager", "Rollback failed — restore manually from ${CoreConstants.ROOT_BIN_BACKUP_PATH}")
-            }
-            throw RuntimeException("Core update failed: install step failed, previous binary restored")
         }
     }
 

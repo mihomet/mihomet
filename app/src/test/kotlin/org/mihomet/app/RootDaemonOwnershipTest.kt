@@ -11,14 +11,15 @@ import java.util.concurrent.TimeUnit
 class RootDaemonOwnershipTest {
     @Test fun `adoption marker command emits numeric pid inode and start time`() {
         val directory = Files.createTempDirectory("daemon-adoption").toFile()
-        val binary = File(directory, "owned-image")
+        val binary = File(directory, "owned ) image")
         File("/bin/sleep").copyTo(binary)
         binary.setExecutable(true)
         val process = ProcessBuilder("/bin/sh", "-c", "echo \$\$; exec '${binary.path}' 30").start()
         try {
             val pid = process.inputStream.bufferedReader().readLine().trim().toLong()
             val inode = shell("stat -Lc %d:%i /proc/$pid/exe").trim()
-            val start = shell("awk '{print \$22}' /proc/$pid/stat").trim()
+            val start = File("/proc/$pid/stat").readText().substringAfterLast(") ").split(' ')[19]
+            assertTrue(start.toLong() > 0)
             val pidFile = File(directory, File(CoreConstants.ROOT_PID_FILE).name).apply { writeText(pid.toString()) }
             val receipt = File(directory, File(CoreConstants.ROOT_EXECUTABLE_ID_FILE).name).apply { writeText("$inode:$start") }
             val command = RootShellManager.buildDaemonOwnershipMarkerCommand()

@@ -47,6 +47,59 @@ class XraySelectorVisibilityTest {
         assertFallback(output, aliases.getValue("outside/fallback"))
     }
 
+    @Test fun `outbound and balancer references have separate namespaces even for prefixed tags`() {
+        val input = source.replace("outside/fallback", "balancer:choose")
+            .replace("\"rules\": [", "\"rules\": [{\"ip\":[\"192.0.2.0/24\"],\"outboundTag\":\"balancer:choose\"},")
+        val output = convert(input)
+        val fallback = aliases(output).getValue("balancer:choose")
+        assertFallback(output, fallback)
+        val rules = (output["rules"] as List<*>).map(Any?::toString)
+        assertTrue(rules.toString(), rules.any { it.endsWith(",$fallback") })
+        assertTrue(rules.toString(), rules.any { it.endsWith(",choose") })
+    }
+
+    @Test fun `logical tags matching core adapters retain distinct routable aliases`() {
+        val input = source.replace("shared/manual", "PASS").replace("outside/fallback", "REJECT-DROP")
+            .replace("choose", "PASS-RULE")
+        val output = convert(input)
+        val aliases = aliases(output)
+        assertTrue(aliases.getValue("PASS") in mainMembers(output))
+        assertFallback(output, aliases.getValue("REJECT-DROP"))
+        val names = aliases.values + groups(output).map { it["name"].toString() }
+        assertTrue(names.toString(), names.none { it in setOf("PASS", "REJECT-DROP", "PASS-RULE") })
+    }
+
+    @Test fun `native balancers never silently discard malformed siblings or overwrite a tag`() {
+        for (other in listOf("null", "{\"tag\":\"choose\",\"strategy\":{\"type\":\"random\"},\"selector\":[\"shared/\"]}")) {
+            val input = source.replace("\"balancers\": [", "\"balancers\": [$other,")
+            val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(input)
+            assertTrue(outcome.yaml.isBlank())
+            assertTrue(requireNotNull(outcome.report).issues.any { it.code == org.mihomet.app.core.config.ConversionIssueCode.NATIVE_CONTRACT_REJECTED })
+        }
+    }
+
+    @Test fun `stage7 parses scoped aliases with reserved names and conflicting tag namespaces`() = kotlinx.coroutines.runBlocking {
+        val core = System.getenv("MIHOMET_TEST_CORE") ?: return@runBlocking
+        val directory = java.nio.file.Files.createTempDirectory("scoped-aliases").toFile()
+        try {
+            val sources = mapOf(
+                "namespace" to source.replace("outside/fallback", "balancer:choose"),
+                "reserved" to source.replace("shared/manual", "PASS").replace("outside/fallback", "REJECT-DROP")
+                    .replace("choose", "PASS-RULE")
+            )
+            for ((name, input) in sources) {
+                val yaml = UniversalConfigConverter.convertToMihomoYamlWithOutcome(input).yaml
+                assertTrue(ProfileValidation.isValid(yaml))
+                val file = directory.resolve("scoped-$name.yaml")
+                file.writeText(yaml + "\ndns: {enable: false}\nprofile: {store-selected: false}\n")
+                org.mihomet.app.core.capabilities.CapabilityDiscovery.checkConfig(
+                    listOf(core, "-t", "-d", directory.path, "-f", file.path)
+                )
+                System.getenv("MIHOMET_TEST_EVIDENCE")?.let { file.copyTo(java.io.File(it, file.name), overwrite = true) }
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
     private fun convert(input: String): Map<String, Any> {
         val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(input)
         assertTrue("import must succeed: ${outcome.warnings}", outcome.yaml.isNotEmpty())

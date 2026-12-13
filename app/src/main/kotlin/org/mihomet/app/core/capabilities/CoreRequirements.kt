@@ -15,6 +15,9 @@ internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
     private val featureKeys = setOf("required-capabilities", "xray-observatories", "least-load", "mldsa65-verify")
 
+    private fun isLeastLoad(key: String?, value: Node): Boolean =
+        key == "least-load" || key == "strategy" && (value as? ScalarNode)?.value == "least-load"
+
     fun containsFeatureFields(yaml: String): Boolean {
         val root = runCatching { ConverterSupport.newYaml().compose(StringReader(yaml)) }.getOrNull()
         if (root == null) return containsFeatureKeyToken(yaml)
@@ -22,7 +25,10 @@ internal object CoreRequirements {
         fun visit(node: Node): Boolean {
             if (!seen.add(node)) return false
             return when (node) {
-                is MappingNode -> node.value.any { (it.keyNode as? ScalarNode)?.value in featureKeys || visit(it.valueNode) }
+                is MappingNode -> node.value.any {
+                    val key = (it.keyNode as? ScalarNode)?.value
+                    key in featureKeys || isLeastLoad(key, it.valueNode) || visit(it.valueNode)
+                }
                 is SequenceNode -> node.value.any(::visit)
                 else -> false
             }
@@ -33,16 +39,19 @@ internal object CoreRequirements {
     /** Scanner tokens preserve key/value roles and ignore comments and quoted scalar contents. */
     private fun containsFeatureKeyToken(yaml: String): Boolean {
         var expectsKey = false
+        var strategy = false
         return try {
             val scanner = ScannerImpl(StreamReader(yaml), LoaderOptions())
             while (scanner.checkToken()) {
                 when (val token = scanner.getToken()) {
-                    is KeyToken -> expectsKey = true
+                    is KeyToken -> { expectsKey = true; strategy = false }
                     is ScalarToken -> {
-                        if (expectsKey && token.value in featureKeys) return true
+                        if (expectsKey && token.value in featureKeys || strategy && token.value == "least-load") return true
+                        strategy = expectsKey && token.value == "strategy"
                         expectsKey = false
                     }
                     is ValueToken -> expectsKey = false
+                    else -> strategy = false
                 }
             }
             false
@@ -117,17 +126,24 @@ internal object CoreRequirements {
         fun featureNodes(node: Node, depth: Int, remaining: IntArray) {
             require(depth <= 32 && --remaining[0] >= 0)
             when (node) {
-                is MappingNode -> node.value.forEach { tuple ->
-                    val key = (tuple.keyNode as? ScalarNode)?.value
-                    val realityFeature = key == "reality-opts" && (tuple.valueNode as? MappingNode)?.let { "mldsa65-verify" in rootFields(it) } == true
-                    if (key == "least-load" || realityFeature) strict(tuple.valueNode, 0, mutableSetOf(), intArrayOf(8192))
-                    else featureNodes(tuple.valueNode, depth + 1, remaining)
+                is MappingNode -> {
+                    if (node.value.any { isLeastLoad((it.keyNode as? ScalarNode)?.value, it.valueNode) }) {
+                        // Include strategy, fallback and group options before duplicate keys can collapse.
+                        strict(node, 0, mutableSetOf(), intArrayOf(8192))
+                    } else node.value.forEach { tuple ->
+                        val child = tuple.valueNode
+                        if ((tuple.keyNode as? ScalarNode)?.value == "reality-opts" && child is MappingNode &&
+                            "mldsa65-verify" in rootFields(child)) {
+                            rootFields(node)
+                            strict(child, 0, mutableSetOf(), intArrayOf(8192))
+                        } else featureNodes(child, depth + 1, remaining)
+                    }
                 }
                 is SequenceNode -> node.value.forEach { featureNodes(it, depth + 1, remaining) }
                 else -> Unit
             }
         }
-        if (Regex("least-load|mldsa65-verify|reality-opts").containsMatchIn(yaml)) featureNodes(root, 0, intArrayOf(200000))
+        featureNodes(root, 0, intArrayOf(200_000))
         result
     } catch (e: org.mihomet.app.core.AppException) { throw e }
       catch (_: Exception) { CoreCapabilities.refuse() }
@@ -135,20 +151,7 @@ internal object CoreRequirements {
     fun derive(root: Map<*, *>): Map<String, Long> {
         val required = linkedMapOf<String, Long>()
         fun feature(id: String) { required[id] = 1L }
-        fun visit(value: Any?, depth: Int) {
-            if (depth > 24) CoreCapabilities.refuse()
-            when (value) {
-                is Map<*, *> -> {
-                    if ("mldsa65-verify" in value) {
-                        feature(CoreCapabilities.REALITY)
-                        RealityVerification.validateKey(value["mldsa65-verify"])
-                    }
-                    value.values.forEach { visit(it, depth + 1) }
-                }
-                is List<*> -> value.forEach { visit(it, depth + 1) }
-            }
-        }
-        visit(root, 0)
+        if (RealityVerification.validateTree(root)) feature(CoreCapabilities.REALITY)
         if ("xray-observatories" in root) {
             feature(CoreCapabilities.FINITE)
             val declarations = root["xray-observatories"] as? Map<*, *> ?: CoreCapabilities.refuse()
@@ -163,7 +166,6 @@ internal object CoreRequirements {
             }
         }
         NativeFeatureValidation.validate(root)
-        RealityVerification.validateTree(root)
         return required
     }
 

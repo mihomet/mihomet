@@ -627,19 +627,14 @@ class ProfilesViewModel(
         // Validate YAML syntax and shape before touching the DB. An empty patch is
         // valid (it clears the override); otherwise the fragment must be a mapping.
         if (trimmed.isNotEmpty()) {
-            if (org.mihomet.app.core.capabilities.CoreRequirements.containsFeatureFields(trimmed)) {
-                val invalid = runCatching { org.mihomet.app.core.capabilities.CoreRequirements.read(trimmed) }.exceptionOrNull()
-                if (invalid != null) {
-                    errorMessageFlow.value = localizeError(invalid)
-                    return Result.failure(invalid)
-                }
-            }
             val parsed = try {
-                Yaml().load<Any>(trimmed)
-            } catch (e: Exception) {
-                val reason = e.message?.lineSequence()?.firstOrNull()?.take(160) ?: ""
-                val error = IllegalArgumentException(context.getString(R.string.profile_patch_invalid, reason))
-                errorMessageFlow.value = error.message ?: context.getString(R.string.profiles_unknown_error)
+                ConfigGenerator.parseOverride(trimmed)
+            } catch (e: AppException) {
+                errorMessageFlow.value = localizeError(e)
+                return Result.failure(e)
+            } catch (_: Exception) {
+                val error = IllegalArgumentException(context.getString(R.string.profile_patch_invalid))
+                errorMessageFlow.value = error.message
                 return Result.failure(error)
             }
             if (parsed != null && parsed !is Map<*, *>) {

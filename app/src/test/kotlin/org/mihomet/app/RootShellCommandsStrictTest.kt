@@ -384,7 +384,7 @@ class RootShellCommandsStrictTest {
         assertTrue("pid must be accepted only when it is numeric", pidBlock.contains("*[!0-9]*"))
         assertTrue("owned receipt must be read before signaling", pidBlock.contains("${CoreConstants.ROOT_EXECUTABLE_ID_FILE}"))
         assertTrue("receipt binds the executable inode", pidBlock.contains("stat -Lc %d:%i /proc/\$PID/exe"))
-        assertTrue("receipt binds the process start time", pidBlock.contains("awk '{print \$22}' /proc/\$PID/stat"))
+        assertTrue("receipt binds the process start time", pidBlock.contains("/proc/\$PID/stat") && pidBlock.contains("shift 19"))
         assertTrue("legacy pid fallback still checks the exact executable path", pidBlock.contains(CoreConstants.ROOT_BIN_PATH))
         assertTrue("validated pid is quoted for SIGTERM", pidBlock.contains("kill -15 \"\$PID\""))
         assertTrue("validated pid is quoted for SIGKILL", pidBlock.contains("kill -9 \"\$PID\""))

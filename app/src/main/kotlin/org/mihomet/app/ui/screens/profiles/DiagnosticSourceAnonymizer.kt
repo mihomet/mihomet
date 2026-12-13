@@ -146,6 +146,7 @@ private val uriOptionNames = mapOf(
     "type" to "type", "network" to "network", "net" to "network", "security" to "security",
     "tls" to "tls", "flow" to "flow", "encryption" to "encryption", "sni" to "sni",
     "alpn" to "alpn", "fp" to "fingerprint", "fingerprint" to "fingerprint",
+    "pqv" to "mldsa65Verify",
     "pbk" to "publicKey", "public_key" to "publicKey", "sid" to "shortId", "short_id" to "shortId",
     "pk" to "privateKey", "private_key" to "privateKey", "peer_pk" to "publicKey",
     "preshared_key" to "preSharedKey", "pre_shared_key" to "preSharedKey", "psk" to "psk",
@@ -600,6 +601,7 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
             name remarks remark profile profileName ps server server_port server_ports address add host hostname port ports
             serverName serverNames servername sni peer endpoint ip ips allowedIPs localAddress domain domains domain_suffix domain_keyword
             url path serviceName headers wsSettings rawSettings tcpSettings httpSettings grpcSettings httpupgradeSettings
+            mldsa65Verify mldsa65-verify downloadSettings download-settings xhttp-opts
             xhttpSettings splithttpSettings kcpSettings quicSettings tlsSettings realitySettings tls transport tls-opts reality-opts
             ws-opts grpc-opts h2-opts http-opts plugin-opts reality utls certificate certificates certificate_path fingerprint
             server_name insecure allowInsecure skip-cert-verify alpn enabled enable regexp match costs baselines expected maxRTT tolerance

@@ -6,6 +6,9 @@ internal object UriQueryDiagnostics {
 
     fun reportQueryOptions(uri: String, sourceQuery: Map<String, String>, warnings: MutableList<ConversionWarning>?) {
         val query = if (uri.substringBefore("://") in setOf("wg", "awg")) sourceQuery.mapKeys { it.key.lowercase() } else sourceQuery
+        if (!query["pqv"].isNullOrEmpty() && !query["security"].equals("reality", ignoreCase = true)) {
+            warnings?.add(ConversionWarning.ConversionLoss(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "uri.security")))
+        }
         val tls = setOf("sni", "alpn", "fp", "security", "insecure", "allowInsecure", "skip-cert-verify", "pcs", "vcn")
         val transport = when (query["type"].orEmpty().lowercase()) {
             "", "tcp", "raw" -> setOf("type", "headerType", "host", "path")

@@ -48,6 +48,13 @@ internal object XrayNativeBalancer {
         }
         fun duration(obj: JsonObject, key: String): Long = try { durationNanos(text(obj, key, "0")) } catch (_: Exception) { reject() }
         need(("observatory" in scope.item) != ("burstObservatory" in scope.item))
+        val declarations = scope.item.obj("routing").array("balancers")
+        need(scope.balancers.size == declarations.size)
+        val balancerTags = mutableSetOf<String>()
+        scope.balancers.forEach { balancer ->
+            val tag = text(balancer, "tag")
+            need(tag.isNotBlank() && balancerTags.add(tag))
+        }
         val burst = "burstObservatory" in scope.item
         val source = objectValue(scope.item, if (burst) "burstObservatory" else "observatory")
         fields(source, if (burst) setOf("subjectSelector", "pingConfig") else setOf("subjectSelector", "probeURL", "probeInterval", "enableConcurrency"))
@@ -81,7 +88,7 @@ internal object XrayNativeBalancer {
             interval = duration(ping, "interval").let { if (it == 0L) 60_000_000_000 else it.coerceAtLeast(10_000_000_000) }
             sampling = integer(ping, "sampling").let { if (it <= 0) 10 else it }
             timeout = duration(ping, "timeout").let { if (it <= 0) 5_000_000_000 else it }
-            need(sampling in 1..64 && timeout <= 300_000_000_000)
+            need(interval <= 3_600_000_000_000L && sampling in 1..64 && timeout <= 300_000_000_000)
             val method = text(ping, "httpMethod", "HEAD").trim().ifEmpty { "HEAD" }
             need(method in setOf("GET", "HEAD"))
             val url = text(ping, "destination").trim()
@@ -105,12 +112,12 @@ internal object XrayNativeBalancer {
         val slots = observed.size.toLong() * sampling
         scope.reservedRequests = requests; scope.reservedSamples = slots
         observers[observerName] = declaration
-        scope.balancers.forEachIndexed { index, balancer ->
+        scope.balancers.forEach { balancer ->
             val strategy = objectValue(balancer, "strategy")
-            if (text(strategy, "type") != "leastLoad") return@forEachIndexed
+            if (text(strategy, "type") != "leastLoad") return@forEach
             fields(balancer, setOf("tag", "selector", "fallbackTag", "strategy"))
             fields(strategy, setOf("type", "settings"))
-            val tag = text(balancer, "tag"); need(tag.isNotEmpty() && "balancer:$tag" !in scope.targets)
+            val tag = text(balancer, "tag")
             val selector = prefixes(balancer, "selector")
             val fallbackTag = text(balancer, "fallbackTag")
             val fallback = scope.targets[fallbackTag] ?: reject()
@@ -140,7 +147,8 @@ internal object XrayNativeBalancer {
             }
             val name = allocate(scope.item.text("remarks").takeIf { scope.balancers.size == 1 }.orEmpty().ifBlank { tag })
             groups[name] = linkedMapOf("name" to name, "type" to "load-balance", "strategy" to "least-load", "fallback" to fallback, "least-load" to settings)
-            balancerGroups.add(name); scope.targets["balancer:$tag"] = name
+            balancerGroups.add(name)
+            scope.balancerTargets[tag] = name
         }
     }
 
@@ -152,6 +160,7 @@ internal object XrayNativeBalancer {
     }
 
     internal fun durationNanos(text: String): Long {
+        require(text.length <= 2048 && text.toByteArray().size <= 2048)
         if (text in setOf("0", "+0", "-0")) return 0
         var rest = text
         val sign = if (rest.startsWith('-')) -1 else 1

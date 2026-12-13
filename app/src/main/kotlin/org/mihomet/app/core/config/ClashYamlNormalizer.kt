@@ -3,8 +3,12 @@ package org.mihomet.app.core.config
 /** Normalizes only malformed native profiles; compatible profiles retain their exact source text. */
 internal object ClashYamlNormalizer {
     fun convert(content: String, inspection: ClashYamlInspection): ConversionOutcome {
-        val root = inspection.root
-            ?: return ConversionOutcome(content, listOf(ConversionWarning.YamlError(null)), ConversionReport(format = "clash-yaml"), "clash-yaml")
+        val root = inspection.root ?: run {
+            if (org.mihomet.app.core.capabilities.CoreRequirements.containsFeatureFields(content)) {
+                return nativeRefusal("capability-contract")
+            }
+            return ConversionOutcome(content, listOf(ConversionWarning.YamlError(null)), ConversionReport(format = "clash-yaml"), "clash-yaml")
+        }
         val requirements = runCatching { org.mihomet.app.core.capabilities.CoreRequirements.forYaml(content) }
         if (requirements.isFailure) return nativeRefusal("capability-contract")
         if (requirements.getOrThrow().isNotEmpty() && !MihomoProfileChecks.valid(root)) {

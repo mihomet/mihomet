@@ -10,9 +10,84 @@ import java.util.Base64
 class RealityCapabilityTest {
     private val key = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(1952) { (it % 251).toByte() })
     private val xkey = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32) { it.toByte() })
+    private val uri = "vless://11111111-2222-4333-8444-555555555555@127.0.0.1:443?security=reality&pbk=$xkey&sid=ab12&pqv=$key&type=tcp#synthetic"
+    private val json = """{"outbounds":[{"tag":"node","protocol":"vless","settings":{"vnext":[{"address":"127.0.0.1","port":443,"users":[{"id":"11111111-2222-4333-8444-555555555555","encryption":"none"}]}]},"streamSettings":{"network":"tcp","security":"reality","realitySettings":{"publicKey":"$xkey","shortId":"ab12","mldsa65Verify":"$key"}}}]}"""
+
+    private val download = json.replace(
+        "\"network\":\"tcp\"",
+        """"network":"xhttp","xhttpSettings":{"mode":"stream-up","extra":{"downloadSettings":{"network":"xhttp","address":"127.0.0.1","port":8443,"security":"reality","realitySettings":{"publicKey":"$xkey","shortId":"ab12","mldsa65Verify":"$key"}}}}"""
+    ).replace(",\"mldsa65Verify\":\"$key\"}}}]", "}}}]")
+
+    @Test fun `VLESS XHTTP preserves the independent verified download stream only in its active position`() {
+        val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(download)
+        assertTrue(outcome.warnings.toString(), ProfileValidation.isValid(outcome.yaml))
+        val root = org.mihomet.app.core.config.ConverterSupport.newYaml().load<Map<*, *>>(outcome.yaml)
+        val proxy = (root["proxies"] as List<*>).single() as Map<*, *>
+        val stream = (proxy["xhttp-opts"] as Map<*, *>)["download-settings"] as Map<*, *>
+        assertEquals(key, (stream["reality-opts"] as Map<*, *>)["mldsa65-verify"])
+        assertFalse("mldsa65-verify" in proxy["reality-opts"] as Map<*, *>)
+        assertEquals(mapOf(CoreCapabilities.REALITY to 1L), CoreRequirements.forYaml(outcome.yaml))
+        assertRefused(listOf(
+            download.replace("stream-up", "stream-one"), download.replace(key, " "), download.replace(key, "PRIVATE")
+        ))
+        for (bad in listOf(outcome.yaml.replace("network: xhttp", "network: tcp"),
+            outcome.yaml.replace("tls: true", "tls: false"), outcome.yaml.replace("type: vless", "type: vmess"))) {
+            assertFalse(ProfileValidation.isValid(bad))
+        }
+    }
+
+    @Test fun `an active URI proof cannot be discarded or replaced by another query parameter`() {
+        val invalid = listOf(
+            uri.replace("pqv=$key", "pqv=$key&pqv="),
+            uri.replace("pqv=$key", "pqv=%20"),
+            uri.replace("pqv=$key", "pqv=PRIVATE&%70qv=$key"),
+            uri.replace("security=reality", "security=reality&security=none"),
+            uri.replace("sid=ab12", "sid=ab12&sid=cd34")
+        )
+        assertRefused(invalid)
+    }
+
+    @Test fun `Xray verification is strict without an observatory and cannot fall through to ordinary TLS`() {
+        val invalid = listOf(
+            json.replace("\"$key\"", "{}"),
+            json.replace("\"mldsa65Verify\"", "\"mldsa65Verify\":\"$key\",\"mldsa65Verify\"").replace("\"$key\"}", "\"\"}"),
+            json.replace(key, " "),
+            json.replace("\"$key\"", "3"),
+            json.replace("\"mldsa65Verify\"", "\"mldsa65Verify\":\"PRIVATE\",\"mldsa65Verif\\u0079\""),
+            json.replace("\"streamSettings\":", "\"streamSettings\":{\"security\":\"tls\"},\"streamSettings\":")
+        )
+        assertRefused(invalid)
+    }
+
+    @Test fun `empty verification stays optional and inactive verification is reported without its value`() {
+        val unset = UniversalConfigConverter.convertToMihomoYamlWithOutcome(json.replace("\"$key\"", "null"))
+        assertTrue(ProfileValidation.isValid(unset.yaml))
+        assertTrue(CoreRequirements.forYaml(unset.yaml).isEmpty())
+        for (source in listOf(uri, json)) {
+            val legacy = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source.replace(key, ""))
+            assertTrue(ProfileValidation.isValid(legacy.yaml))
+            assertTrue(CoreRequirements.forYaml(legacy.yaml).isEmpty())
+            val inactive = UniversalConfigConverter.convertToMihomoYamlWithOutcome(
+                source.replace("security=reality", "security=none").replace("\"reality\"", "\"none\"")
+            )
+            assertTrue(ProfileValidation.isValid(inactive.yaml))
+            assertTrue(CoreRequirements.forYaml(inactive.yaml).isEmpty())
+            assertTrue(requireNotNull(inactive.report).issues.any { it.code == org.mihomet.app.core.config.ConversionIssueCode.UNSUPPORTED_FIELD })
+            assertFalse(inactive.warnings.toString().contains(key))
+        }
+    }
+
+    private fun assertRefused(inputs: List<String>) {
+        val admitted = inputs.mapIndexedNotNull { index, source ->
+            val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
+            assertFalse(outcome.warnings.toString().contains("PRIVATE"))
+            assertFalse(outcome.warnings.toString().contains(key))
+            index.takeIf { outcome.yaml.isNotEmpty() || outcome.warnings.isEmpty() }
+        }
+        assertEquals("admitted input indexes", emptyList<Int>(), admitted)
+    }
+
     @Test fun `URI JSON native retain verification and reject unsupported websocket`() {
-        val uri = "vless://11111111-2222-4333-8444-555555555555@127.0.0.1:443?security=reality&pbk=$xkey&sid=ab12&pqv=$key&type=tcp#synthetic"
-        val json = """{"outbounds":[{"tag":"node","protocol":"vless","settings":{"vnext":[{"address":"127.0.0.1","port":443,"users":[{"id":"11111111-2222-4333-8444-555555555555","encryption":"none"}]}]},"streamSettings":{"network":"tcp","security":"reality","realitySettings":{"publicKey":"$xkey","shortId":"ab12","mldsa65Verify":"$key"}}}]}"""
         for (source in listOf(uri, json)) {
             val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
             assertTrue("source=${source.take(24)} format=${outcome.format} warnings=${outcome.warnings} yaml=${outcome.yaml}", outcome.yaml.contains("mldsa65-verify"))
@@ -26,21 +101,25 @@ class RealityCapabilityTest {
     }
     @Test fun `actual stage7 admits URI JSON verification and old core is refused by discovery`() = kotlinx.coroutines.runBlocking {
         val dir = System.getenv("MIHOMET_TEST_BINARIES") ?: return@runBlocking
-        val source = "vless://11111111-2222-4333-8444-555555555555@127.0.0.1:443?security=reality&pbk=$xkey&sid=ab12&pqv=$key&type=tcp"
-        val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
-        assertTrue("format=${outcome.format} warnings=${outcome.warnings} yaml=${outcome.yaml}", outcome.yaml.contains("mldsa65-verify"))
-        val requirements = CoreRequirements.forYaml(outcome.yaml)
-        for (name in listOf("stage7-linux-amd64", "stock-control-linux-amd64")) {
-            val admission = runCatching { CapabilityDiscovery.discover(listOf(java.io.File(dir, name).path, "-capabilities")).require(requirements) }
-            assertEquals(name == "stage7-linux-amd64", admission.isSuccess)
-        }
         val work = java.nio.file.Files.createTempDirectory("reality-capability").toFile()
         try {
-            val config = java.io.File(work, "config.yaml").apply { writeText(outcome.yaml + "\ndns: {enable: false}\nprofile: {store-selected: false}\n") }
-            val process = ProcessBuilder(java.io.File(dir, "stage7-linux-amd64").path, "-t", "-d", work.path, "-f", config.path).redirectErrorStream(true).start()
-            val log = process.inputStream.bufferedReader().readText()
-            assertTrue(process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS))
-            assertEquals(log, 0, process.exitValue())
+            for ((kind, source) in mapOf("uri" to uri, "json" to json, "download" to download)) {
+                val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
+                val requirements = CoreRequirements.forYaml(outcome.yaml)
+                assertEquals(mapOf(CoreCapabilities.REALITY to 1L), requirements)
+                for (name in listOf("stage7-linux-amd64", "stock-control-linux-amd64")) {
+                    val command = listOf(java.io.File(dir, name).path, "-capabilities")
+                    val admission = runCatching { CapabilityDiscovery.discover(command).require(requirements) }
+                    assertEquals(name == "stage7-linux-amd64", admission.isSuccess)
+                }
+                val config = java.io.File(work, "$kind.yaml").apply {
+                    writeText(outcome.yaml + "\ndns: {enable: false}\nprofile: {store-selected: false}\n")
+                }
+                CapabilityDiscovery.checkConfig(listOf(java.io.File(dir, "stage7-linux-amd64").path, "-t", "-d", work.path, "-f", config.path))
+                System.getenv("MIHOMET_TEST_EVIDENCE")?.let { output ->
+                    config.copyTo(java.io.File(output, "reality-$kind.yaml"), overwrite = true)
+                }
+            }
         } finally { work.deleteRecursively() }
     }
 

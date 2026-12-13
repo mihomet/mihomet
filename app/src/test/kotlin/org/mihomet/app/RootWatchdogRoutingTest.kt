@@ -1,10 +1,16 @@
 package org.mihomet.app
 
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import org.mihomet.app.core.AppErrorCode
+import org.mihomet.app.core.AppException
+import org.mihomet.app.core.capabilities.CoreCapabilities
+import org.mihomet.app.core.capabilities.CoreRequirements
 import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.config.ConverterSupport
 import org.mihomet.app.core.firewall.FirewallEngine
@@ -65,7 +71,7 @@ class RootWatchdogRoutingTest {
         val previous = RootSessionConfig.capture(preferences)
         val previousYaml = ConfigGenerator.generateRuntimeConfig(profile, previous.settings)
         preferences.value = edited
-        // The full START path (also used after core update) captures a new snapshot.
+        // Only an explicit full START captures the edited snapshot.
         val next = RootSessionConfig.capture(preferences)
         val nextYaml = ConfigGenerator.generateRuntimeConfig(profile, next.settings)
         val parsed = parse(nextYaml)
@@ -81,6 +87,49 @@ class RootWatchdogRoutingTest {
         assertNotEquals(iptables(previous.settings), iptables(next.settings))
         assertNotEquals(nftables(previous.settings), nftables(next.settings))
         assertNotEquals(routing(previous.settings), routing(next.settings))
+    }
+
+    @Test fun `update and watchdog must admit the exact saved runtime before replacement`() = runBlocking {
+        val prefs = MutableStateFlow(original)
+        val session = RootSessionConfig.capture(prefs)
+        val marker = "required-capabilities: [{id: ${CoreCapabilities.SCOPED}, revision: 1}]"
+        val saved = ConfigGenerator.generateRuntimeConfig(profile, session.settings, overridePatch = marker)
+        prefs.value = edited
+        var installed = saved
+        val incompatible = CoreCapabilities.Report("same", emptyMap())
+        val refusal = runCatching {
+            session.restartIfAdmitted(saved, admit = { yaml ->
+                incompatible.require(CoreRequirements.forYaml(yaml))
+            }, stillOwned = { true }) { installed = it.yaml }
+        }.exceptionOrNull()
+        assertEquals(AppErrorCode.CORE_CAPABILITY_MISSING, (refusal as? AppException)?.code)
+        assertEquals(saved, installed)
+
+        var admitted: String? = null
+        session.restartIfAdmitted(saved, admit = { yaml ->
+            assertEquals(mapOf(CoreCapabilities.SCOPED to 1L), CoreRequirements.forYaml(yaml))
+            admitted = yaml
+        }, stillOwned = { true }) { restart ->
+            assertEquals(admitted, restart.yaml)
+            assertEquals(original.controllerPort, restart.settings.controllerPort)
+            assertEquals(restart.settings.controllerSecret, parse(restart.yaml)["secret"])
+            assertEquals(iptables(original), iptables(restart.settings))
+            installed = restart.yaml
+        }
+        assertNotEquals(saved, installed)
+        assertEquals(parse(saved) - "secret", parse(installed) - "secret")
+    }
+
+    @Test fun `stop replacement and coroutine cancellation during admission cannot restart a daemon`() = runBlocking {
+        val session = RootSessionConfig.capture(MutableStateFlow(original))
+        val saved = ConfigGenerator.generateRuntimeConfig(profile, session.settings)
+        var owned = true
+        session.restartIfAdmitted(saved, { owned = false }, { owned }) { fail("STOP already won") }
+        val job = launch {
+            session.restartIfAdmitted(saved, { cancel() }, { true }) { fail("cancelled restart") }
+        }
+        job.join()
+        assertTrue(job.isCancelled)
     }
 
     private fun parse(yaml: String): Map<String, Any> = ConverterSupport.newYaml().load(yaml)

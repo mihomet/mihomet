@@ -2,7 +2,7 @@ package org.mihomet.app.core.config
 
 /** Display labels become rule targets; reserve built-ins and strip rule delimiters. */
 internal class ConversionNames(reserved: Set<String> = emptySet()) {
-    private val used = mutableSetOf("DIRECT", "REJECT", "GLOBAL", "COMPATIBLE", "REJECT-DROP", "PASS").apply { addAll(reserved) }
+    private val used = MihomoProfileChecks.builtins.toMutableSet().apply { addAll(reserved) }
     private val next = mutableMapOf<String, Int>()
 
     fun allocate(raw: String): String {

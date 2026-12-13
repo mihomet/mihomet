@@ -7,9 +7,14 @@ import org.mihomet.app.data.api.MihomoApiClient
 
 object RootShellManager {
 
+    // Field 22 follows the parenthesized comm (which may itself contain spaces or ')').
+    // Read it with shell builtins since older Android toybox builds do not include awk.
+    private fun startTicks(pid: String) =
+        "\$(read -r line < /proc/\$$pid/stat && set -- \${line##*) } && shift 19 && echo \"\$1\")"
+
     private fun ownedPid(pid: String): String =
         "{ if [ -s ${CoreConstants.ROOT_EXECUTABLE_ID_FILE} ]; then " +
-        "[ \"\$(stat -Lc %d:%i /proc/\$$pid/exe 2>/dev/null):\$(awk '{print \$22}' /proc/\$$pid/stat 2>/dev/null)\" = " +
+        "[ \"\$(stat -Lc %d:%i /proc/\$$pid/exe 2>/dev/null):${startTicks(pid)}\" = " +
         "\"\$(cat ${CoreConstants.ROOT_EXECUTABLE_ID_FILE} 2>/dev/null)\" ]; else " +
         "[ \"\$(readlink -f /proc/\$$pid/exe 2>/dev/null)\" = \"${CoreConstants.ROOT_BIN_PATH}\" ]; fi; }"
 
@@ -96,9 +101,7 @@ object RootShellManager {
             "case \"\$PID\" in ''|*[!0-9]*) ;; " +
             "*) if kill -0 \"\$PID\" 2>/dev/null && [ -e /proc/\$PID/exe ] && " +
             ownedPid("PID") + "; then " +
-            "printf '%s:%s:%s\\n' \"\$PID\" " +
-            "\"\$(stat -Lc %d:%i /proc/\$PID/exe 2>/dev/null)\" " +
-            "\"\$(awk '{print \$22}' /proc/\$PID/stat 2>/dev/null)\"; fi;; esac; fi"
+            "echo \"\$PID:\$(stat -Lc %d:%i /proc/\$PID/exe 2>/dev/null):${startTicks("PID")}\"; fi;; esac; fi"
 
     fun startDaemon(configPath: String, binaryPath: String = CoreConstants.ROOT_BIN_PATH, identity: String? = null): Result<Int> = runCatching {
         require(binaryPath == CoreConstants.ROOT_BIN_PATH || binaryPath.matches(Regex(Regex.escape(CoreConstants.ROOT_EXECUTABLE_LEASE_PREFIX) + "[a-f0-9-]{36}")))
@@ -220,10 +223,10 @@ object RootShellManager {
             val inode = identity.substringBeforeLast(':')
             require(inode.matches(Regex("[0-9]+:[0-9]+")))
             "PID=\$(cat ${CoreConstants.ROOT_PID_FILE}); N=0; " +
-                "echo \"$inode:\$(awk '{print \$22}' /proc/\$PID/stat)\" > ${CoreConstants.ROOT_EXECUTABLE_ID_FILE}; " +
+                "echo \"$inode:${startTicks("PID")}\" > ${CoreConstants.ROOT_EXECUTABLE_ID_FILE}; " +
                 "while [ \"\$(stat -Lc %d:%i /proc/\$PID/exe 2>/dev/null)\" != '$inode' ]; do " +
                 "N=\$((N+1)); [ \$N -le 50 ] || exit 1; sleep 0.02; done; " +
-                "echo \"$inode:\$(awk '{print \$22}' /proc/\$PID/stat)\" > ${CoreConstants.ROOT_EXECUTABLE_ID_FILE}"
+                "echo \"$inode:${startTicks("PID")}\" > ${CoreConstants.ROOT_EXECUTABLE_ID_FILE}"
         },
         "cat ${CoreConstants.ROOT_PID_FILE}"
     ).filter { it != "true" }

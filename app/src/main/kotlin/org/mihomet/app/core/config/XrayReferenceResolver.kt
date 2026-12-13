@@ -24,19 +24,11 @@ internal object XrayReferenceResolver {
             }
         }
 
-        fun nativeMembers(group: Map<String, Any>): List<String> {
-            val least = group["least-load"] as? Map<*, *> ?: return emptyList()
-            val observer = observatories[least["observatory"]] as? Map<*, *> ?: return emptyList()
-            val entries = ((observer["subject-map"] as? Map<*, *>)?.get("entries") as? List<*>).orEmpty()
-            val prefixes = (least["selector"] as? List<*>).orEmpty().filterIsInstance<String>()
-            return entries.filterIsInstance<Map<*, *>>().filter { entry -> prefixes.any(entry["tag"].toString()::startsWith) }
-                .map { it["proxy"].toString() }
-        }
         fun dependencies(target: String): List<String> {
             nodes[target]?.get("dialer-proxy")?.let { return listOf(it.toString()) }
             val group = groups[target] ?: return emptyList()
             return (group["proxies"] as? List<*>)?.map { it.toString() }.orEmpty() +
-                nativeMembers(group) + listOfNotNull(group["fallback"] as? String)
+                nativeMembers(group, observatories) + listOfNotNull(group["fallback"] as? String)
         }
 
         val all = (nodes.keys + groups.keys).toSet()

@@ -26,6 +26,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.isActive
@@ -37,6 +39,8 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.mihomet.app.R
 import org.mihomet.app.core.stringRes
+import org.mihomet.app.core.AppException
+import org.mihomet.app.core.ConnectionPhase
 import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.network.NetworkEligibility
 import org.mihomet.app.core.CoreManager
@@ -134,7 +138,7 @@ class RootTProxyService : Service(), KoinComponent {
             }
         }
 
-        internal fun restartAfterCoreUpdate(expectedConnectionStartTime: Long): Job? {
+        internal fun restartAfterCoreUpdate(expectedConnectionStartTime: Long, expectedSha256: String? = null): Job? {
             val service = currentInstance?.get() ?: return null
             return service.serviceScope.launch {
                 service.rootMutex.withLock {
@@ -146,20 +150,9 @@ class RootTProxyService : Service(), KoinComponent {
                             expectedConnectionStartTime = expectedConnectionStartTime
                         )
                     ) return@withLock
-                    // Updates may restart only the session they observed; STOP keeps ownership.
-                    val activeConfig = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
-                    if (!activeConfig.isSuccess) return@withLock
-                    try {
-                        service.coreManager.withRootExecutable {
-                            it.admit(activeConfig.out.joinToString("\n"))
-                            it.checkConfig(activeConfig.out.joinToString("\n"), service.cacheDir)
-                        }
-                    } catch (error: org.mihomet.app.core.AppException) {
-                        service.updateNotification(service.getString(error.code.stringRes(), *error.args))
-                        return@withLock
-                    }
-                    service.stopProxyLocked(completion = null)
-                    if (!service.isStopping) service.startProxyLocked()
+                    val session = service.activeSession ?: return@withLock
+                    // Reuse the applied profile and ports. No teardown or settings reread during admission.
+                    service.restartDaemonLocked(session, expectedSha256, updating = true)
                 }
             }
         }
@@ -186,6 +179,7 @@ class RootTProxyService : Service(), KoinComponent {
      */
     private val rootMutex = Mutex()
     private var startJob: Job? = null
+    private var activeSession: RootSessionConfig? = null
     @Volatile
     private var needsTeardown = false
 
@@ -463,6 +457,7 @@ class RootTProxyService : Service(), KoinComponent {
 
                 executable.verifyController(apiClientProvider.awaitCurrent())
                 if (!ServiceState.setReady(RunningService.ROOT)) return@withRootExecutable
+                activeSession = session
                 // Persist the mode as the autostart signal: the BootReceiver starts this
                 // service on the next boot only when the daemon + firewall have started
                 // successfully before (settings.autoStartOnBoot gates the feature).
@@ -508,15 +503,17 @@ class RootTProxyService : Service(), KoinComponent {
                     var unreadySinceMillis: Long? = null
                     while (isActive && !isStopping && ServiceState.runningService.value == RunningService.ROOT) {
                         kotlinx.coroutines.delay(10_000)
-                        val ready = isDaemonReady()
-                        if (isStopping) break
-                        if (ready) {
-                            rootMutex.withLock {
-                                if (!isStopping && ServiceState.runningService.value == RunningService.ROOT &&
-                                    ServiceState.connectionPhase.value == org.mihomet.app.core.ConnectionPhase.CONNECTING) {
+                        val ready = rootMutex.withLock {
+                            if (!owns(session)) return@launch
+                            isDaemonReady().also {
+                                if (!it) ServiceState.setReconnecting(RunningService.ROOT)
+                                else if (!isStopping && ServiceState.connectionPhase.value == ConnectionPhase.CONNECTING) {
                                     ServiceState.setReady(RunningService.ROOT)
                                 }
                             }
+                        }
+                        if (isStopping) break
+                        if (ready) {
                             unreadySinceMillis = null
                             // First readiness detection opens the stability window;
                             // only a daemon with a reachable API for the full delay
@@ -528,7 +525,6 @@ class RootTProxyService : Service(), KoinComponent {
                             }
                             continue
                         }
-                        ServiceState.setReconnecting(RunningService.ROOT)
                         // Any readiness outage closes the stability window, even if
                         // the daemon remains within the short restart grace period.
                         stableSinceMillis = null
@@ -554,9 +550,12 @@ class RootTProxyService : Service(), KoinComponent {
                             // acquired the mutex meanwhile owns the teardown.
                             // rollbackRootStart() also flips the ServiceState and
                             // refreshes the widgets.
-                            rootMutex.withLock {
-                                if (!isStopping) rollbackRootStart()
+                            val recovered = rootMutex.withLock {
+                                if (!owns(session)) return@launch
+                                if (ServiceState.connectionPhase.value == ConnectionPhase.CONNECTING) rollbackRootStart()
+                                owns(session)
                             }
+                            if (recovered) continue
                             if (!isStopping) {
                                 updateNotification(getString(R.string.root_error, "daemon keeps crashing"))
                             }
@@ -570,35 +569,12 @@ class RootTProxyService : Service(), KoinComponent {
                         // would be a zombie root session). The ownership re-check
                         // abandons the restart when a user stop won the mutex race.
                         rootMutex.withLock {
-                            if (!isStopping && ServiceState.runningService.value == RunningService.ROOT) {
-                                val saved = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
-                                check(saved.isSuccess)
-                                coreManager.withRootExecutable { executable ->
-                                    val restart = session.restart(saved.out.joinToString("\n"))
-                                    val restartSettings = restart.settings
-                                    val restartYaml = restart.yaml
-                                    executable.admit(restartYaml)
-                                    executable.checkConfig(restartYaml, cacheDir)
-                                    val tempConfig = File(cacheDir, "root-restart-${java.util.UUID.randomUUID()}.yaml")
-                                    try {
-                                        tempConfig.writeText(restartYaml)
-                                        check(Shell.cmd("cp '${tempConfig.absolutePath}' ${CoreConstants.ROOT_CONFIG_PATH}").exec().isSuccess)
-                                    } finally { tempConfig.delete() }
-                                    apiClientProvider.bindRuntime(restartSettings.controllerPort, restartSettings.controllerSecret)
-                                    RootShellManager.startDaemon(CoreConstants.ROOT_CONFIG_PATH, executable.path, executable.identity).getOrThrow()
-                                    check(awaitCoreReadiness())
-                                    executable.verifyController(apiClientProvider.awaitCurrent())
-                                }
+                            if (!owns(session)) return@launch
+                            // An update may have restored readiness during watchdog backoff.
+                            if (ServiceState.connectionPhase.value == ConnectionPhase.CONNECTING) {
+                                restartDaemonLocked(session)
                             }
-                        }
-                        if (!isStopping && awaitCoreReadiness()) {
-                            rootMutex.withLock {
-                                if (!isStopping && ServiceState.runningService.value == RunningService.ROOT) {
-                                    ServiceState.setReady(RunningService.ROOT)
-                                }
-                            }
-                            // Fresh daemon: reopen the stability window only after
-                            // the REST API is reachable; a PID alone proves nothing.
+                            if (!owns(session)) return@launch
                             stableSinceMillis = SystemClock.elapsedRealtime()
                         }
                     }
@@ -621,6 +597,59 @@ class RootTProxyService : Service(), KoinComponent {
         } catch (e: Exception) {
             abortRootStart(getString(R.string.root_error, e.message ?: "null"))
             e.printStackTrace()
+        }
+    }
+
+    private fun owns(session: RootSessionConfig): Boolean = !isStopping && activeSession === session &&
+        ServiceState.runningService.value == RunningService.ROOT
+
+    /** Called under rootMutex. An update refusal leaves the previous working daemon bound. */
+    private suspend fun restartDaemonLocked(
+        session: RootSessionConfig,
+        expectedSha256: String? = null,
+        updating: Boolean = false
+    ) {
+        var replacing = false
+        runCatching {
+            val saved = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
+            check(saved.isSuccess)
+            coreManager.withRootExecutable { executable ->
+                if (!owns(session)) return@withRootExecutable
+                session.restartIfAdmitted(saved.out.joinToString("\n"), admit = { yaml ->
+                    if (expectedSha256 != null) executable.verify(expectedSha256)
+                    executable.admit(yaml)
+                    executable.checkConfig(yaml, cacheDir)
+                }, stillOwned = { owns(session) }) { restart ->
+                    val config = CoreConstants.ROOT_CONFIG_PATH
+                    val temp = File.createTempFile("root-restart-", ".yaml", cacheDir)
+                    try {
+                        temp.writeText(restart.yaml)
+                        currentCoroutineContext().ensureActive()
+                        if (!owns(session)) return@restartIfAdmitted
+                        val write = "cp '${temp.absolutePath}' $config.next && chmod 600 $config.next && mv -f $config.next $config"
+                        check(Shell.cmd("(umask 077 && $write) || { rm -f $config.next; false; }").exec().isSuccess)
+                    } finally { temp.delete() }
+                    replacing = true
+                    if (!owns(session)) return@restartIfAdmitted
+                    ServiceState.setReconnecting(RunningService.ROOT)
+                    apiClientProvider.bindRuntime(restart.settings.controllerPort, restart.settings.controllerSecret)
+                    RootShellManager.startDaemon(config, executable.path, executable.identity).getOrThrow()
+                    check(awaitCoreReadiness())
+                    executable.verifyController(apiClientProvider.awaitCurrent())
+                    currentCoroutineContext().ensureActive()
+                    if (owns(session) && ServiceState.setReady(RunningService.ROOT)) {
+                        updateNotification(activeNotificationContent)
+                    }
+                }
+            }
+        }.onFailure { error ->
+            if (owns(session) && (replacing || !updating)) rollbackRootStart()
+            if (error is CancellationException) throw error
+            if (!isStopping) {
+                val message = if (error is AppException) getString(error.code.stringRes(), *error.args)
+                    else getString(R.string.root_error, getString(R.string.root_error_timeout))
+                updateNotification(message)
+            }
         }
     }
 
@@ -669,6 +698,7 @@ class RootTProxyService : Service(), KoinComponent {
      * we got here, and a clean ServiceState flip with a widget refresh.
      */
     private fun rollbackRootStart() {
+        activeSession = null
         apiClientProvider.clearRuntime()
         speedJob?.cancel()
         speedJob = null
@@ -728,8 +758,7 @@ class RootTProxyService : Service(), KoinComponent {
         unregisterNetworkTracker()
         try {
             try {
-                val settings = settingsRepository.settingsFlow.first()
-                firewallManager.teardown(settings.ipv6Enabled)
+                firewallManager.teardown(activeSession?.settings?.ipv6Enabled ?: false)
             } finally {
                 // Stop the daemon even if the firewall teardown failed
                 apiClientProvider.clearRuntime()
@@ -738,6 +767,7 @@ class RootTProxyService : Service(), KoinComponent {
         } catch (e: Exception) {
             android.util.Log.e("RootTProxyService", "Root proxy teardown failed", e)
         } finally {
+            activeSession = null
             needsTeardown = false
             ServiceState.stopService(org.mihomet.app.core.RunningService.ROOT)
             // Release awaiters even when the teardown failed: they proceed with a

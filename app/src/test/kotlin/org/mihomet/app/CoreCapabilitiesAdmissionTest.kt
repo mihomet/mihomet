@@ -55,6 +55,26 @@ rules: [MATCH,choose]
         assertTrue(CoreRequirements.forYaml("key: &public abc\nproxies: [{name: legacy, type: vless, reality-opts: {public-key: *public}}]\nrules: ['MATCH,DIRECT']").isEmpty())
     }
 
+    @Test fun `feature patches cannot disappear on construction failures or a malformed least-load strategy`() {
+        val legacy = "rules: ['MATCH,DIRECT']"
+        val marker = "required-capabilities: [{id: ${CoreCapabilities.SCOPED}, revision: 1}]"
+        val invalid = listOf(
+            "$marker\nmetadata: !!int PRIVATE",
+            "proxy-groups: [{name: choose, strategy: least-load, type: load-balance,",
+            "proxy-groups: [{name: choose, type: load-balance, strategy: least-load, strategy: round-robin, proxies: [DIRECT]}]"
+        )
+        invalid.forEach { patch ->
+            rejects { ConfigGenerator.generateRuntimeConfig(legacy, AppSettings(), overridePatch = patch) }
+        }
+        val generated = ConfigGenerator.generateRuntimeConfig(legacy, AppSettings(), overridePatch = marker)
+        assertEquals(mapOf(CoreCapabilities.SCOPED to 1L), CoreRequirements.forYaml(generated))
+    }
+
+    @Test fun `schema one reports reject unknown fields even inside a known entry`() {
+        rejects { CoreCapabilities.decode(report.replace("\"meta\"", "\"PRIVATE\":0,\"meta\"").toByteArray()) }
+        rejects { CoreCapabilities.decode(report.replace("\"revision\"", "\"other\":\"PRIVATE\",\"revision\"").toByteArray()) }
+    }
+
     @Test fun `bounded subprocess rejects floods no output nonzero and sanitized environment`() = runBlocking {
         val dir = java.nio.file.Files.createTempDirectory("capability-test").toFile()
         try {
@@ -135,6 +155,23 @@ unknown: ["""
             assertEquals(baseline, actual)
         }
         rejects { ConfigGenerator.generateRuntimeConfig(plain, AppSettings(), overridePatch = "'required-capabilities': [") }
+    }
+
+    @Test fun `native group settings follow the same typed contract as the stage seven parser`() {
+        val base = """proxies: [{name: node, type: direct}]
+proxy-groups: [{name: choice, type: load-balance, strategy: least-load, proxies: [node], fallback: DIRECT, least-load: {observer: {cadence: bounded-burst, url: 'http://127.0.0.1:1/check', interval: 10s, sampling: 1, timeout: 1s}}}]
+rules: ['MATCH,choice']"""
+        for (invalid in listOf(
+            base.replace("proxies: [node]", "proxies: [node, node]"),
+            base.replace("observer:", "selector: [node], observer:"),
+            base.replace("fallback: DIRECT", "fallback: choice"),
+            base.replace("fallback: DIRECT", "fallback: missing"),
+            base.replace("fallback: DIRECT", "disable-udp: 'false'"),
+            base.replace("fallback: DIRECT", "hidden: 1"),
+            base.replace("fallback: DIRECT", "icon: true"),
+            base.replace("strategy: least-load", "strategy: least-load, strategy: least-load"),
+            base.replace("interval: 10s", "interval: 10s, interval: 10s").replace("least-load", "\"least-\\u006coad\"")
+        )) rejects { CoreRequirements.forYaml(invalid) }
     }
 
     @Test fun `native inline bounded burst derives its own contract and refuses unsupported observer modes`() {

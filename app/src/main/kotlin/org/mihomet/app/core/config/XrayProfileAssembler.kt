@@ -69,7 +69,7 @@ internal object XrayProfileAssembler {
                 val path = "configs[${scope.index}].routing.rules[$index]"
                 val rule = element as? JsonObject
                 val target = rule?.text("balancerTag")?.takeIf { it.isNotBlank() }
-                    ?.let { scope.targets["balancer:$it"] }
+                    ?.let { scope.balancerTargets[it] }
                     ?: rule?.text("outboundTag")?.takeIf { it.isNotBlank() }?.let { scope.targets[it] }
                 if (rule == null || target == null || !model.exists(target)) {
                     issue(ConversionIssueCode.UNRESOLVED_REFERENCE, path)

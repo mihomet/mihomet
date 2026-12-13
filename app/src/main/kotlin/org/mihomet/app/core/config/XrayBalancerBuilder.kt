@@ -80,7 +80,7 @@ internal object XrayBalancerBuilder {
             }
             groups[groupName] = group
             balancerGroups.add(groupName)
-            scope.targets["balancer:$tag"] = groupName
+            scope.balancerTargets[tag] = groupName
         }
     }
 }

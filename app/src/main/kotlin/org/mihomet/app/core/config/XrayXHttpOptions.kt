@@ -79,10 +79,11 @@ internal object XrayXHttpOptions {
         result["reality-opts"] = mapOf("public-key" to "")
         tls.keys.filterNot { it in setOf("serverName", "allowInsecure", "alpn", "fingerprint", "certificates") + XrayTlsVerification.mappedKeys }
             .forEach { omitted("$path.tlsSettings.${XraySourceFields.safeName(it)}") }
-        val reality = if (security == "reality") source.obj("realitySettings") else JsonObject(emptyMap())
+        val reality = source.obj("realitySettings")
+        if (security != "reality" && "mldsa65Verify" in reality) omitted("$path.realitySettings.mldsa65Verify")
         if (security == "reality") {
             require(XrayTransportOptions.validReality(source))
-            result["reality-opts"] = ConverterSupport.realityOptions(reality.text("publicKey").ifBlank { reality.text("password") }, reality.text("shortId")).let { org.mihomet.app.core.capabilities.RealityVerification.options(it, reality["mldsa65Verify"]?.takeUnless { it is JsonNull }?.let { value -> require(value is JsonPrimitive && value.isString); value.content.takeIf { it.isNotBlank() } }) }
+            result["reality-opts"] = XrayTlsOptionsMapper.realityOptions(reality)
             result["servername"] = reality.text("serverName").ifBlank { server }
             result["client-fingerprint"] = reality.text("fingerprint").ifBlank { "chrome" }
             reality.keys.filterNot { it in setOf("publicKey", "password", "shortId", "serverName", "fingerprint", "show", "mldsa65Verify") }

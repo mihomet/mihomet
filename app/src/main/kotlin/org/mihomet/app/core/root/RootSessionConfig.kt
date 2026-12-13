@@ -1,5 +1,7 @@
 package org.mihomet.app.core.root
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import org.mihomet.app.core.CoreConstants
@@ -18,6 +20,19 @@ internal class RootSessionConfig private constructor(
         // The saved runtime already contains these prepended rules; do not add them on every crash.
         val yaml = ConfigGenerator.generateRuntimeConfig(savedYaml, restartSettings.copy(userDirectDomains = emptySet()))
         return RootDaemonRestart(restartSettings, yaml)
+    }
+
+    /** Both restart callers keep their executable lease through replacement and authenticated readiness. */
+    suspend fun restartIfAdmitted(
+        savedYaml: String,
+        admit: suspend (String) -> Unit,
+        stillOwned: () -> Boolean,
+        replace: suspend (RootDaemonRestart) -> Unit
+    ) {
+        val candidate = restart(savedYaml)
+        admit(candidate.yaml)
+        currentCoroutineContext().ensureActive()
+        if (stillOwned()) replace(candidate)
     }
 
     companion object {

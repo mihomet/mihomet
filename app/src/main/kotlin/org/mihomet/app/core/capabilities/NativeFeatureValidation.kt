@@ -91,6 +91,7 @@ internal object NativeFeatureValidation {
                     interval = nanos(p["interval"], 0).let { if (it == 0L) 60_000_000_000 else it.coerceAtLeast(10_000_000_000) }
                     sampling = integer(p["sampling"], 0).let { if (it <= 0) 10 else it }; need(sampling <= 64)
                     val timeout = nanos(p["timeout"], 0).let { if (it <= 0) 5_000_000_000 else it }; need(timeout <= 300_000_000_000)
+                    need(interval <= 3_600_000_000_000L)
                     val period = interval * sampling
                     requests += maxNodes * (1 + sampling * ((timeout + period - 1) / period + 2))
                 }
@@ -106,7 +107,25 @@ internal object NativeFeatureValidation {
         native.forEach { group ->
             need(group["type"] == "load-balance" && group["strategy"] == "least-load")
             fields(group, "name type strategy proxies use include-all include-all-proxies include-all-providers filter exclude-filter exclude-type hidden icon disable-udp least-load fallback")
+            val name = text(group["name"])
+            need(name.isNotBlank())
+            for (key in listOf("hidden", "disable-udp", "include-all", "include-all-proxies", "include-all-providers")) {
+                if (key in group) need(group[key] is Boolean)
+            }
             need(group["disable-udp"] != true)
+            for (key in listOf("icon", "filter", "exclude-filter", "exclude-type")) {
+                if (key in group) text(group[key])
+            }
+            for (key in listOf("proxies", "use")) {
+                if (key !in group) continue
+                val names = group[key] as? List<*> ?: CoreCapabilities.refuse()
+                need(names.toSet().size == names.size && names.all { it is String && it.isNotEmpty() })
+            }
+            if ("fallback" in group) {
+                val fallback = text(group["fallback"])
+                need(fallback.isNotEmpty() && fallback != name &&
+                    (fallback in nodeNames || fallback in groupNames || fallback in setOf("DIRECT", "REJECT", "REJECT-DROP")))
+            }
             val settings = mapping(group["least-load"])
             fields(settings, "observatory selector costs expected baselines max-rtt failure-ratio observer")
             settings["expected"]?.let { integer(it, 0) }
@@ -126,9 +145,11 @@ internal object NativeFeatureValidation {
                 val pool = observed[ref] ?: CoreCapabilities.refuse()
                 val selectors = prefixes(settings["selector"])
                 val fallback = text(group["fallback"])
-                need(fallback in nodeNames + groupNames + setOf("DIRECT", "REJECT", "REJECT-DROP"))
                 need(pool.none { (tag, proxy) -> proxy == fallback && selectors.any(tag::startsWith) })
-            } else validateInlineObserver(settings["observer"])
+            } else {
+                need("selector" !in settings)
+                validateInlineObserver(settings["observer"])
+            }
         }
         need(used == observers.keys)
     }

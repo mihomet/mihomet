@@ -2,7 +2,7 @@ package org.mihomet.app.core.config
 
 /** Whole-profile validation composed from the node, group, rule and dependency checks. */
 internal object MihomoProfileChecks {
-    val builtins = setOf("DIRECT", "REJECT", "REJECT-DROP", "PASS", "GLOBAL", "COMPATIBLE", "dns-out")
+    val builtins = setOf("DIRECT", "REJECT", "REJECT-DROP", "PASS", "PASS-RULE", "GLOBAL", "COMPATIBLE", "dns-out")
 
     fun validNode(node: Map<*, *>): Boolean = MihomoProxyValidator.valid(node)
 

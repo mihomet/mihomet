@@ -32,10 +32,17 @@ internal object UriLinkSupport {
     fun decodeComponent(raw: String): String = URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8")
 
 
-    fun parseQueryParams(query: String): Map<String, String> = query.split('&').filter { it.isNotEmpty() }.associate {
-        decodeComponent(it.substringBefore('=')) to decodeComponent(it.substringAfter('=', ""))
+    fun parseQueryParams(query: String): Map<String, String> {
+        val params = linkedMapOf<String, String>()
+        var duplicateSecurity = false
+        for (pair in query.splitToSequence('&').filter(String::isNotEmpty)) {
+            val key = decodeComponent(pair.substringBefore('='))
+            val previous = params.put(key, decodeComponent(pair.substringAfter('=', "")))
+            if (previous != null && key in setOf("pqv", "pbk", "sid", "security", "type")) duplicateSecurity = true
+        }
+        requirePortable(!duplicateSecurity || "pqv" !in params, "security")
+        return params
     }
-
 
     fun applyLinkTls(map: MutableMap<String, Any>, params: Map<String, String>, server: String, default: String) {
         val security = params["security"].orEmpty().ifBlank { default }.lowercase()
@@ -59,7 +66,7 @@ internal object UriLinkSupport {
         if (security == "reality") {
             require(ConverterSupport.validReality(params["pbk"].orEmpty(), params["sid"].orEmpty()))
             map["reality-opts"] = runCatching {
-                org.mihomet.app.core.capabilities.RealityVerification.options(ConverterSupport.realityOptions(params["pbk"].orEmpty(), params["sid"].orEmpty()), params["pqv"]?.takeIf { it.isNotBlank() })
+                org.mihomet.app.core.capabilities.RealityVerification.options(ConverterSupport.realityOptions(params["pbk"].orEmpty(), params["sid"].orEmpty()), params["pqv"]?.takeIf { it.isNotEmpty() })
             }.getOrElse { throw ConversionRejected(ConversionIssueCode.UNSUPPORTED_FIELD, "security") }
             map.putIfAbsent("client-fingerprint", "chrome")
         }

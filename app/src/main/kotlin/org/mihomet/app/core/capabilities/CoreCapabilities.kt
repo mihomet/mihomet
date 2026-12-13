@@ -31,6 +31,7 @@ internal object CoreCapabilities {
         val text = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
         StrictJson.check(text)
         val root = Json.parseToJsonElement(text) as JsonObject
+        require(root.keys == setOf("meta", "version", "schemaVersion", "implementation", "capabilities"))
         require(root["meta"] == JsonPrimitive(true))
         require(root["schemaVersion"] == JsonPrimitive(1))
         require(root["implementation"] == JsonPrimitive("mihomet-core"))
@@ -41,6 +42,7 @@ internal object CoreCapabilities {
         val revisions = linkedMapOf<String, Long>()
         entries.forEach { element ->
             val entry = element as JsonObject
+            require(entry.keys == setOf("id", "revision"))
             val id = (entry["id"] as JsonPrimitive).also { require(it.isString) }.content
             require(id.length in 1..96 && idPattern.matches(id) && id in supported)
             val revision = entry["revision"] as JsonPrimitive

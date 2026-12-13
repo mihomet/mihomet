@@ -9,7 +9,9 @@ import kotlinx.serialization.json.contentOrNull
 
 /** One Xray/Happ config owns an independent outbound tag namespace. */
 internal class XrayConfigScope(val index: Int, val item: JsonObject) {
+    // Outbound tags are arbitrary strings, including names like "balancer:foo".
     val targets = linkedMapOf<String, String>()
+    val balancerTargets = linkedMapOf<String, String>()
     val members = linkedMapOf<String, List<String>>()
     val outbounds = item.array("outbounds")
     val balancers = item.obj("routing").array("balancers").filterIsInstance<JsonObject>()

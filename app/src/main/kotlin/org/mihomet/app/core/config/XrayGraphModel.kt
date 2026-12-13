@@ -22,26 +22,28 @@ internal data class XrayGraphModel(
         if (target in nodes) return setOf(target)
         if (target in path) return emptySet()
         val group = groups[target]
-        val least = group?.get("least-load") as? Map<*, *>
-        if (least != null) {
-            val declaration = observatories[least["observatory"]] as? Map<*, *>
-            val entries = ((declaration?.get("subject-map") as? Map<*, *>)?.get("entries") as? List<*>).orEmpty()
-            val selected = (least["selector"] as? List<*>)?.filterIsInstance<String>().orEmpty()
-            val observed = (declaration?.get("subject-selector") as? List<*>)?.filterIsInstance<String>().orEmpty()
-            return entries.filterIsInstance<Map<*, *>>().filter { entry ->
-                val tag = entry["tag"] as? String ?: return@filter false
-                observed.any(tag::startsWith) && selected.any(tag::startsWith)
-            }
-                .mapNotNull { it["proxy"] as? String }.toSet()
-        }
+        if (group?.get("least-load") is Map<*, *>) return nativeMembers(group, observatories).toSet()
         val children = (group?.get("proxies") as? List<*>).orEmpty().map { it.toString() }
         return children.flatMap { leafNodes(it, path + target) }.toSet()
     }
 }
 
+/** Both dependency checks and manual visibility must use the core's actual selected pool. */
+internal fun nativeMembers(group: Map<String, Any>, observatories: Map<String, Any>): List<String> {
+    val least = group["least-load"] as? Map<*, *> ?: return emptyList()
+    val declaration = observatories[least["observatory"]] as? Map<*, *> ?: return emptyList()
+    val entries = (declaration["subject-map"] as? Map<*, *>)?.get("entries") as? List<*> ?: return emptyList()
+    val selected = (least["selector"] as? List<*>)?.filterIsInstance<String>().orEmpty()
+    val observed = (declaration["subject-selector"] as? List<*>)?.filterIsInstance<String>().orEmpty()
+    return entries.filterIsInstance<Map<*, *>>().mapNotNull { entry ->
+        val tag = entry["tag"] as? String ?: return@mapNotNull null
+        if (observed.any(tag::startsWith) && selected.any(tag::startsWith)) entry["proxy"] as? String else null
+    }
+}
+
 /** Allocates deterministic, YAML-safe names while reserving Mihomo built-ins. */
 internal class XrayNameAllocator {
-    private val used = mutableSetOf("DIRECT", "REJECT", "GLOBAL", "COMPATIBLE", "dns-out")
+    private val used = MihomoProfileChecks.builtins.toMutableSet()
 
     fun allocate(raw: String, maxBytes: Int = Int.MAX_VALUE): String {
         val base = raw.filterNot { it.isISOControl() }.replace(',', '，').trim()

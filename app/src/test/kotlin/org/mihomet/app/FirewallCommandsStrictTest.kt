@@ -1064,7 +1064,8 @@ class FirewallCommandsStrictTest {
 
         // 4 / 6 are the per-family suffixes of the OEM chain save files
         // (.oplus_v4.rules / .oplus_v6.rules) restored in the trailing block
-        val foreign = allInts(joined).filter { it !in setOf(0, 1, 2, 4, 6, 9, 15, 22, 3005) }
+        // After removing PID and parenthesized comm, starttime (field 22) follows 19 fields.
+        val foreign = allInts(joined).filter { it !in setOf(0, 1, 2, 4, 6, 9, 15, 19, 3005) }
         assertTrue("stop commands must not contain numeric magic, found: $foreign", foreign.isEmpty())
     }
 

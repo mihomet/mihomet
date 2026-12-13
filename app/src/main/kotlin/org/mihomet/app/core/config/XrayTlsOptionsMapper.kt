@@ -8,6 +8,19 @@ internal object XrayTlsOptionsMapper {
     private val protocolsWithFingerprint = setOf("vless", "vmess", "trojan")
     private val sniProtocols = setOf("trojan", "hysteria", "hysteria2", "tuic", "http", "socks")
 
+    fun realityOptions(reality: JsonObject): Map<String, Any> {
+        val base = ConverterSupport.realityOptions(
+            reality.text("publicKey").ifBlank { reality.text("password") }, reality.text("shortId")
+        )
+        val verification = reality["mldsa65Verify"] ?: return base
+        // Some panel exporters serialize an unset optional field as JSON null.
+        if (verification is JsonNull) return base
+        if (verification !is JsonPrimitive || !verification.isString) {
+            throw NativeMappingRejected("streamSettings.realitySettings.mldsa65Verify")
+        }
+        return org.mihomet.app.core.capabilities.RealityVerification.options(base, verification.content.takeIf { it.isNotEmpty() })
+    }
+
     fun apply(
         proxy: MutableMap<String, Any>,
         protocol: String,
@@ -24,14 +37,15 @@ internal object XrayTlsOptionsMapper {
         require(verification.isEmpty() || protocol in protocolsWithVerification)
         proxy.putAll(verification)
 
+        if (security != "reality" && "mldsa65Verify" in stream.obj("realitySettings")) {
+            omitted("streamSettings.realitySettings.mldsa65Verify")
+        }
         if (security == "xtls") proxy["tls"] = true
         if (security == "reality") {
             val reality = stream.obj("realitySettings")
             proxy["tls"] = true
             proxy["servername"] = reality.text("serverName").ifBlank { proxy["server"].toString() }
-            proxy["reality-opts"] = ConverterSupport.realityOptions(
-                reality.text("publicKey").ifBlank { reality.text("password") }, reality.text("shortId")
-            ).let { org.mihomet.app.core.capabilities.RealityVerification.options(it, reality["mldsa65Verify"]?.takeUnless { it is JsonNull }?.let { value -> require(value is JsonPrimitive && value.isString); value.content.takeIf { it.isNotBlank() } }) }
+            proxy["reality-opts"] = realityOptions(reality)
             proxy["client-fingerprint"] = reality.text("fingerprint").ifBlank { "chrome" }
             if (reality.text("spiderX").isNotBlank()) omitted("streamSettings.realitySettings.spiderX")
             reality.keys.filterNot {
