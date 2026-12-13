@@ -115,9 +115,10 @@ object ConfigGenerator {
         profileYamlContent: String,
         settings: AppSettings,
         tunFd: Int? = null,
-        overridePatch: String = ""
+        overridePatch: String = "",
+        routes: RuntimeRoutes = RuntimeRoutes.Empty
     ): String = generateRuntimeConfigWithOutcome(
-        profileYamlContent, settings, tunFd, overridePatch
+        profileYamlContent, settings, tunFd, overridePatch, routes = routes
     ).yaml
 
     /** A controller-only core for latency checks: no VPN, root or unauthenticated proxy listeners. */
@@ -135,7 +136,9 @@ object ConfigGenerator {
         settings: AppSettings,
         tunFd: Int? = null,
         overridePatch: String = "",
-        forProbe: Boolean = false
+        forProbe: Boolean = false,
+        routes: RuntimeRoutes = RuntimeRoutes.Empty,
+        reuseRootRoutes: Boolean = false
     ): ConversionOutcome {
         // Fail-closed (P0): a broken or blank profile must NEVER degrade into an
         // empty config (no proxies/rules) — the core would start and route ALL
@@ -196,6 +199,8 @@ object ConfigGenerator {
 
         // Profile and override-patch listeners are never allowed to reach runtime config.
         // Root mode installs only its own loopback-bound transparent listeners below.
+        // Only the session which compiled the rules can supply this private marker.
+        configMap.remove(RouteCompiler.ROUTES_MARK)
         configMap.remove("listeners")
         configMap.remove("tproxy-port")
         configMap.remove("redir-port")
@@ -241,7 +246,7 @@ object ConfigGenerator {
             // The user consciously opted in (Settings → Advanced), so this is the
             // single sanctioned case where mixed-port returns to the runtime config.
             // Root mode NEVER re-enables it (there is no setHttpProxy channel there).
-            if (settings.vpnHttpProxy) {
+            if (routes.vpnSettings(settings).vpnHttpProxy) {
                 configMap["mixed-port"] = settings.mixedPort
             }
         }
@@ -463,7 +468,17 @@ object ConfigGenerator {
             configMap["tun"] = tunMap
         }
 
-        val requirements = CoreRequirements.apply(configMap, retainedRequirements)
+        if (!forProbe && routes.rules.isNotEmpty()) {
+            // A watchdog reads our already compiled runtime. Reuse its ordered rules and dialers.
+            if (!reuseRootRoutes) RouteCompiler.apply(configMap, proxiesList, groupsList, routes)
+            if (routes.uids.isNotEmpty()) configMap["find-process-mode"] = "strict"
+            configMap[RouteCompiler.ROUTES_MARK] = if (routes.uids.isNotEmpty() && "tun" !in configMap) routes.uids else true
+        }
+        // The same core revision preserves numeric owners when a package name is unavailable in root or on API 26–28.
+        val needsOwner = !forProbe && routes.uids.isNotEmpty()
+        val requirements = CoreRequirements.apply(configMap, if (needsOwner) {
+            retainedRequirements + (org.mihomet.app.core.capabilities.CoreCapabilities.ANDROID_OWNER to 1L)
+        } else retainedRequirements)
         val dumperOptions = DumperOptions().apply {
             defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
             isPrettyFlow = true

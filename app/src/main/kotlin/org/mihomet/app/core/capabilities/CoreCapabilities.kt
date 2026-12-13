@@ -10,7 +10,8 @@ internal object CoreCapabilities {
     const val REALITY = "mihomet.reality.mldsa65-verify"
     const val FINITE = "mihomet.least-load.xray-observatory-finite"
     const val SCOPED = "mihomet.least-load.scoped-subjects"
-    val supported = setOf(NATIVE, REALITY, FINITE, SCOPED)
+    const val ANDROID_OWNER = "mihomet.android.connection-owner-uid"
+    val supported = setOf(NATIVE, REALITY, FINITE, SCOPED, ANDROID_OWNER)
     val idPattern = Regex("[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*")
     const val MAX_REPORT_BYTES = 16 * 1024
 

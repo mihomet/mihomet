@@ -57,6 +57,7 @@ class MihometApplication : Application() {
         Log.d("MihometApplication", "onCreate begin elapsed=$startedAt pid=${android.os.Process.myPid()}")
         super.onCreate()
         ServiceState.initialize(this)
+        org.mihomet.app.core.RouteOwnerMonitor.start(this, appScope)
 
         // Configure LibSu once, before any service or firewall consumer can create its shell.
         Shell.enableVerboseLogging = false

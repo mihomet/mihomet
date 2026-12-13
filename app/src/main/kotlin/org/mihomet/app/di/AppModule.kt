@@ -52,7 +52,7 @@ val appModule = module {
     viewModel { DashboardViewModel(get(), get(), get(), get()) }
     viewModel { ProxiesViewModel(get(), get(), get(), get(), androidContext()) }
     viewModel { ProfilesViewModel(androidContext(), get(), get(), get(), get()) }
-    viewModel { RoutingViewModel(androidContext(), get()) }
+    viewModel { RoutingViewModel(androidContext(), get(), get()) }
     viewModel { ConnectionsViewModel(get()) }
     viewModel { LogsViewModel(get(), androidContext(), settingsRepository = get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get()) }

@@ -48,6 +48,8 @@ import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.ModeHandoff
 import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.config.ConfigGenerator
+import org.mihomet.app.core.config.RouteCompiler
+import org.mihomet.app.data.preferences.ProfileRoutes
 import org.mihomet.app.core.firewall.FirewallManager
 import org.mihomet.app.data.db.ProfileDao
 import org.mihomet.app.data.preferences.AppSettings
@@ -284,8 +286,8 @@ class RootTProxyService : Service(), KoinComponent {
             //    profile without any routing source must never start the core.
             //    Only the first launch without any profile
             //    (selectedProfile == null) may use the default.
-            val session = RootSessionConfig.capture(settingsRepository.settingsFlow)
-            val settings = session.settings
+            val initial = RootSessionConfig.capture(settingsRepository.settingsFlow)
+            val settings = initial.settings
             val selectedProfile = profileDao.getSelectedProfile()
 
             val rawYaml = if (selectedProfile != null) {
@@ -331,19 +333,22 @@ class RootTProxyService : Service(), KoinComponent {
             // abort the start (no daemon, no firewall rules).
             val lastGoodConfigPath =
                 CoreConstants.ROOT_CONFIG_PATH.replace("config.yaml", "config.lastgood.yaml")
+            val routes = ProfileRoutes(this).resolve(selectedProfile?.id ?: 0L, settings, vpn = false)
+            val session = initial.withRoutes(routes)
             var profileBroken = false
             val runtimeYaml = try {
                 ConfigGenerator.generateRuntimeConfig(
                     profileYamlContent = rawYaml,
                     settings = settings,
                     tunFd = null,
-                    overridePatch = selectedProfile?.overridePatch ?: ""
+                    overridePatch = selectedProfile?.overridePatch ?: "",
+                    routes = routes
                 )
             } catch (e: org.mihomet.app.core.AppException) {
                 if (e.code.name.startsWith("CORE_")) throw e
                 val lastGoodYaml = Shell.cmd("cat $lastGoodConfigPath 2>/dev/null").exec().out
                     .joinToString("\n")
-                if (lastGoodYaml.isBlank()) throw e
+                if (lastGoodYaml.isBlank() || !RouteCompiler.canRestore(lastGoodYaml, routes)) throw e
                 android.util.Log.w("RootTProxy", "Profile YAML is broken, starting with last known-good config", e)
                 profileBroken = true
                 // Consistency (external audit F13): the last-good YAML was generated
@@ -428,6 +433,7 @@ class RootTProxyService : Service(), KoinComponent {
                 val preferredInterface = awaitActivePhysicalInterface(isBootStart)
                 if (isStopping) return@withRootExecutable
                 if (preferredInterface == null) error(getString(R.string.root_error_no_network))
+                session.verifyOwners(ProfileRoutes(this@RootTProxyService)::packageUid)
                 firewallManager.setup(
                     engineType = settings.firewallEngine,
                     tproxyPort = settings.tproxyPort,
@@ -445,7 +451,7 @@ class RootTProxyService : Service(), KoinComponent {
                     return@withRootExecutable
                 }
                 if (isStopping) return@withRootExecutable
-                if (!ServiceState.setReady(RunningService.ROOT)) return@withRootExecutable
+                if (!ServiceState.setReady(RunningService.ROOT, routes.uids)) return@withRootExecutable
                 activeSession = session
                 // Persist the mode as the autostart signal: the BootReceiver starts this
                 // service on the next boot only when the daemon + firewall have started
@@ -605,6 +611,7 @@ class RootTProxyService : Service(), KoinComponent {
             check(saved.isSuccess)
             coreManager.withRootExecutable { executable ->
                 if (!owns(session)) return@withRootExecutable
+                session.verifyOwners(ProfileRoutes(this@RootTProxyService)::packageUid)
                 session.restartIfAdmitted(saved.out.joinToString("\n"), admit = { yaml ->
                     if (expectedSha256 != null) executable.verify(expectedSha256)
                     executable.admit(yaml)

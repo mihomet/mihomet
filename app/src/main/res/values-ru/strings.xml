@@ -54,7 +54,7 @@
     <string name="nav_logs">Журнал</string>
     <string name="nav_settings">Настройки</string>
     <string name="nav_yaml_editor">Редактор YAML</string>
-    <string name="nav_site_rules">Правила для сайтов</string>
+    <string name="nav_site_rules">Правила маршрутизации</string>
 
     <!-- Dashboard -->
     <string name="dashboard_mode_root_tproxy">Root TProxy</string>
@@ -225,7 +225,7 @@
     <string name="settings_proxy_mode">Режим проксирования</string>
     <string name="settings_app_exclusions">Исключения приложений</string>
     <string name="settings_app_exclusions_desc">Выбрать приложения в обход прокси (банки, Госуслуги)</string>
-    <string name="settings_site_rules_desc">Домены, которые всегда идут напрямую, минуя прокси</string>
+    <string name="settings_site_rules_desc">Выбрать сервер или цепочку для сайта или приложения</string>
     <string name="settings_notifications">Уведомления</string>
     <string name="settings_speed_notification">Скорость в уведомлении</string>
     <string name="settings_speed_notification_desc">Отображать текущую скорость передачи данных</string>
@@ -369,8 +369,8 @@
     <string name="routing_selected_count">Выбрано: %1$d из %2$d</string>
     <string name="routing_system_apps">Системные</string>
     <string name="routing_reset">Сброс</string>
-    <string name="routing_user_rules_desc">Домены из этого списка всегда идут напрямую, минуя прокси — важнее правил подписки. Добавьте голый TLD (например ru), чтобы пустить всю зону напрямую. Работает в режиме «Умный»; режим «Все сайты» правила игнорирует.</string>
-    <string name="routing_user_rules_add_hint">example.com или ru</string>
+    <string name="routing_user_rules_desc">В режиме «Умный» срабатывает первое совпадение. Ниже по приоритету идут общие прямые домены, затем правила профиля. После изменений переподключитесь.</string>
+    <string name="routing_user_rules_add_hint">Домен или зона</string>
     <string name="routing_user_rules_add">Добавить</string>
     <string name="routing_user_rules_invalid">Некорректный домен</string>
     <string name="routing_user_rules_empty">Пока нет доменов</string>
@@ -567,4 +567,46 @@
     <string name="core_profile_rejected">Проверенное ядро отклонило профиль с новыми возможностями при проверке. Проверьте настройки профиля; подключение не запущено.</string>
     <string name="conv_native_contract_rejected">Контракт возможностей отклонён в %1$s. Проверьте требования к ядру, параметры наблюдения, costs, fallback и идентификаторы узлов.</string>
     <string name="core_handoff_cancelled">Смена режима отменена. Активное подключение сохранялось до допуска целевой конфигурации.</string>
+    <string name="core_routes_invalid">Не удалось прочитать правила. Проверьте их в настройках маршрутизации.</string>
+    <string name="route_new">Добавить правило</string>
+    <string name="route_edit">Изменить правило</string>
+    <string name="route_direct_all">Прямые домены для всех профилей</string>
+    <string name="route_direct">Напрямую</string>
+    <string name="route_block">Заблокировать</string>
+    <string name="route_suffix">Домен и поддомены</string>
+    <string name="route_exact">Только этот домен</string>
+    <string name="route_app">Приложение</string>
+    <string name="route_all">Весь остальной трафик</string>
+    <string name="route_server">Сервер</string>
+    <string name="route_group">Группа или балансировщик</string>
+    <string name="route_chain">Цепочка серверов</string>
+    <string name="route_match">Трафик</string>
+    <string name="route_target">Куда направить</string>
+    <string name="route_hops">Добавьте хотя бы два разных сервера по порядку от входа до выхода. Серверы с заданным промежуточным узлом скрыты.</string>
+    <string name="route_pick_server">Выбрать сервер</string>
+    <string name="route_pick_group">Выбрать группу</string>
+    <string name="route_pick_app">Выбрать приложение</string>
+    <string name="route_add_hop">Добавить сервер</string>
+    <string name="route_move_up">Поднять выше</string>
+    <string name="route_move_down">Опустить ниже</string>
+    <string name="route_enabled">Включить правило</string>
+    <string name="route_search">Поиск по названию</string>
+    <string name="route_unavailable">Маршрут недоступен в профиле. Трафик по этому правилу будет заблокирован, пока вы не измените или не отключите правило.</string>
+    <string name="route_app_missing">Приложение недоступно. Правило не действует.</string>
+    <string name="route_app_excluded">Приложение идёт в обход туннеля. Проверьте исключения приложений.</string>
+    <string name="route_shared_uid">Android не различает трафик этих приложений. Правило также действует на %1$s.</string>
+    <string name="route_mode_hint">Чтобы правила работали, выберите режим «Умный».</string>
+    <string name="route_no_servers">В профиле нет подходящих серверов.</string>
+    <string name="route_no_groups">В профиле нет групп.</string>
+    <string name="route_empty_search">Совпадений нет</string>
+    <string name="route_profile_error">Не удалось загрузить профиль. Проверьте его конфигурацию.</string>
+    <string name="route_save_error">Не удалось сохранить правило. Проверьте выбранный профиль и повторите попытку.</string>
+    <string name="route_shadowed">Этот трафик уже обрабатывает правило выше.</string>
+    <string name="route_reset">Удалить нечитаемые правила этого профиля?</string>
+    <string name="route_duplicate">Скопировать правило</string>
+    <string name="route_delete">Удалить правило?</string>
+    <string name="route_no_rules">Для трафика действуют общие прямые домены и настройки профиля.</string>
+    <string name="route_android_hint">Нужно ядро с поддержкой маршрутизации по приложениям. Если Android не определит приложение, соединение будет заблокировано.</string>
+    <string name="route_http_proxy_hint">Пока действуют правила приложений, системный HTTP-прокси VPN отключён, чтобы сохранить выбор маршрута.</string>
+    <string name="route_hop_index">Сервер %1$d</string>
 </resources>

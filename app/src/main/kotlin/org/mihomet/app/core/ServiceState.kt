@@ -36,6 +36,13 @@ object ServiceState {
     private var sessionGeneration = 0L
     internal data class ReadySession(val service: RunningService, val generation: Long)
 
+    private val _routeOwners = MutableStateFlow<Pair<ReadySession, Map<String, Int>>?>(null)
+    internal val routeOwners = _routeOwners.asStateFlow()
+
+    private fun bindRouteOwners(owners: Map<String, Int>) {
+        _routeOwners.value = if (owners.isEmpty()) null else checkNotNull(readySession()) to owners
+    }
+
     internal fun readySession(): ReadySession? = synchronized(stateLock) {
         if (_connectionPhase.value == ConnectionPhase.CONNECTED) ReadySession(_runningService.value, sessionGeneration) else null
     }
@@ -105,17 +112,19 @@ object ServiceState {
     }
 
     /** Adopt a surviving ROOT daemon only while no start or stop owns the process. */
-    internal fun adoptRootIfDisconnected(): Boolean = synchronized(stateLock) {
+    internal fun adoptRootIfDisconnected(owners: Map<String, Int> = emptyMap()): Boolean = synchronized(stateLock) {
         if (_connectionPhase.value != ConnectionPhase.DISCONNECTED || connectionService != RunningService.NONE) return false
         setRunning(RunningService.ROOT)
+        bindRouteOwners(owners)
         true
     }
 
     /** Readiness cannot revive an already cancelled or replaced session. */
-    fun setReady(service: RunningService): Boolean = synchronized(stateLock) {
+    fun setReady(service: RunningService, owners: Map<String, Int>? = null): Boolean = synchronized(stateLock) {
         if (service == RunningService.NONE || connectionService != service ||
             _connectionPhase.value == ConnectionPhase.DISCONNECTING) return false
         setRunning(service)
+        if (owners != null) bindRouteOwners(owners)
         true
     }
 
@@ -144,7 +153,10 @@ object ServiceState {
                 nowElapsed = nowElapsed
             )
 
-            if (_runningService.value != service || _connectionStartTime.value == null) sessionGeneration++
+            if (_runningService.value != service || _connectionStartTime.value == null) {
+                _routeOwners.value = null
+                sessionGeneration++
+            }
             _runningService.value = service
             _isRunning.value = true
             _connectionStartTime.value = startTime
@@ -173,6 +185,7 @@ object ServiceState {
     }
 
     private fun clearRunningState() {
+        _routeOwners.value = null
         sessionGeneration++
         _runningService.value = RunningService.NONE
         _isRunning.value = false

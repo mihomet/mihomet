@@ -574,6 +574,7 @@ class ProfilesViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             profileDao.deleteProfile(profile)
             File(profile.filePath).delete()
+            org.mihomet.app.data.preferences.ProfileRoutes(context).clear(profile.id)
         }
     }
 

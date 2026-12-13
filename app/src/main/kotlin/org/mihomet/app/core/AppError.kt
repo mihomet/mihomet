@@ -15,6 +15,7 @@ enum class AppErrorCode(
     /** strings.xml key backing this code — asserted to exist in BOTH locales by AppErrorResourcesTest. */
     val resKeyName: String
 ) {
+    CORE_ROUTES_INVALID("core_routes_invalid"),
     CORE_ROOT_PORT_CONFLICT("core_root_port_conflict"),
     CORE_PROFILE_REJECTED("core_profile_rejected"),
     CORE_REQUIREMENTS_INVALID("core_requirements_invalid"),
@@ -101,6 +102,7 @@ fun AppException.withConversionContext(
 
 /** Resource id for a code; args are formatted by the caller via Context.getString(res, *args). */
 fun AppErrorCode.stringRes(): Int = when (this) {
+    AppErrorCode.CORE_ROUTES_INVALID -> R.string.core_routes_invalid
     AppErrorCode.CORE_ROOT_PORT_CONFLICT -> R.string.core_root_port_conflict
     AppErrorCode.CORE_PROFILE_REJECTED -> R.string.core_profile_rejected
     AppErrorCode.CORE_REQUIREMENTS_INVALID -> R.string.core_requirements_invalid

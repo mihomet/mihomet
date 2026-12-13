@@ -341,6 +341,25 @@ class ServiceStateStrictTest {
     }
 
     @Test
+    fun `adopted package owners follow watchdog readiness but cannot stop a newer session`() {
+        val owners = mapOf("example.package" to 120003)
+        assertTrue(ServiceState.adoptRootIfDisconnected(owners))
+        val previous = checkNotNull(ServiceState.readySession())
+        ServiceState.setReconnecting(RunningService.ROOT)
+        assertEquals(null, ServiceState.readySession())
+        assertTrue(ServiceState.setReady(RunningService.ROOT))
+        assertEquals(previous to owners, ServiceState.routeOwners.value)
+        ServiceState.stopService(RunningService.ROOT)
+        assertEquals(null, ServiceState.routeOwners.value)
+        assertTrue(ServiceState.setStarting(RunningService.ROOT))
+        assertTrue(ServiceState.setReady(RunningService.ROOT, emptyMap()))
+        assertFalse(ServiceState.setStoppingIfReady(previous))
+        assertEquals(null, ServiceState.routeOwners.value)
+        assertEquals(ConnectionPhase.CONNECTED, ServiceState.connectionPhase.value)
+        ServiceState.stopService(RunningService.ROOT)
+    }
+
+    @Test
     fun `detached root adoption does not replace a pending or stopping session`() {
         for (mode in listOf(RunningService.ROOT, RunningService.VPN)) {
             ServiceState.setStarting(mode)

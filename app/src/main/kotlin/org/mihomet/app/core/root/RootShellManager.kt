@@ -43,7 +43,8 @@ object RootShellManager {
 
     internal suspend fun awaitAdoptableController(
         provider: org.mihomet.app.data.api.MihomoApiClientProvider,
-        readinessTimeoutMillis: Long
+        readinessTimeoutMillis: Long,
+        onReady: (Map<String, Int>) -> Unit
     ): Boolean {
         val owner = daemonOwnershipMarker() ?: return false
         val saved = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
@@ -51,6 +52,7 @@ object RootShellManager {
         val yaml = saved.out.joinToString("\n")
         val root = runCatching { org.mihomet.app.core.config.ConverterSupport.newYaml().load<Any>(yaml) as? Map<*, *> }.getOrNull() ?: return false
         val binding = TProxyBinding.fromRuntime(root) ?: return false
+        val owners = org.mihomet.app.core.config.RouteCompiler.rootOwners(root) ?: return false
         val controller = root["external-controller"] as? String ?: return false
         val port = controller.removePrefix("${CoreConstants.DEFAULT_CONTROLLER_HOST}:").toIntOrNull() ?: return false
         val secret = root["secret"] as? String ?: return false
@@ -88,7 +90,9 @@ object RootShellManager {
         val ready = withTimeoutOrNull(readinessTimeoutMillis) {
             provider.awaitCurrent().hasLoadedProxyMap()
         } ?: false
-        return ready && daemonOwnershipMarker() == owner
+        if (!ready || daemonOwnershipMarker() != owner) return false
+        onReady(owners)
+        return true
     }
 
     internal fun ownsTproxyListeners(owner: String, binding: TProxyBinding): Boolean {

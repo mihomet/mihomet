@@ -54,7 +54,7 @@
     <string name="nav_logs">Logs</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_yaml_editor">YAML Editor</string>
-    <string name="nav_site_rules">Site rules</string>
+    <string name="nav_site_rules">Routing rules</string>
 
     <!-- Dashboard -->
     <string name="dashboard_mode_root_tproxy">Root TProxy</string>
@@ -223,7 +223,7 @@
     <string name="settings_proxy_mode">Proxy mode</string>
     <string name="settings_app_exclusions">App exclusions</string>
     <string name="settings_app_exclusions_desc">Pick apps to bypass the proxy (banks, government services)</string>
-    <string name="settings_site_rules_desc">Domains that always connect directly, bypassing the proxy</string>
+    <string name="settings_site_rules_desc">Choose a server or a chain for a site or app</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_speed_notification">Speed in notification</string>
     <string name="settings_speed_notification_desc">Show the current data transfer speed</string>
@@ -367,7 +367,8 @@
     <string name="routing_selected_count">Selected: %1$d of %2$d</string>
     <string name="routing_system_apps">System</string>
     <string name="routing_reset">Reset</string>
-    <string name="routing_user_rules_desc">Domains in this list always connect directly, bypassing the proxy — they win over subscription rules. Add a bare TLD (e.g. ru) to direct every site in that zone. Applies in Smart mode; All-sites mode ignores rules.</string>    <string name="routing_user_rules_add_hint">example.com or ru</string>
+    <string name="routing_user_rules_desc">Smart mode uses the first matching rule, then shared direct domains, then the profile rules. Reconnect to apply changes.</string>
+    <string name="routing_user_rules_add_hint">Domain or zone</string>
     <string name="routing_user_rules_add">Add</string>
     <string name="routing_user_rules_invalid">Invalid domain</string>
     <string name="routing_user_rules_empty">No direct domains yet</string>
@@ -564,4 +565,46 @@
     <string name="core_profile_rejected">The verified core refused this feature profile during validation. Review the profile settings; the connection was not started.</string>
     <string name="conv_native_contract_rejected">Native feature contract rejected at %1$s. Check capability requirements, observer settings, costs, fallback and subject identities.</string>
     <string name="core_handoff_cancelled">Mode change cancelled. The active connection was kept until the target configuration was admitted.</string>
+    <string name="core_routes_invalid">Could not read your routing rules. Check them in Routing.</string>
+    <string name="route_new">Add rule</string>
+    <string name="route_edit">Edit rule</string>
+    <string name="route_direct_all">Direct domains for all profiles</string>
+    <string name="route_direct">Connect directly</string>
+    <string name="route_block">Block</string>
+    <string name="route_suffix">Domain and subdomains</string>
+    <string name="route_exact">Exact domain</string>
+    <string name="route_app">Application</string>
+    <string name="route_all">All remaining traffic</string>
+    <string name="route_server">Server</string>
+    <string name="route_group">Group or balancer</string>
+    <string name="route_chain">Server chain</string>
+    <string name="route_match">Traffic</string>
+    <string name="route_target">Send via</string>
+    <string name="route_hops">Add at least two different servers, from entry to exit. Servers with an existing upstream are excluded.</string>
+    <string name="route_pick_server">Choose a server</string>
+    <string name="route_pick_group">Choose a group</string>
+    <string name="route_pick_app">Choose an app</string>
+    <string name="route_add_hop">Add server</string>
+    <string name="route_move_up">Move up</string>
+    <string name="route_move_down">Move down</string>
+    <string name="route_enabled">Enable rule</string>
+    <string name="route_search">Search by name</string>
+    <string name="route_unavailable">The profile no longer has this route. Matching traffic will be blocked until you change or disable the rule.</string>
+    <string name="route_app_missing">The app is unavailable. This rule is inactive.</string>
+    <string name="route_app_excluded">This app bypasses the tunnel. Check App exclusions.</string>
+    <string name="route_shared_uid">Android gives these apps the same network identity. The rule also applies to %1$s.</string>
+    <string name="route_mode_hint">Switch to Smart mode to use routing rules.</string>
+    <string name="route_no_servers">No suitable servers in this profile.</string>
+    <string name="route_no_groups">No groups in this profile.</string>
+    <string name="route_empty_search">No matches</string>
+    <string name="route_profile_error">Could not load this profile. Check its configuration.</string>
+    <string name="route_save_error">Could not save the rule. Check the selected profile and try again.</string>
+    <string name="route_shadowed">An earlier rule already handles this traffic.</string>
+    <string name="route_reset">Delete unreadable rules for this profile?</string>
+    <string name="route_duplicate">Copy rule</string>
+    <string name="route_delete">Delete rule?</string>
+    <string name="route_no_rules">Traffic follows your shared domains and profile settings.</string>
+    <string name="route_android_hint">App rules require a compatible core. Connections are blocked if Android cannot identify the app.</string>
+    <string name="route_http_proxy_hint">The VPN system HTTP proxy is paused while app rules are active so that traffic follows your routes.</string>
+    <string name="route_hop_index">Server %1$d</string>
 </resources>

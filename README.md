@@ -70,6 +70,11 @@ Widget development notes and verification scope: [home-screen widget and icon](d
   - Subscription formats: Base64 URI lists, Clash YAML, sing-box JSON, Xray JSON, vless/vmess/trojan/ss/hysteria(2)/tuic/ssh/snell/wg links.
 - **Per-App Proxy (split tunneling):**
   - Pick the apps to route through or around the proxy (whitelist and blacklist).
+- **Site and app rules**
+  - Open Settings → Routing & rules → Routing rules. In Smart mode the first matching rule in the selected profile wins. Shared direct domains come next, followed by subscription rules. Reconnect after making changes.
+  - Match one domain, a domain with its subdomains, an installed app, or all remaining traffic. Choose a server, group, server chain, direct connection or block. App exclusions still determine which traffic enters the tunnel.
+  - Add at least two different servers in entry-to-exit order. Nodes with a preset upstream are unavailable as chain steps. UDP support depends on the selected nodes. When a target disappears or is renamed, matching traffic is blocked until you edit or disable the rule.
+  - App rules require a core with `mihomet.android.connection-owner-uid` revision 1. With the older pinned core the app refuses to connect with active app rules. Apps sharing an Android UID share a route. Traffic with an unknown owner is blocked at the first app rule. The VPN system HTTP proxy is paused while these rules apply.
 - **Security by default:**
   - The core REST API listens on `127.0.0.1` only, with a random secret generated on first launch; the probe core gets a fresh random secret and port per run.
   - LAN access disabled; subscription URLs and headers are encrypted (AndroidKeyStore). New secret writes fail when encryption is unavailable; existing legacy data remains readable for migration. Panel URL migrations stay on the same scheme/host/effective port; changing origin requires an explicit URL edit.

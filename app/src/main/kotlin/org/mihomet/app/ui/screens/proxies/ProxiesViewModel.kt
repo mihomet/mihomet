@@ -23,6 +23,7 @@ import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.resolveSelectedProxyName
 import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.config.primaryProxyGroupName
+import org.mihomet.app.core.config.ProfileGroupGraph
 import org.mihomet.app.core.network.ConnectionTestResult
 import org.mihomet.app.core.network.NodePingTester
 import org.mihomet.app.core.network.PingProtocol
@@ -168,15 +169,13 @@ class ProxiesViewModel(
 
                 // Show the same groups, pool and defaults that the running core receives.
                 val parsed = Yaml().load<Map<String, Any>>(runtimeYaml)
-                val rawGroups = parsed?.get("proxy-groups") as? List<*>
+                val graph = ProfileGroupGraph.members(parsed.orEmpty())
 
                 val groupsList = mutableListOf<ProxyGroupUiModel>()
                 val autoGroupSet = mutableSetOf<String>()
 
-                rawGroups?.filterIsInstance<Map<String, Any>>()?.forEach { gMap ->
-                    val gName = gMap["name"]?.toString() ?: return@forEach
-                    val gType = gMap["type"]?.toString()?.lowercase() ?: "select"
-                    val proxies = (gMap["proxies"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                graph.forEach { (gName, group) ->
+                    val (gType, proxies) = group
                     val isAuto = gType == "url-test" || gType == "fallback" || gType == "load-balance"
                     if (isAuto) {
                         autoGroupSet.add(gName)
@@ -224,7 +223,7 @@ class ProxiesViewModel(
                 // Leaf nodes owned by a subscription balancer are represented by
                 // the balancer card. Keeping them in the flat list makes them
                 // look like separate selectable servers in the UI.
-                val hiddenAutomaticLeafNames = hiddenAutomaticGroupLeaves(groupsList, defaultGroup.name)
+                val hiddenAutomaticLeafNames = ProfileGroupGraph.hiddenLeaves(graph, defaultGroup.name)
 
                 // Regular proxy nodes
                 nodes.filterNot { it.name in hiddenAutomaticLeafNames }.forEach { node ->
@@ -648,20 +647,5 @@ internal fun automaticGroupLeafNames(
 
 
 /** Hide automatic-pool leaves only when no selectable path exposes the node on its own. */
-internal fun hiddenAutomaticGroupLeaves(groups: List<ProxyGroupUiModel>, rootName: String): Set<String> {
-    val byName = groups.associateBy { it.name }
-    val automaticTypes = setOf("url-test", "fallback", "load-balance")
-    val reachableAutomaticNames = mutableSetOf<String>()
-    fun visit(name: String, visited: Set<String>) {
-        if (name in visited) return
-        val group = byName[name] ?: return
-        if (group.type in automaticTypes) reachableAutomaticNames += name
-        group.nodeNames.forEach { child -> visit(child, visited + name) }
-    }
-    visit(rootName, emptySet())
-    val poolLeaves = reachableAutomaticNames.flatMap { automaticGroupLeafNames(groups, it) }.toSet()
-    val separatelySelectable = poolLeaves.filterTo(mutableSetOf()) {
-        serverSelectionPath(groups, rootName, it) != null
-    }
-    return poolLeaves - separatelySelectable
-}
+internal fun hiddenAutomaticGroupLeaves(groups: List<ProxyGroupUiModel>, rootName: String): Set<String> =
+    ProfileGroupGraph.hiddenLeaves(groups.associate { it.name to (it.type to it.nodeNames) }, rootName)

@@ -25,6 +25,8 @@ import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.ModeHandoff
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.config.ConfigGenerator
+import org.mihomet.app.core.config.RouteCompiler
+import org.mihomet.app.data.preferences.ProfileRoutes
 import org.mihomet.app.data.db.ProfileDao
 import org.mihomet.app.data.preferences.SettingsRepository
 import org.mihomet.app.data.subs.ProfileValidation
@@ -139,6 +141,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
 
     private var vpnInterface: ParcelFileDescriptor? = null
     private var mihomoProcess: Process? = null
+    private var connectionOwner: ConnectionOwnerServer? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
@@ -328,13 +331,15 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             // empty config (everything routed to DIRECT while UI shows "connected").
             // If a last known-good runtime config exists from a previous successful
             // start, start the core with it and warn; otherwise abort the start.
+            val routes = ProfileRoutes(this).resolve(selectedProfile?.id ?: 0L, settings, vpn = true)
             var profileBroken = false
             val runtimeYaml = try {
                 ConfigGenerator.generateRuntimeConfig(
                     profileYamlContent = rawYaml,
                     settings = settings,
                     tunFd = CoreConstants.TUN_FILE_DESCRIPTOR,
-                    overridePatch = selectedProfile?.overridePatch ?: ""
+                    overridePatch = selectedProfile?.overridePatch ?: "",
+                    routes = routes
                 )
             } catch (e: org.mihomet.app.core.AppException) {
                 if (e.code.name.startsWith("CORE_")) throw e
@@ -343,7 +348,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                 } else {
                     null
                 }
-                if (lastGoodYaml.isNullOrBlank()) throw e
+                if (lastGoodYaml.isNullOrBlank() || !RouteCompiler.canRestore(lastGoodYaml, routes)) throw e
                 android.util.Log.w("MihometVpn", "Profile YAML is broken, starting with last known-good config", e)
                 profileBroken = true
                 // Consistency (external audit F13/N09, root-mode parity): the
@@ -405,7 +410,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                     android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
                 )
 
-                val builder = TunBuilder(settings, packageName, packageManager)
+                val builder = TunBuilder(routes.vpnSettings(settings), packageName, packageManager)
                     .configure(Builder(), configureIntent)
 
                 val pfd = builder.establish() ?: throw RuntimeException("Failed to establish VpnService")
@@ -422,7 +427,11 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                     }
                 }
                 apiClientProvider.bindRuntime(settings.controllerPort, settings.controllerSecret)
-                val launch = processLauncher.launch(runtimeYaml, vpnRunDir, pfd, executable)
+                if (routes.ownerLookup && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val connectivity = checkNotNull(getSystemService(android.net.ConnectivityManager::class.java))
+                    connectionOwner = ConnectionOwnerServer.start(serviceScope, connectivity)
+                }
+                val launch = processLauncher.launch(runtimeYaml, vpnRunDir, pfd, executable, connectionOwner)
                 val proc = launch.process
                 val vpnLogFile = launch.logFile
                 mihomoProcess = proc
@@ -460,7 +469,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
                 executable.verifyLaunched(launch.pidFile)
                 executable.verifyController(apiClientProvider.awaitCurrent())
                 android.util.Log.d("MihometVpn", "Core ready — setting ServiceState.setRunning(VPN)")
-                if (isStopping || mihomoProcess !== proc || !ServiceState.setReady(org.mihomet.app.core.RunningService.VPN)) return@withBundledExecutable
+                if (isStopping || mihomoProcess !== proc || !ServiceState.setReady(org.mihomet.app.core.RunningService.VPN, routes.uids)) return@withBundledExecutable
                 // Persist the mode as the autostart signal: the BootReceiver starts this
                 // service on the next boot only when the VPN has started successfully
                 // before (settings.autoStartOnBoot gates the feature). Best-effort.
@@ -573,6 +582,8 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
             }
         }
         mihomoProcess = null
+        connectionOwner?.close()
+        connectionOwner = null
 
         runCatching { vpnInterface?.close() }
         vpnInterface = null

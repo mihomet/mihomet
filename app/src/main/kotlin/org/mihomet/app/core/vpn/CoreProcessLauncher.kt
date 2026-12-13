@@ -35,7 +35,11 @@ class CoreProcessLauncher(
      * live process with its file handles. [tunFd] is the established TUN
      * interface whose descriptor the core attaches as fd 3.
      */
-    internal fun launch(runtimeYaml: String, workDir: File, tunFd: ParcelFileDescriptor, executable: org.mihomet.app.core.capabilities.OwnedCoreExecutable): Launch {
+    internal fun launch(
+        runtimeYaml: String, workDir: File, tunFd: ParcelFileDescriptor,
+        executable: org.mihomet.app.core.capabilities.OwnedCoreExecutable,
+        connectionOwner: ConnectionOwnerServer? = null
+    ): Launch {
         executable.verify()
         val vpnWorkDir = workDir.apply { mkdirs() }
         coreManager.ensureGeoDatabases(vpnWorkDir)
@@ -60,10 +64,12 @@ class CoreProcessLauncher(
 
         val pidFile = File(vpnWorkDir, "core.pid").apply { delete() }
         val binaryPath = executable.path
+        val ownerArgs = connectionOwner?.let { listOf("-android-uid-socket", it.name) }.orEmpty()
         val pb = ProcessBuilder(
             "/system/bin/sh",
             "-c",
-            "echo \$\$ > \"${pidFile.absolutePath}\" && exec \"$binaryPath\" -d \"${vpnWorkDir.absolutePath}\" -f \"${vpnConfigFile.absolutePath}\" ${CoreConstants.TUN_FD_SHELL_REDIRECT}"
+            "echo \$\$ > \"${pidFile.absolutePath}\" && exec \"$binaryPath\" -d \"${vpnWorkDir.absolutePath}\" -f \"${vpnConfigFile.absolutePath}\" \"\$@\" ${CoreConstants.TUN_FD_SHELL_REDIRECT}",
+            "mihomet", *ownerArgs.toTypedArray()
         ).redirectInput(ProcessBuilder.Redirect.INHERIT)
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(vpnLogFile))
