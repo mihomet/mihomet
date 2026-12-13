@@ -19,6 +19,7 @@ parser.add_argument('--sdk', type=Path, required=True)
 parser.add_argument('--apk', type=Path, required=True)
 parser.add_argument('--test-apk', type=Path, required=True)
 parser.add_argument('--helper', type=Path)
+parser.add_argument('--profile-peer', type=Path, help='Second helper for the profile routing matrix')
 parser.add_argument('--core-sha256', required=True)
 parser.add_argument('--lane', choices=['new', 'old'], default='new')
 parser.add_argument('--test-class', action='append')
@@ -28,7 +29,12 @@ parser.add_argument('--direct-routing', action='store_true', help='Start owned h
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[2]
 output = args.output.resolve()
-assert output.is_relative_to(repo/'work')
+assert output.is_relative_to(repo/'work') or output.is_relative_to(repo/'build/routing')
+profile_routes = args.profile_peer is not None
+if profile_routes:
+    assert args.helper and not args.direct_routing and args.lane == 'new'
+    assert 'ProfileRoutingInstrumentedTest#twoApplicationsInOneTunnel' in (args.test_class or [])
+with_relay = args.direct_routing or profile_routes
 output.mkdir(parents=True, exist_ok=False)
 shutil.copy2(__file__, output/'runner-source.py')
 owned = output/'avds'
@@ -64,11 +70,22 @@ def sample_owned_memory():
                 key, value = line.split(':', 1)
                 if key in ['Rss', 'Pss', 'Private_Dirty', 'SwapPss']:
                     values[key+'KiB'] = int(value.strip().split()[0])
+        if not {'RssKiB', 'PssKiB'} <= values.keys():
+            raise ValueError('Incomplete smaps_rollup sample')
         values['at'] = time.time()
         memory_samples.append(values)
         (output/'host-memory.json').write_text(json.dumps(memory_samples, indent=2)+'\n')
         if values['RssKiB'] > 3*1024*1024 or values['PssKiB'] > 3*1024*1024:
             memory_errors.append('Owned emulator exceeded the 3 GiB host memory ceiling')
+    except (ProcessLookupError, FileNotFoundError) as error:
+        # Linux can detach the mm before waitpid observes exit. Only accept this
+        # during an acknowledged shutdown of our own child, never for live work.
+        if report.get('shutdownCommandExitCode') == 0:
+            try:
+                if process.wait(timeout=1) == 0: return
+            except subprocess.TimeoutExpired:
+                pass
+        memory_errors.append(repr(error))
     except (OSError, AssertionError, ValueError) as error:
         if owned_live(): memory_errors.append(repr(error))
 
@@ -180,7 +197,7 @@ def instrumentation_passed(exit_code, text, expected_count):
 
 try:
     run([args.sdk/'cmdline-tools/latest/bin/avdmanager', 'create', 'avd', '-n', name, '-k', f'system-images;android-{args.api};google_apis;x86_64', '-p', avd], timeout=60, input='no\n')
-    if args.direct_routing:
+    if with_relay:
         # The SDK seed is read-only input; avoid retaining an identical 550 MiB copy.
         seed = args.sdk/f'system-images/android-{args.api}/google_apis/x86_64/userdata.img'
         copy = avd/'userdata.img'
@@ -194,7 +211,7 @@ try:
             copy.symlink_to(seed)
     config = avd/'config.ini'
     settings = dict(line.split('=', 1) for line in config.read_text().splitlines() if '=' in line)
-    guest_memory_mib = 1536 if args.direct_routing else 1024
+    guest_memory_mib = 1536 if with_relay else 1024
     settings.update({'hw.ramSize': str(guest_memory_mib), 'hw.cpu.ncore': '2', 'disk.dataPartition.size': '2048M', 'hw.lcd.width': '480', 'hw.lcd.height': '800', 'hw.lcd.density': '240', 'hw.gpu.enabled': 'yes', 'hw.gpu.mode': 'swiftshader_indirect', 'fastboot.forceColdBoot': 'yes'})
     config.write_text(''.join(f'{k}={v}\n' for k, v in settings.items()))
     for port in range(5580, 5610, 2):
@@ -211,7 +228,7 @@ try:
     serial = f'emulator-{port}'
     affinity = sorted(os.sched_getaffinity(0))[:2]
     command = ['taskset', '-c', ','.join(map(str, affinity)), str(args.sdk/'emulator/emulator'), '-avd', name, '-port', str(port), '-lowram', '-memory', str(guest_memory_mib), '-cores', '2', '-no-window', '-no-snapshot', '-no-boot-anim', '-no-audio', '-gpu', 'swiftshader_indirect', '-no-metrics']
-    if args.direct_routing: command += ['-feature', '-Vulkan']
+    if with_relay: command += ['-feature', '-Vulkan']
     log = (output/'emulator.log').open('w')
     process = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT)
     start_ticks = ticks(process.pid)
@@ -258,17 +275,20 @@ try:
     for key in ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']:
         adb('shell', 'settings', 'put', 'global', key, '0')
     report['apks'] = []
-    for apk in [args.apk, args.test_apk, *([args.helper] if args.helper else [])]:
+    for apk in [args.apk, args.test_apk, *(x for x in (args.helper, args.profile_peer) if x)]:
         report['apks'].append({'path': str(apk.resolve()), 'sha256': hashlib.sha256(apk.read_bytes()).hexdigest(), 'bytes': apk.stat().st_size})
         adb('install', '-r', str(apk.resolve()), timeout=90)
     if args.api >= 33: adb('shell', 'pm', 'grant', 'org.mihomet.app', 'android.permission.POST_NOTIFICATIONS')
-    if args.direct_routing:
+    if with_relay:
         relay_path = repo/'scripts/vpn-direct-routing/host-relay.py'
         spec = importlib.util.spec_from_file_location('vpn_host_relay', relay_path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         shutil.copy2(relay_path, output/'host-relay-source.py')
-        relay = module.HostRelay(output/'host-relay', lifetime=600)
+        relay = module.HostRelay(output/'host-relay', lifetime=600, profile_routes=profile_routes)
+        if profile_routes:
+            relay.config['profileRoutes'] = 'true'
+    if args.direct_routing:
         wifi_help = adb('shell', 'cmd', 'wifi', 'help', check=False).stdout
         (output/'wifi-command-help-initial.txt').write_text(wifi_help)
         wifi_toggle_supported = 'set-wifi-enabled' in wifi_help
@@ -291,6 +311,9 @@ try:
             (output/'routing-immediate-pull.log').write_text(captured.stdout)
             report['routingImmediateCaptureExitCode'] = captured.returncode
             assert captured.returncode == 0, 'Routing capture failed before optional later instrumentation'
+        if profile_routes and test.startswith('ProfileRoutingInstrumentedTest'):
+            adb('pull', '/sdcard/Android/data/org.mihomet.app/files/profile-routing', str(output/'proof'), timeout=60)
+            module.check_profile_routes(output/'proof/uid.json', relay, args.api, args.core_sha256)
         if not passed: raise AssertionError(f'{test} failed; see retained instrumentation log')
     assert not memory_errors, str(memory_errors)
     assert not network_errors, str(network_errors)
@@ -314,7 +337,7 @@ finally:
             ('app-services.txt', ['shell', 'dumpsys', 'activity', 'services', 'org.mihomet.app']),
             *([('guest-meminfo.txt', ['shell', 'cat', '/proc/meminfo']),
                ('guest-process-memory.txt', ['shell', 'dumpsys', 'meminfo']),
-               ('guest-system-log.txt', ['logcat', '-d', '-b', 'all', '-t', '6000'])] if args.direct_routing else []),
+               ('guest-system-log.txt', ['logcat', '-d', '-b', 'all', '-t', '6000'])] if with_relay else []),
             ('connectivity.txt', ['shell', 'dumpsys', 'connectivity']),
             ('package-uids.txt', ['shell', 'pm', 'list', 'packages', '-U', 'org.mihomet']),
             ('runtime.log', ['logcat', '-d', '-v', 'threadtime', '-s', 'AndroidRuntime:*', 'MihometVpn:*', 'RootTProxy:*', 'ActivityManager:*', 'lmkd:*', 'lowmemorykiller:*'])

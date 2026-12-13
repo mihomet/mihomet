@@ -1,6 +1,6 @@
 # Android app/core integration qualification
 
-These scripts produce local test artifacts and fresh owned rootless x86_64 Android evidence. They do not change the tracked core pin, native sources, manifest, version, release configuration or release signing. `package-test-core.py` replaces only the installed x86_64 library in an existing debug APK and signs with the debug key; its receipt records extracted binary, unchanged payload, manifest and signature. Never present this as a published core or ARM/root qualification.
+These scripts produce local test artifacts and fresh owned rootless x86_64 Android evidence. They do not change the tracked core pin, native sources, manifest, version, release configuration or release signing. `package-test-core.py` replaces only the selected library (`--abi x86_64` or `--abi arm64-v8a`) in an existing debug APK and signs with the debug key; its receipt records extracted binary, unchanged payload, manifest and signature. Never present this as a published core or ARM/root qualification.
 
 Run heavy phases with `run-phase.py --label UNIQUE -- COMMAND...`. It takes the shared collaboration flock, limits CPU affinity to two CPUs, selects JDK21, removes release signing variables, snapshots all source before/after and preserves exact input APKs and real command exit status. Gradle commands also require `--max-workers=1 --no-daemon -Dorg.gradle.jvmargs=-Xmx2g`. Do not edit source while a phase runs.
 
@@ -22,3 +22,18 @@ adds bounded cancellation after its routing matrix. The owned Wi-Fi toggle requi
 the host readiness nonce and a marker written after the app consumed its echo; command
 help is read even when Android returns255, while mutating commands must exit0. This is
 an owned guest network test, not physical roaming or a per-socket protect bridge.
+
+## Profile routes
+
+Use a new-lane test build with `mihomet.android.connection-owner-uid` revision 1. Build the two helpers in separate output directories with `helper/build-helper.py`, once normally and once with `--peer`. The same debug certificate should sign both helpers, the test APK and the app. Pass the matching ELF digest to the owned runner. The following arguments extend the usual `--sdk`, `--api`, `--apk`, `--test-apk`, `--core-sha256` and `--output` arguments.
+
+```sh
+--lane new --helper /path/to/probe/core-integration-probe.apk \
+  --profile-peer /path/to/peer/core-integration-probe.apk \
+  --test-class 'ProfileRoutingInstrumentedTest#twoApplicationsInOneTunnel' \
+  --test-class 'ProfileRoutingUiInstrumentedTest#editChainAndAppAndSwitchProfile'
+```
+
+Both helpers use the same destination and port. The host compares each TCP and UDP token with the actual direct, single SOCKS or nested SOCKS path. A blocked request must have attempted I/O and must be absent from every receiver. Tests reverse the routes, exercise a group, an unavailable hop and a TCP-only server, and disconnect the owner socket on API 29+. The last session removes only the disposable peer in this fresh AVD. Android must stop the VPN automatically and release the TUN and core process. `proof/uid.json`, `proof/routes.json`, `host-relay/` and the instrumentation logs record the results. The UI case searches for the remaining probe, edits and reorders a chain and rules, and checks that switching profiles preserves independent state. The runner retains screenshots under `app-files/route-screens/`.
+
+For domain precedence and the order of three intermediate connections, set `MIHOMET_TEST_CORE` to a verified local Linux executable and run `RouteTrafficTest` with `testDebugUnitTest`. The test uses only loopback HTTP CONNECT fixtures and checks the original server pool after adding the chain. This is separate from Android app ownership and from root TProxy tests.

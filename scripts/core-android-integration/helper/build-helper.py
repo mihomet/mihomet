@@ -10,10 +10,17 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--sdk', required=True, type=Path)
 parser.add_argument('--jdk', required=True, type=Path)
 parser.add_argument('--output', required=True, type=Path)
+parser.add_argument('--peer', action='store_true', help='Install beside the probe with a separate Android UID')
 args = parser.parse_args()
 source = Path(__file__).resolve().parent
 output = args.output.resolve()
 output.mkdir(parents=True, exist_ok=True)
+if args.peer:
+    peer = output / 'peer-source'
+    peer.mkdir(exist_ok=True)
+    for path in [*source.glob('*.java'), source / 'AndroidManifest.xml']:
+        (peer / path.name).write_text(path.read_text().replace('org.mihomet.coreintegration.probe', 'org.mihomet.coreintegration.peer'))
+    source = peer
 classes = output / 'classes'
 classes.mkdir(exist_ok=True)
 platform = args.sdk / 'platforms/android-35/android.jar'

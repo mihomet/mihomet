@@ -74,6 +74,21 @@ class InstrumentationOracleTest(unittest.TestCase):
             self.assertFalse(check(code, text, 2), (code, text))
 
 class MemoryGuardTest(unittest.TestCase):
+    def test_missing_smaps_requires_confirmed_exit_after_shutdown(self):
+        function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'sample_owned_memory')
+        class Missing:
+            def read_text(self): raise ProcessLookupError(3, 'No such process')
+        for shutdown, terminal, failure in [(True, True, False), (True, False, True), (False, True, True)]:
+            def wait(timeout):
+                if not terminal: raise subprocess.TimeoutExpired('emulator', timeout)
+                return 0
+            scope = {'Path': lambda _: Missing(), 'process': types.SimpleNamespace(pid=123, wait=wait),
+                'owned_live': lambda: True, 'memory_errors': [], 'subprocess': subprocess,
+                'report': {'shutdownCommandExitCode': 0} if shutdown else {}}
+            exec(compile(ast.Module(body=[function], type_ignores=[]), '<memory-sampler>', 'exec'), scope)
+            scope['sample_owned_memory']()
+            self.assertEqual(failure, bool(scope['memory_errors']), (shutdown, terminal))
+
     def test_actual_sampler_records_and_rejects_over_limit(self):
         import tempfile
         function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'sample_owned_memory')
