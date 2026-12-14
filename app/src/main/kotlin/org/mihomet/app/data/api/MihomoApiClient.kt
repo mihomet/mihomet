@@ -215,6 +215,8 @@ class MihomoApiClient(
         val dns = apiCall<Unit> {
             httpClient.post("$baseUrl/cache/dns/flush") {
                 applyAuth()
+                // The fork also retires old observatory probes. Older cores still flush DNS.
+                header("X-Mihomet-Network-Change", "1")
                 timeout { requestTimeoutMillis = 2_000 }
             }.requireSuccessful()
         }

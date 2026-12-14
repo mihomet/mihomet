@@ -360,10 +360,12 @@ class MihomoApiClientStrictTest {
         assertEquals("POST", flush?.method)
         assertEquals("/cache/dns/flush", flush?.path)
         assertEquals("Bearer $SECRET", flush?.getHeader("Authorization"))
+        assertEquals(listOf("1"), flush?.headers?.values("X-Mihomet-Network-Change"))
         val close = recordedOrNull()
         assertEquals("DELETE", close?.method)
         assertEquals("/connections", close?.path)
         assertEquals("Bearer $SECRET", close?.getHeader("Authorization"))
+        assertNull(close?.getHeader("X-Mihomet-Network-Change"))
     }
 
     @Test
