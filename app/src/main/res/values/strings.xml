@@ -444,6 +444,8 @@
     <string name="root_notification_starting">Starting Root TProxy...</string>
     <string name="root_running">Running (%1$s)</string>
     <string name="root_error">Error: %1$s</string>
+    <string name="core_root_unavailable">Root access is unavailable. Grant root access to the app or switch to VPN mode.</string>
+    <string name="core_root_install_failed">Could not install the core for Root mode. Check storage space and write permissions.</string>
     <string name="core_root_port_conflict">Choose valid, distinct ports for TProxy, DNS and the controller in Settings.</string>
     <string name="root_error_timeout">The core controller or a required TCP or UDP TProxy listener is unavailable.</string>
     <string name="root_last_good_used">Profile is broken — running the last working configuration (%1$s)</string>

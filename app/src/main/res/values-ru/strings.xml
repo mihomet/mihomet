@@ -446,6 +446,8 @@
     <string name="root_notification_starting">Запуск Root TProxy...</string>
     <string name="root_running">Подключено (%1$s)</string>
     <string name="root_error">Ошибка: %1$s</string>
+    <string name="core_root_unavailable">Нет доступа к root. Предоставьте приложению root-права или выберите режим VPN.</string>
+    <string name="core_root_install_failed">Не удалось установить ядро для режима Root. Проверьте свободное место и права на запись.</string>
     <string name="core_root_port_conflict">Укажите в настройках разные допустимые порты для TProxy, DNS и контроллера.</string>
     <string name="root_error_timeout">Недоступен контроллер ядра или обязательный TCP- или UDP-порт TProxy.</string>
     <string name="root_last_good_used">Профиль повреждён — работает последняя рабочая конфигурация (%1$s)</string>

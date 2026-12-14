@@ -2,6 +2,7 @@ package org.mihomet.app.core
 
 import android.content.Context
 import android.os.Build
+import com.topjohnwu.superuser.NoShellException
 import com.topjohnwu.superuser.Shell
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -75,6 +76,18 @@ internal fun shouldCopyBundledCore(
     }
     // Same version (or the version is unknown on one side): legacy size-based check.
     return installedSize != bundledSize
+}
+
+internal fun rootBootstrapCommand(bundledPath: String): String = with(CoreConstants) {
+    listOf(
+        "mkdir -p $ROOT_BIN_DIR",
+        "mkdir -p $ROOT_RUN_DIR",
+        "cp ${OwnedRootExecutable.quote(bundledPath)} $ROOT_BIN_PATH.bootstrap",
+        "mv -f $ROOT_BIN_PATH.bootstrap $ROOT_BIN_PATH",
+        "chmod 755 $ROOT_BIN_PATH",
+        // Only the optional label can fail. Preserve earlier install failures.
+        "(chcon u:object_r:system_file:s0 $ROOT_BIN_PATH 2>/dev/null || true)"
+    ).joinToString(" && ")
 }
 
 class CoreManager(private val context: Context) {
@@ -155,6 +168,13 @@ class CoreManager(private val context: Context) {
     suspend fun bootstrapRootBinary(): Result<String> = coreUpdateMutex.withLock {
         withContext(Dispatchers.IO) {
             runCatching {
+                // libsu can return an ordinary app shell when root access is denied.
+                val shell = try {
+                    Shell.getShell()
+                } catch (error: NoShellException) {
+                    throw AppException(AppErrorCode.CORE_ROOT_UNAVAILABLE, cause = error)
+                }
+                if (!shell.isRoot) throw AppException(AppErrorCode.CORE_ROOT_UNAVAILABLE)
                 val bundledPath = getBundledLibraryPath()
                 val installedSize = Shell.cmd("stat -c %s ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null").exec()
                     .out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
@@ -185,18 +205,8 @@ class CoreManager(private val context: Context) {
                 }
 
                 if (copyNeeded) {
-                    val setupCmds = listOf(
-                        "mkdir -p ${CoreConstants.ROOT_BIN_DIR}",
-                        "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
-                        "cp \"$bundledPath\" ${CoreConstants.ROOT_BIN_PATH}.bootstrap",
-                        "mv -f ${CoreConstants.ROOT_BIN_PATH}.bootstrap ${CoreConstants.ROOT_BIN_PATH}",
-                        "chmod 755 ${CoreConstants.ROOT_BIN_PATH}",
-                        "chcon u:object_r:system_file:s0 ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null || true"
-                    )
-                    val res = Shell.cmd(setupCmds.joinToString(" && ")).exec()
-                    if (!res.isSuccess) {
-                        throw RuntimeException("Failed to bootstrap root binary: ${res.err.joinToString("\n")}")
-                    }
+                    val result = shell.newJob().add(rootBootstrapCommand(bundledPath)).exec()
+                    if (!result.isSuccess) throw AppException(AppErrorCode.CORE_ROOT_INSTALL_FAILED)
                 }
 
                 // Also ensure geo databases are deployed for root mode
