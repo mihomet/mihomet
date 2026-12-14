@@ -15,8 +15,10 @@ import org.junit.runner.RunWith
 import org.mihomet.app.core.AppErrorCode
 import org.mihomet.app.core.AppException
 import org.mihomet.app.core.CoreManager
+import org.mihomet.app.core.capabilities.CapabilityDiscovery
 import org.mihomet.app.core.capabilities.CoreCapabilities
 import org.mihomet.app.core.capabilities.CoreRequirements
+import org.mihomet.app.core.capabilities.OwnedRootExecutable
 import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.config.UniversalConfigConverter
 import org.mihomet.app.data.preferences.AppSettings
@@ -73,6 +75,19 @@ class CoreAndroidAdmissionInstrumentedTest {
                     result.put("identity", image.identity).put("ownedPath", image.path)
                         .put("capabilities", JSONArray(requireNotNull(image.report).revisions.keys.toList()))
                     image.checkConfig(config, context.cacheDir)
+                    // Model a root manager that forwards an empty environment to Android sh.
+                    // Run the same wrapped probes against the installed image without requiring su.
+                    phase = "root-probes-without-path"
+                    fun probe(seconds: Int, vararg args: String) = listOf(
+                        "/system/bin/sh", "-c", "PATH=/nonexistent; " + OwnedRootExecutable.probeCommand(path, seconds, *args)
+                    )
+                    assertEquals(image.report, CapabilityDiscovery.discover(probe(3, "-capabilities"), 4000))
+                    val file = File.createTempFile("root probe's ", ".yaml", context.cacheDir)
+                    try {
+                        file.writeText(config)
+                        CapabilityDiscovery.checkConfig(probe(9, "-t", "-d", context.cacheDir.path, "-f", file.path))
+                    } finally { file.delete() }
+                    result.put("rootProbesWithoutPath", true)
                     image.verify()
                     assertTrue(image.path.startsWith("/proc/${Process.myPid()}/fd/"))
                 }

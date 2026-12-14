@@ -132,6 +132,10 @@ object CoreConstants {
         }
     }
 
+    // Android system tools used when the root shell has no PATH.
+    const val SYSTEM_ENV = "/system/bin/env"
+    const val SYSTEM_TIMEOUT = "/system/bin/timeout"
+
     // Root-mode filesystem layout
     const val ROOT_BASE_DIR = "/data/adb/mihomet"
     const val ROOT_BIN_DIR = "$ROOT_BASE_DIR/bin"

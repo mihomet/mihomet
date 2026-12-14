@@ -22,7 +22,8 @@ internal class OwnedRootExecutable private constructor(
         val required = CoreRequirements.forYaml(yaml)
         if (required.isNotEmpty()) {
             // timeout is in the child OS as well, so app cancellation cannot orphan discovery.
-            report = CapabilityDiscovery.discover(listOf("su", "-c", "exec env -i timeout -s KILL 3 ${quote(path)} -capabilities"), 4000)
+            val command = probeCommand(path, 3, "-capabilities")
+            report = CapabilityDiscovery.discover(listOf("su", "-c", command), 4000)
             requireNotNull(report).require(required)
         }
         verify()
@@ -33,7 +34,8 @@ internal class OwnedRootExecutable private constructor(
         val config = java.io.File.createTempFile("root-admission-", ".yaml", directory)
         try {
             config.writeText(yaml)
-            CapabilityDiscovery.checkConfig(listOf("su", "-c", "exec env -i timeout -s KILL 9 ${quote(path)} -t -d ${quote(CoreConstants.ROOT_RUN_DIR)} -f ${quote(config.absolutePath)}"))
+            val command = probeCommand(path, 9, "-t", "-d", CoreConstants.ROOT_RUN_DIR, "-f", config.absolutePath)
+            CapabilityDiscovery.checkConfig(listOf("su", "-c", command))
         } finally { config.delete() }
     }
 
@@ -78,6 +80,12 @@ internal class OwnedRootExecutable private constructor(
     }
 
     companion object {
+        // Discovery clears the environment before su. Some su implementations preserve the empty
+        // PATH, so both the shell and env must be able to exec their next program by absolute path.
+        internal fun probeCommand(binary: String, seconds: Int, vararg args: String): String =
+            "exec ${CoreConstants.SYSTEM_ENV} -i ${CoreConstants.SYSTEM_TIMEOUT} -s KILL $seconds " +
+                (listOf(binary) + args).joinToString(" ", transform = ::quote)
+
         private fun rootCommand(command: String): List<String>? =
             Shell.cmd(command).exec().let { if (it.isSuccess) it.out else null }
 
