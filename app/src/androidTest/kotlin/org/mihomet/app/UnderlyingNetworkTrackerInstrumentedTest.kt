@@ -75,6 +75,9 @@ class UnderlyingNetworkTrackerInstrumentedTest {
             }
             assertNull("Same-network updates flushed connections", server.takeRequest(250, TimeUnit.MILLISECONDS))
             callback!!.onAvailable(network(12345))
+            val flush = server.takeRequest(5, TimeUnit.SECONDS)
+            assertEquals("POST", flush?.method)
+            assertEquals("/cache/dns/flush", flush?.path)
             val request = server.takeRequest(5, TimeUnit.SECONDS)
             assertNotNull("A real upstream change must flush stale connections", request)
             assertEquals("DELETE", request!!.method)

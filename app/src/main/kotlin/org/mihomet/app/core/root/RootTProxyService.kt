@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -909,6 +910,13 @@ class RootTProxyService : Service(), KoinComponent {
         val network: Network?
     )
 
+    private data class RootUpstream(
+        val registration: Long,
+        val network: Network?,
+        val link: LinkProperties?
+    )
+
+    private var lastResetUpstream: RootUpstream? = null
     private val networkTrackerLock = Any()
     private val networkUpdateMutex = Mutex()
     private var networkConnectivityManager: ConnectivityManager? = null
@@ -961,11 +969,12 @@ class RootTProxyService : Service(), KoinComponent {
             }
             if (abortedBeforeCallback) return
 
-            fun publishSelectedNetwork(force: Boolean = false) {
+            fun publishSelectedNetwork(refresh: Network? = null) {
                 val change = synchronized(networkTrackerLock) {
                     if (networkTrackerGeneration != registration || networkCallback == null) return
                     val selected = NetworkEligibility.choose(cm.activeNetwork, knownNetworks)
-                    if (!force && hasPublishedNetwork && activePhysicalNetwork == selected) return
+                    val retryRouting = refresh != null && refresh == selected
+                    if (!retryRouting && hasPublishedNetwork && activePhysicalNetwork == selected) return
                     hasPublishedNetwork = true
                     activePhysicalNetwork = selected
                     networkSelectionGeneration++
@@ -997,12 +1006,12 @@ class RootTProxyService : Service(), KoinComponent {
 
                 override fun onLinkPropertiesChanged(
                     network: Network,
-                    linkProperties: android.net.LinkProperties
+                    linkProperties: LinkProperties
                 ) {
                     // Android may publish the active network before its interface
                     // and routes are available. Retry routing once LinkProperties
                     // arrive even though the selected Network object is unchanged.
-                    publishSelectedNetwork(force = true)
+                    publishSelectedNetwork(refresh = network)
                 }
 
                 override fun onLost(network: Network) {
@@ -1103,10 +1112,14 @@ class RootTProxyService : Service(), KoinComponent {
     private suspend fun applyNetworkChange(change: RootNetworkChange, settings: AppSettings) {
         networkUpdateMutex.withLock networkUpdate@{
             if (!isCurrentNetworkChange(change)) return@networkUpdate
-            val interfaceName = change.network?.let { resolvePhysicalInterface(it) }
-            rootMutex.withLock rootLock@{
+            val link = change.network?.let { network ->
+                runCatching { networkConnectivityManager?.getLinkProperties(network) }.getOrNull()
+            }
+            val interfaceName = link?.interfaceName
+            val upstream = RootUpstream(change.registration, change.network, link)
+            rootMutex.withLock {
                 if (!isCurrentNetworkChange(change) || isStopping || !ServiceState.isRunning.value) {
-                    return@rootLock
+                    return@networkUpdate
                 }
                 // Never leave the previous network's policy table in place when
                 // the new network is unknown or its LinkProperties are not ready.
@@ -1122,13 +1135,21 @@ class RootTProxyService : Service(), KoinComponent {
                     android.util.Log.e("RootTProxy", "Failed to update routing after network change", error)
                 }
             }
-            if (!isCurrentNetworkChange(change)) return@networkUpdate
+            // LinkProperties can repeat while the same upstream still carries live connections.
+            if (!isCurrentNetworkChange(change) || lastResetUpstream == upstream) return@networkUpdate
             try {
-                apiClientProvider.awaitCurrent().closeAllConnections()
+                val client = apiClientProvider.awaitCurrent()
+                fun stillActive() = isCurrentNetworkChange(change) && !isStopping &&
+                    ServiceState.runningService.value == RunningService.ROOT && apiClientProvider.current() === client
+                client.resetForNetworkChange(::stillActive).onSuccess {
+                    if (stillActive()) lastResetUpstream = upstream
+                }.onFailure {
+                    android.util.Log.d("RootTProxy", "Network reset failed: ${it.message}")
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                android.util.Log.d("RootTProxy", "Connection flush after network change failed: ${e.message}")
+                android.util.Log.d("RootTProxy", "Network reset failed: ${e.message}")
             }
         }
     }

@@ -3,6 +3,7 @@ package org.mihomet.app.data.api
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
@@ -11,6 +12,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
+import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
@@ -204,6 +206,23 @@ class MihomoApiClient(
     suspend fun closeAllConnections(): Result<Unit> = apiCall {
         httpClient.delete("$baseUrl/connections") { applyAuth() }.requireSuccessful()
         Unit
+    }
+
+    /** Flush cached answers before apps reconnect. Existing fake IP mappings remain valid. */
+    internal suspend fun resetForNetworkChange(isCurrent: () -> Boolean): Result<Unit> {
+        currentCoroutineContext().ensureActive()
+        if (!isCurrent()) return Result.success(Unit)
+        val dns = apiCall<Unit> {
+            httpClient.post("$baseUrl/cache/dns/flush") {
+                applyAuth()
+                timeout { requestTimeoutMillis = 2_000 }
+            }.requireSuccessful()
+        }
+        // A slow or older controller must not prevent connection cleanup, or close a new session.
+        currentCoroutineContext().ensureActive()
+        if (!isCurrent()) return dns
+        val connections = closeAllConnections()
+        return if (connections.isFailure) connections else dns
     }
 
     suspend fun getConfigs(): Result<ConfigsState> = apiCall {

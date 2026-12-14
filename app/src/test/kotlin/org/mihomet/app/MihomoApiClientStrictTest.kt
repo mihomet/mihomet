@@ -348,6 +348,69 @@ class MihomoApiClientStrictTest {
         assertEquals("/connections", recorded?.path)
     }
 
+    @Test
+    fun `upstream change clears DNS before reconnecting without discarding fake IP mappings`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        client().use { it.resetForNetworkChange { true }.getOrThrow() }
+
+        assertEquals(2, server.requestCount)
+        val flush = recordedOrNull()
+        assertEquals("POST", flush?.method)
+        assertEquals("/cache/dns/flush", flush?.path)
+        assertEquals("Bearer $SECRET", flush?.getHeader("Authorization"))
+        val close = recordedOrNull()
+        assertEquals("DELETE", close?.method)
+        assertEquals("/connections", close?.path)
+        assertEquals("Bearer $SECRET", close?.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `controller without DNS flush still closes connections and reports the failure`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        val result = client().use { it.resetForNetworkChange { true } }
+
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("404"))
+        assertEquals("/cache/dns/flush", recordedOrNull()?.path)
+        assertEquals("/connections", recordedOrNull()?.path)
+    }
+
+    @Test
+    fun `a stalled DNS flush cannot hold up connection cleanup for the normal API timeout`() = runTest {
+        server.enqueue(MockResponse().setHeadersDelay(6, TimeUnit.SECONDS).setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(204))
+        val result = withContext(Dispatchers.IO) {
+            withTimeout(5_000) { client().use { it.resetForNetworkChange { true } } }
+        }
+        assertTrue(result.isFailure)
+        assertEquals("/cache/dns/flush", recordedOrNull()?.path)
+        assertEquals("/connections", recordedOrNull()?.path)
+    }
+
+    @Test
+    fun `connection cleanup failure is visible after a successful DNS flush`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(503))
+        val result = client().use { it.resetForNetworkChange { true } }
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("503"))
+    }
+
+    @Test
+    fun `superseded network update cannot close connections after the DNS reply`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(204))
+        client().use { client ->
+            client.resetForNetworkChange { false }.getOrThrow()
+            assertEquals(0, server.requestCount)
+            client.resetForNetworkChange { server.requestCount == 0 }.getOrThrow()
+        }
+        assertEquals(1, server.requestCount)
+        assertEquals("/cache/dns/flush", recordedOrNull()?.path)
+    }
+
     // ----------------------------------------------------------------- memory
 
     @Test

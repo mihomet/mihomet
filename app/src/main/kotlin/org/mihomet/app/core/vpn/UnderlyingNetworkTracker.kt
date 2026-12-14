@@ -152,14 +152,15 @@ class UnderlyingNetworkTracker(
                 if (!isCurrent(change)) return@withLock
                 try {
                     val client = apiClientProvider.awaitCurrent()
-                    if (!isCurrent(change)) return@withLock
-                    client.closeAllConnections().onFailure {
-                        android.util.Log.d("MihometVpn", "Connection flush after network change failed: ${it.message}")
+                    client.resetForNetworkChange {
+                        isCurrent(change) && apiClientProvider.current() === client
+                    }.onFailure {
+                        android.util.Log.d("MihometVpn", "Network reset failed: ${it.message}")
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    android.util.Log.d("MihometVpn", "Connection flush after network change failed: ${e.message}")
+                    android.util.Log.d("MihometVpn", "Network reset failed: ${e.message}")
                 }
             }
         }
