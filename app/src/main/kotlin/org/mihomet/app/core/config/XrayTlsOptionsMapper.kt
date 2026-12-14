@@ -10,7 +10,7 @@ internal object XrayTlsOptionsMapper {
 
     fun realityOptions(reality: JsonObject): Map<String, Any> {
         val base = ConverterSupport.realityOptions(
-            reality.text("publicKey").ifBlank { reality.text("password") }, reality.text("shortId")
+            XrayTransportOptions.realityPublicKey(reality), reality.text("shortId")
         )
         val verification = reality["mldsa65Verify"] ?: return base
         // Some panel exporters serialize an unset optional field as JSON null.

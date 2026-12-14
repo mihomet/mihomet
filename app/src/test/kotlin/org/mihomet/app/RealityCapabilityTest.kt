@@ -18,6 +18,35 @@ class RealityCapabilityTest {
         """"network":"xhttp","xhttpSettings":{"mode":"stream-up","extra":{"downloadSettings":{"network":"xhttp","address":"127.0.0.1","port":8443,"security":"reality","realitySettings":{"publicKey":"$xkey","shortId":"ab12","mldsa65Verify":"$key"}}}}"""
     ).replace(",\"mldsa65Verify\":\"$key\"}}}]", "}}}]")
 
+    @Test fun `Xray password takes precedence independently on upload and XHTTP download`() {
+        val other = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32) { (it + 1).toByte() })
+        val preferred = """"password":"$other","publicKey":"$xkey""""
+        val original = """"publicKey":"$xkey""""
+        fun proxy(source: String): Map<*, *> {
+            val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
+            assertTrue(ProfileValidation.isValid(outcome.yaml))
+            val root = org.mihomet.app.core.config.ConverterSupport.newYaml().load<Map<*, *>>(outcome.yaml)
+            return (root["proxies"] as List<*>).single() as Map<*, *>
+        }
+        fun publicKey(stream: Map<*, *>) = (stream["reality-opts"] as Map<*, *>)["public-key"]
+        val split = proxy(download.replaceFirst(original, preferred))
+        assertEquals(xkey, publicKey(split))
+        assertEquals(other, publicKey((split["xhttp-opts"] as Map<*, *>)["download-settings"] as Map<*, *>))
+        assertEquals(other, publicKey(proxy(json.replace(original, preferred))))
+        assertEquals(other, publicKey(proxy(json.replace(original, preferred.replace(xkey, "stale")))))
+        for (empty in listOf("\"\"", "null")) {
+            assertEquals(xkey, publicKey(proxy(json.replace(original, """"password":$empty,$original"""))))
+        }
+    }
+
+    @Test fun `invalid active Xray password never falls back to a valid legacy key`() {
+        for (value in listOf("\"PRIVATE\"", "\" \"", "true", "[]", "{}")) {
+            assertRefused(listOf(json, download).map {
+                it.replaceFirst("\"publicKey\":", """"password":$value,"publicKey":""")
+            })
+        }
+    }
+
     @Test fun `VLESS XHTTP preserves the independent verified download stream only in its active position`() {
         val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(download)
         assertTrue(outcome.warnings.toString(), ProfileValidation.isValid(outcome.yaml))

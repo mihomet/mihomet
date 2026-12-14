@@ -29,11 +29,14 @@ internal object XrayTransportOptions {
     fun validReality(stream: JsonObject): Boolean {
         if (stream.text("security") != "reality") return true
         val reality = stream.obj("realitySettings")
-        val key = reality.text("publicKey").ifBlank { reality.text("password") }
-        return ConverterSupport.validReality(key, reality.text("shortId"))
+        return ConverterSupport.validReality(realityPublicKey(reality), reality.text("shortId"))
     }
 
-
-
-
+    // Xray treats a nonempty password as authoritative, even when publicKey is present.
+    fun realityPublicKey(reality: JsonObject): String {
+        val password = reality["password"]
+        if (password == null || password is JsonNull) return reality.text("publicKey")
+        if (password !is JsonPrimitive || !password.isString) return ""
+        return password.content.ifEmpty { reality.text("publicKey") }
+    }
 }
