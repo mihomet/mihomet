@@ -311,6 +311,8 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                 val valueKey = if (key.normalized() == "headers") "" else childKey
                 val childPath = if (nativeObserver) "xrayobservatories/declaration" else listOf(path, childKey.normalized()).filter(String::isNotEmpty).joinToString("/")
                 val redacted = when {
+                    // A rule's protocol is a match value, even when it also names a supported outbound type.
+                    path == "routing/rules" && childKey == "protocol" -> redact(child, schemaContext = false)
                     childKey in setOf("probe-interval", "interval", "timeout", "baselines", "max-rtt") &&
                         path in setOf("xrayobservatories/declaration", "xrayobservatories/declaration/pingconfig", "proxygroups/leastload") ->
                         nativeDuration(child)

@@ -2704,7 +2704,7 @@
                 },
                 {
                     "code": "UNSUPPORTED_RULE",
-                    "path": "configs[0].routing.rules[0]"
+                    "path": "configs[0].routing.rules[0].protocol"
                 },
                 {
                     "code": "UNSUPPORTED_FIELD",

@@ -78,7 +78,7 @@ internal object XrayProfileAssembler {
                         if (field in rule) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.$field")
                     }
                     val translated = XrayRouting.convert(rule, target)
-                    if (translated == null) issue(ConversionIssueCode.UNSUPPORTED_RULE, path)
+                    if (translated == null) issue(ConversionIssueCode.UNSUPPORTED_RULE, XrayRouting.unsupportedPath(rule, path))
                     else { rules.add(translated); importedRules++ }
                 }
             }
