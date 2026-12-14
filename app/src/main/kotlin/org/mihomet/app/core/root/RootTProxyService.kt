@@ -52,6 +52,7 @@ import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.config.RouteCompiler
 import org.mihomet.app.data.preferences.ProfileRoutes
 import org.mihomet.app.core.firewall.FirewallManager
+import org.mihomet.app.data.api.MihomoApiClient
 import org.mihomet.app.data.db.ProfileDao
 import org.mihomet.app.data.preferences.AppSettings
 import org.mihomet.app.data.preferences.SettingsRepository
@@ -904,28 +905,13 @@ class RootTProxyService : Service(), KoinComponent {
     }
 
     private var speedJob: Job? = null
-    private data class RootNetworkChange(
-        val registration: Long,
-        val selection: Long,
-        val network: Network?
-    )
-
-    private data class RootUpstream(
-        val registration: Long,
-        val network: Network?,
-        val link: LinkProperties?
-    )
-
-    private var lastResetUpstream: RootUpstream? = null
     private val networkTrackerLock = Any()
     private val networkUpdateMutex = Mutex()
     private var networkConnectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var networkRegistering = false
     private var networkTrackerGeneration = 0L
-    private var networkSelectionGeneration = 0L
-    private var hasPublishedNetwork = false
-    private var activePhysicalNetwork: Network? = null
+    private var selection = RootNetworkSelection<Network, LinkProperties>()
     private val knownNetworks = linkedMapOf<Network, NetworkCapabilities>()
 
     private suspend fun awaitActivePhysicalInterface(isBootStart: Boolean): String? {
@@ -949,14 +935,10 @@ class RootTProxyService : Service(), KoinComponent {
             if (networkCallback != null || networkRegistering) return
             networkRegistering = true
             networkTrackerGeneration++
-            networkSelectionGeneration = 0L
-            hasPublishedNetwork = false
-            activePhysicalNetwork = null
+            selection = RootNetworkSelection()
             knownNetworks.clear()
             networkTrackerGeneration
         }
-        var callbackRegistered = false
-        var registeredCallback: ConnectivityManager.NetworkCallback? = null
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val abortedBeforeCallback = synchronized(networkTrackerLock) {
@@ -969,16 +951,11 @@ class RootTProxyService : Service(), KoinComponent {
             }
             if (abortedBeforeCallback) return
 
-            fun publishSelectedNetwork(refresh: Network? = null) {
+            fun publishSelectedNetwork(refresh: Network? = null, link: LinkProperties? = null) {
                 val change = synchronized(networkTrackerLock) {
                     if (networkTrackerGeneration != registration || networkCallback == null) return
                     val selected = NetworkEligibility.choose(cm.activeNetwork, knownNetworks)
-                    val retryRouting = refresh != null && refresh == selected
-                    if (!retryRouting && hasPublishedNetwork && activePhysicalNetwork == selected) return
-                    hasPublishedNetwork = true
-                    activePhysicalNetwork = selected
-                    networkSelectionGeneration++
-                    RootNetworkChange(registration, networkSelectionGeneration, selected)
+                    selection.publish(selected, link.takeIf { refresh == selected }) ?: return
                 }
                 serviceScope.launch { applyNetworkChange(change, settings) }
             }
@@ -1011,7 +988,7 @@ class RootTProxyService : Service(), KoinComponent {
                     // Android may publish the active network before its interface
                     // and routes are available. Retry routing once LinkProperties
                     // arrive even though the selected Network object is unchanged.
-                    publishSelectedNetwork(refresh = network)
+                    publishSelectedNetwork(refresh = network, link = linkProperties)
                 }
 
                 override fun onLost(network: Network) {
@@ -1022,7 +999,6 @@ class RootTProxyService : Service(), KoinComponent {
                     publishSelectedNetwork()
                 }
             }
-            registeredCallback = callback
 
             // Hold the state lock across platform registration so a concurrent
             // stop cannot unregister a callback before it has been registered.
@@ -1037,7 +1013,6 @@ class RootTProxyService : Service(), KoinComponent {
                             .build(),
                         callback
                     )
-                    callbackRegistered = true
                     networkCallback = callback
                     networkRegistering = false
                     false
@@ -1052,78 +1027,81 @@ class RootTProxyService : Service(), KoinComponent {
             }
             publishSelectedNetwork()
         } catch (e: Exception) {
-            val (cm, callbackToUnregister) = synchronized(networkTrackerLock) {
-                val state = networkConnectivityManager to (if (callbackRegistered) registeredCallback else networkCallback)
-                if (networkTrackerGeneration == registration) {
-                    networkTrackerGeneration++
-                    networkSelectionGeneration++
-                    networkRegistering = false
-                    networkCallback = null
-                    networkConnectivityManager = null
-                    activePhysicalNetwork = null
-                    hasPublishedNetwork = false
-                    knownNetworks.clear()
-                }
-                state
-            }
-            runCatching { callbackToUnregister?.let { cm?.unregisterNetworkCallback(it) } }
+            android.util.Log.w("RootTProxy", "Failed to register network callback: ${e.message}")
+            val failed = detachNetworkTracker(registration) ?: return
+            // Registration runs under rootMutex after binding the live controller.
+            val client = apiClientProvider.current()
+            val session = ServiceState.readySession() ?: return
+            fun stillOwned() = !isStopping && session.service == RunningService.ROOT &&
+                ServiceState.readySession() == session && apiClientProvider.current() === client &&
+                synchronized(networkTrackerLock) { networkTrackerGeneration == failed }
             serviceScope.launch {
                 rootMutex.withLock {
-                    if (!isStopping && ServiceState.isRunning.value) {
-                        firewallManager.clearCoreRouting()
-                            .onFailure { error ->
-                                android.util.Log.e("RootTProxy", "Failed to clear routing after network callback failure", error)
-                            }
+                    if (!stillOwned()) return@launch
+                    firewallManager.clearCoreRouting().onFailure { error ->
+                        android.util.Log.e("RootTProxy", "Failed to clear routing after network callback failure", error)
                     }
                 }
-                try {
-                    apiClientProvider.awaitCurrent().closeAllConnections()
-                } catch (_: Exception) {
-                    // Registration already failed; connection cleanup is best-effort.
-                }
+                if (stillOwned()) client.closeAllConnections()
             }
-            android.util.Log.w("RootTProxy", "Failed to register network callback: ${e.message}")
         }
     }
 
     private fun unregisterNetworkTracker() {
-        val (cm, callback) = synchronized(networkTrackerLock) {
+        detachNetworkTracker(null)
+    }
+
+    private fun detachNetworkTracker(expected: Long?): Long? {
+        val (cm, callback, generation) = synchronized(networkTrackerLock) {
+            if (expected != null && networkTrackerGeneration != expected) return null
             networkTrackerGeneration++
-            networkSelectionGeneration++
-            val state = networkConnectivityManager to networkCallback
+            val state = Triple(networkConnectivityManager, networkCallback, networkTrackerGeneration)
             networkCallback = null
             networkRegistering = false
             networkConnectivityManager = null
-            activePhysicalNetwork = null
-            hasPublishedNetwork = false
+            selection = RootNetworkSelection()
             knownNetworks.clear()
             state
         }
         runCatching { callback?.let { cm?.unregisterNetworkCallback(it) } }
+        return generation
     }
 
-    private fun isCurrentNetworkChange(change: RootNetworkChange): Boolean =
-        synchronized(networkTrackerLock) {
-            networkTrackerGeneration == change.registration &&
-                networkSelectionGeneration == change.selection &&
-                networkCallback != null
-        }
+    private fun isCurrentNetworkChange(change: RootNetworkSelection.Change<Network>): Boolean =
+        !isStopping && ServiceState.runningService.value == RunningService.ROOT &&
+            ServiceState.connectionPhase.value != ConnectionPhase.DISCONNECTING &&
+            synchronized(networkTrackerLock) { selection.isCurrent(change) }
 
-    private suspend fun applyNetworkChange(change: RootNetworkChange, settings: AppSettings) {
-        networkUpdateMutex.withLock networkUpdate@{
-            if (!isCurrentNetworkChange(change)) return@networkUpdate
-            val link = change.network?.let { network ->
-                runCatching { networkConnectivityManager?.getLinkProperties(network) }.getOrNull()
+    private suspend fun applyNetworkChange(change: RootNetworkSelection.Change<Network>, settings: AppSettings) {
+        networkUpdateMutex.withLock {
+            val (client, link) = routeWhenReady(change, settings) ?: return
+            fun stillActive() = isCurrentNetworkChange(change) && apiClientProvider.current() === client
+            client.resetForNetworkChange(::stillActive).onSuccess {
+                if (stillActive()) synchronized(networkTrackerLock) { selection.markReset(change, link) }
+            }.onFailure {
+                android.util.Log.d("RootTProxy", "Network reset failed: ${it.message}")
             }
-            val interfaceName = link?.interfaceName
-            val upstream = RootUpstream(change.registration, change.network, link)
+        }
+    }
+
+    private suspend fun routeWhenReady(
+        change: RootNetworkSelection.Change<Network>,
+        settings: AppSettings
+    ): Pair<MihomoApiClient, LinkProperties?>? {
+        while (isCurrentNetworkChange(change)) {
+            // The watchdog needs rootMutex to finish reconnecting. Recheck after acquiring it.
+            ServiceState.connectionPhase.first { it != ConnectionPhase.CONNECTING }
             rootMutex.withLock {
-                if (!isCurrentNetworkChange(change) || isStopping || !ServiceState.isRunning.value) {
-                    return@networkUpdate
+                if (!isCurrentNetworkChange(change)) return null
+                if (ServiceState.connectionPhase.value == ConnectionPhase.CONNECTING) return@withLock
+                if (ServiceState.connectionPhase.value != ConnectionPhase.CONNECTED) return null
+                val link = change.network?.let { network ->
+                    runCatching { networkConnectivityManager?.getLinkProperties(network) }.getOrNull()
                 }
+                val interfaceName = link?.interfaceName
                 // Never leave the previous network's policy table in place when
                 // the new network is unknown or its LinkProperties are not ready.
-                val result = if (change.network == null || interfaceName == null) {
+                val result = if (interfaceName == null) {
                     firewallManager.clearCoreRouting()
                 } else {
                     firewallManager.refreshCoreRouting(
@@ -1134,24 +1112,11 @@ class RootTProxyService : Service(), KoinComponent {
                 result.onFailure { error ->
                     android.util.Log.e("RootTProxy", "Failed to update routing after network change", error)
                 }
-            }
-            // LinkProperties can repeat while the same upstream still carries live connections.
-            if (!isCurrentNetworkChange(change) || lastResetUpstream == upstream) return@networkUpdate
-            try {
-                val client = apiClientProvider.awaitCurrent()
-                fun stillActive() = isCurrentNetworkChange(change) && !isStopping &&
-                    ServiceState.runningService.value == RunningService.ROOT && apiClientProvider.current() === client
-                client.resetForNetworkChange(::stillActive).onSuccess {
-                    if (stillActive()) lastResetUpstream = upstream
-                }.onFailure {
-                    android.util.Log.d("RootTProxy", "Network reset failed: ${it.message}")
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.d("RootTProxy", "Network reset failed: ${e.message}")
+                if (!synchronized(networkTrackerLock) { selection.needsReset(change, link) }) return null
+                return apiClientProvider.current() to link
             }
         }
+        return null
     }
 
     private fun startSpeedUpdates() {

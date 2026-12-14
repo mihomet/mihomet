@@ -20,6 +20,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.mihomet.app.R
 import org.mihomet.app.core.stringRes
+import org.mihomet.app.core.ConnectionPhase
 import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.CoreManager
 import org.mihomet.app.core.ModeHandoff
@@ -132,7 +133,11 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     }
     private val processLauncher by lazy { CoreProcessLauncher(this, coreManager) }
     private val readinessProbe by lazy { CoreReadinessProbe(apiClientProvider) }
-    private val networkTracker by lazy { UnderlyingNetworkTracker(this, serviceScope, apiClientProvider) }
+    private val networkTracker by lazy {
+        UnderlyingNetworkTracker(this, serviceScope, apiClientProvider) {
+            isStopping || ServiceState.connectionPhase.value == ConnectionPhase.DISCONNECTING
+        }
+    }
     private val coreWatchdog by lazy { CoreWatchdog(serviceScope, vpnMutex, hooks = this) }
 
     /** True while a user-initiated stop is in progress; blocks the core watchdog from restarting. */
@@ -569,6 +574,7 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
     }
 
     private fun releaseVpnResources() {
+        networkTracker.unregister()
         if (ownsSession) apiClientProvider.clearRuntime()
         mihomoProcess?.let { proc ->
             proc.destroy()
@@ -587,8 +593,6 @@ class MihometVpnService : VpnService(), KoinComponent, CoreWatchdog.Hooks {
 
         runCatching { vpnInterface?.close() }
         vpnInterface = null
-
-        networkTracker.unregister()
 
         runCatching {
             if (wakeLock?.isHeld == true) wakeLock?.release()

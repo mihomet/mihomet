@@ -23,7 +23,8 @@ import org.mihomet.app.data.api.MihomoApiClientProvider
 class UnderlyingNetworkTracker(
     private val service: android.net.VpnService,
     private val scope: CoroutineScope,
-    private val apiClientProvider: MihomoApiClientProvider
+    private val apiClientProvider: MihomoApiClientProvider,
+    private val isStopping: () -> Boolean = { false }
 ) {
 
     private data class NetworkChange(
@@ -167,7 +168,7 @@ class UnderlyingNetworkTracker(
     }
 
     private fun isCurrent(change: NetworkChange): Boolean = synchronized(stateLock) {
-        registrationGeneration == change.registration &&
+        !isStopping() && registrationGeneration == change.registration &&
             changeSequence == change.sequence &&
             networkCallback != null
     }
