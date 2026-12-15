@@ -106,6 +106,9 @@
     <string name="sort_default">По порядку</string>
     <string name="sort_by_ping">По задержке</string>
     <string name="sort_by_name">По имени</string>
+    <string name="proxies_status_switch_failed">Не удалось подтвердить смену сервера. Попробуйте выбрать сервер ещё раз.</string>
+    <string name="proxies_status_close_failed">Сервер выбран, но старые соединения могут остаться на прежнем сервере. Переподключитесь.</string>
+    <string name="proxies_status_save_failed">Не удалось сохранить выбор сервера.</string>
     <string name="proxies_status_test_done">%1$s тест завершен (лучший: %2$s ms)</string>
     <string name="proxies_status_unavailable">%1$s: серверы недоступны</string>
     <string name="proxies_status_ping_done">%1$s пинг завершен</string>

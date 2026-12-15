@@ -1,7 +1,5 @@
 package org.mihomet.app.ui.screens.proxies
 
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -31,6 +29,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.koin.androidx.compose.koinViewModel
 import org.mihomet.app.R
 import org.mihomet.app.core.network.ConnectionTestResult
@@ -91,13 +96,15 @@ fun ProxiesScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(state.statusMessageRes) {
-        state.statusMessageRes?.let { resId ->
-            val args = state.statusMessageArgs
-            viewModel.clearStatusMessage()
-            snackbarHostState.showSnackbar(
-                context.getString(resId, *args.toTypedArray())
-            )
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle, context) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.uiState.map { it.switchWarning ?: it.statusMessage }.distinctUntilChanged().collectLatest { message ->
+                if (message != null) {
+                    snackbarHostState.showSnackbar(context.getString(message.resId, *message.args.toTypedArray()))
+                    viewModel.clearStatusMessage(message)
+                }
+            }
         }
     }
 
