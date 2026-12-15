@@ -15,11 +15,13 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mihomet.app.core.CoreManager
+import org.mihomet.app.core.resolveSelectedProxyName
 import org.mihomet.app.core.config.UniversalConfigConverter
 import org.mihomet.app.core.config.ConversionIssueCode
 import java.io.File
@@ -64,12 +66,13 @@ class XrayLoopbackInstrumentedTest {
                 val source = if (config is JsonPrimitive) config.content else config.toString()
                 val nativeSubscription = client["nativeSubscription"]?.jsonPrimitive?.content
                 val yaml = if (nativeSubscription != null) {
+                    val selection = client["defaultSelected"]?.let { ", default-selected: $it" }.orEmpty()
                     // This provider invokes common/convert in the actual bundled binary, bypassing our parser.
                     """
                         proxy-providers:
                           fixture: {type: http, url: ${JsonPrimitive(nativeSubscription)}, path: ./native-provider.txt}
                         proxy-groups:
-                          - {name: ${JsonPrimitive(name)}, type: select, use: [fixture]}
+                          - {name: ${JsonPrimitive(name)}, type: select, use: [fixture]$selection}
                         rules: ['MATCH,$name']
                     """.trimIndent()
                 } else {
@@ -81,14 +84,32 @@ class XrayLoopbackInstrumentedTest {
                         assertTrue("$name: conversion loss was hidden", report.issues.any { it.code.name == expectedIssue })
                         continue
                     }
-                    assertTrue("$name: ${outcome.warnings}", outcome.yaml.isNotBlank() && (outcome.report?.importedNodes ?: 1) == 1)
+                    val partialIssue = client["partialIssue"]?.jsonPrimitive?.content
+                    if (partialIssue != null) {
+                        val report = requireNotNull(outcome.report)
+                        assertEquals(name, 3, report.sourceNodes)
+                        assertEquals(name, 2, report.importedNodes)
+                        assertEquals(name, 1, report.skippedNodes)
+                        assertTrue(name, outcome.warnings.isNotEmpty() && report.issues.any { it.code.name == partialIssue })
+                    } else {
+                        assertEquals(name, 1, outcome.report?.importedNodes ?: 1)
+                    }
+                    assertTrue("$name: ${outcome.warnings}", outcome.yaml.isNotBlank())
                     outcome.yaml
                 }
+                val expectedNow = client["expectedNow"]?.jsonPrimitive?.content
                 val result = CoreManager(context).runTemporaryCoreProbe(yaml) { api ->
                     if (nativeSubscription != null) {
                         val member = client.getValue("providerNode").jsonPrimitive.content
                         withTimeout(5000) {
                             while (api.getProxies().getOrThrow().proxies[name]?.all?.contains(member) != true) delay(50)
+                        }
+                        if (expectedNow != null) {
+                            val graph = api.getProxies().getOrThrow().proxies
+                            val members = client.getValue("expectedMembers").jsonArray.map { it.jsonPrimitive.content }
+                            assertEquals(name, members, graph.getValue(name).all)
+                            assertEquals(name, expectedNow, graph.getValue(name).now)
+                            assertEquals(name, expectedNow, resolveSelectedProxyName(graph, name, member))
                         }
                     }
                     val delay = api.testNodeDelay(client["node"]?.jsonPrimitive?.content ?: name, "${client["destination"]?.jsonPrimitive?.content ?: destination}/$name", 7000).getOrThrow()
@@ -99,6 +120,8 @@ class XrayLoopbackInstrumentedTest {
                     }
                     delay
                 }
+                // A startup error or a failed membership assertion cannot prove that the route blocked.
+                if (expectedNow != null) result.getOrThrow()
                 if (expectSuccess) {
                     assertTrue("$name: ${result.exceptionOrNull()?.javaClass?.simpleName}", result.isSuccess)
                     assertTrue("$name: native URL test returned ${result.getOrNull()}", result.getOrThrow() >= 0)

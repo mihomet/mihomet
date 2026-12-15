@@ -41,6 +41,10 @@ the correct key and reject both a different key and an unsigned peer.
 Add `--check-converted-mldsa65` to check the same cases through a compatible
 app's VLESS URI and Xray JSON converters. For a separate Preview installation,
 also pass `--preview`. Both modes check the malformed URI and ordinary REALITY.
+For the partial-import revision, add `--check-mixed-reality` to both signature
+flags. Rebuild the instrumentation APK first. The test checks the surviving
+signed peer, the rejected selection, an empty provider, and the conversion
+report for plain URI lists, base64 lists and Xray JSON.
 
 The [2026-11-27 verification record](docs/verification-2026-11-27.md) describes
 the tested device matrix, release checks and remaining portability limits.

@@ -48,11 +48,15 @@ def main():
                         help="require native provider signature verification instead of the legacy pin's pqv loss")
     parser.add_argument("--check-converted-mldsa65", action="store_true",
                         help="also exercise a client that supports signed REALITY in URI and Xray JSON")
+    parser.add_argument("--check-mixed-reality", action="store_true",
+                        help="verify partial import, explicit selection and empty providers with invalid pqv")
     args = parser.parse_args()
     if not args.xray or not args.adb or not re.fullmatch(r"emulator-\d+", args.serial):
         parser.error("provide --xray, --adb and an explicit emulator serial")
     if args.check_converted_mldsa65 and not args.require_reality_mldsa65:
         parser.error("--check-converted-mldsa65 requires --require-reality-mldsa65")
+    if args.check_mixed_reality and not args.check_converted_mldsa65:
+        parser.error("--check-mixed-reality requires --check-converted-mldsa65")
     adb = [args.adb, "-s", args.serial]
     package = "org.mihomet.app.preview" if args.preview else "org.mihomet.app"
 
@@ -167,11 +171,11 @@ def main():
                             "settings": settings, "streamSettings": stream}]}})
             return port
 
-        def native_reference(name, uri, member, expect_success=True):
+        def native_reference(name, uri, member, expect_success=True, **checks):
             path = f"/subscription/{name}"
             subscriptions[path] = uri
             clients.append({"name": name, "config": uri, "providerNode": member, "expectSuccess": expect_success,
-                "nativeSubscription": f"http://10.0.2.2:{target.server_port}{path}"})
+                "nativeSubscription": f"http://10.0.2.2:{target.server_port}{path}", **checks})
 
         add("vless-tcp", "vless", {"network": "tcp", "security": "none"})
         encryption_keys = subprocess.check_output([args.xray, "vlessenc"], text=True)
@@ -298,6 +302,37 @@ def main():
                 if args.check_converted_mldsa65:
                     clients.append({"name": member + "-uri", "config": f"{uri}#{member}-uri", "expectSuccess": success})
                     clients.append({"name": outbound["tag"], "config": config, "expectSuccess": success})
+
+            if args.check_mixed_reality:
+                valid = f"{reality_uri(signed_port)}&pqv={verify}#signed-entry"
+                other = reality_uri(plain_port) + "#plain-entry"
+                mixed = "\n".join((valid, pqv_uri, other))
+                encoded = base64.b64encode(mixed.encode()).decode()
+                members = ["signed-entry", "plain-entry"]
+                native_reference("native-reality-mixed", mixed, members[0], expectedMembers=members, expectedNow=members[0])
+                native_reference("native-reality-pinned", encoded, members[0], False, expectedMembers=members,
+                                 defaultSelected="vless-reality-pqv", expectedNow="REJECT",
+                                 destination=f"http://10.0.2.2:{target.server_port}")
+                # A direct connection from the emulator would reach this host listener.
+                native_reference("native-reality-empty", pqv_uri, "REJECT", False, expectedMembers=["REJECT"],
+                                 expectedNow="REJECT", destination=f"http://10.0.2.2:{target.server_port}")
+                for suffix, source in [("uri", mixed), ("base64", encoded)]:
+                    clients.append({"name": "reality-mixed-" + suffix, "config": source, "node": members[0],
+                                    "partialIssue": "UNSUPPORTED_FIELD"})
+
+                def reality_node(name, port, key=None):
+                    node = copy.deepcopy(plain_client["outbounds"][0])
+                    node["tag"] = name
+                    node["settings"]["vnext"][0]["port"] = port
+                    if key:
+                        node["streamSettings"]["realitySettings"]["mldsa65Verify"] = key
+                    return node
+
+                nodes = [reality_node(members[0], signed_port, verify),
+                         reality_node("bad-entry", plain_port, "fixture-required-verification"),
+                         reality_node(members[1], plain_port)]
+                clients.append({"name": "reality-mixed-json", "config": {"outbounds": nodes},
+                                "node": members[0], "partialIssue": "INVALID_NODE"})
 
         add("socket-mptcp", "vless", {"network": "tcp", "sockopt": {"tcpMptcp": True}}, {"network": "tcp"})
         add("socket-tfo", "vless", {"network": "tcp", "sockopt": {"tcpFastOpen": True}}, {"network": "tcp"}, requires_tfo=True)
