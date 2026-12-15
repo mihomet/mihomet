@@ -32,6 +32,16 @@ clients through the bundled Android core. It never uses your active Xray
 configuration or contacts a public proxy. The optional device test is skipped
 when this harness has not supplied its ephemeral fixture.
 
+Choose the expected REALITY behavior before running the test. The default
+reproduces the `core-v1.19.34-mihomet.1` provider's loss of `pqv`. Use
+`--require-reality-mldsa65` for a core with ML-DSA-65 support, including when
+testing it inside an older app. The test uses Xray's `mldsa65` command to
+generate temporary keys. The native provider must reach the signed peer with
+the correct key and reject both a different key and an unsigned peer.
+Add `--check-converted-mldsa65` to check the same cases through a compatible
+app's VLESS URI and Xray JSON converters. For a separate Preview installation,
+also pass `--preview`. Both modes check the malformed URI and ordinary REALITY.
+
 The [2026-11-27 verification record](docs/verification-2026-11-27.md) describes
 the tested device matrix, release checks and remaining portability limits.
 

@@ -26,21 +26,42 @@ import time
 import urllib.parse
 
 
+def mldsa65_pair(xray):
+    output = subprocess.check_output([xray, "mldsa65"], text=True)
+    match = re.fullmatch(r"Seed: ([A-Za-z0-9_-]{43})\nVerify: ([A-Za-z0-9_-]{2603})\n?", output)
+    if not match:
+        raise RuntimeError("Xray mldsa65 must provide a seed and verification key")
+    for value, size in zip(match.groups(), (32, 1952)):
+        decoded = base64.urlsafe_b64decode(value + "=")
+        if len(decoded) != size or base64.urlsafe_b64encode(decoded).rstrip(b"=").decode() != value:
+            raise RuntimeError("Invalid Xray ML-DSA-65 key encoding")
+    return match.groups()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xray", default=shutil.which("xray"), help="Xray executable")
     parser.add_argument("--adb", default=shutil.which("adb"), help="adb executable")
     parser.add_argument("--serial", required=True, help="target emulator serial")
+    parser.add_argument("--preview", action="store_true", help="use the separate Mihomet Preview package")
+    parser.add_argument("--require-reality-mldsa65", action="store_true",
+                        help="require native provider signature verification instead of the legacy pin's pqv loss")
+    parser.add_argument("--check-converted-mldsa65", action="store_true",
+                        help="also exercise a client that supports signed REALITY in URI and Xray JSON")
     args = parser.parse_args()
-    if not args.xray or not args.adb or not args.serial.startswith("emulator-"):
+    if not args.xray or not args.adb or not re.fullmatch(r"emulator-\d+", args.serial):
         parser.error("provide --xray, --adb and an explicit emulator serial")
+    if args.check_converted_mldsa65 and not args.require_reality_mldsa65:
+        parser.error("--check-converted-mldsa65 requires --require-reality-mldsa65")
     adb = [args.adb, "-s", args.serial]
+    package = "org.mihomet.app.preview" if args.preview else "org.mihomet.app"
 
     def shell(command, **kwargs):
         return subprocess.run(adb + ["shell", command], check=True, **kwargs)
 
     observed = set()
     subscriptions = {}
+    fetched = set()
 
     class Target(http.server.BaseHTTPRequestHandler):
         def do_HEAD(self):
@@ -50,6 +71,7 @@ def main():
 
         def do_GET(self):
             if self.path in subscriptions:
+                fetched.add(self.path)
                 body = subscriptions[self.path].encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain")
@@ -83,7 +105,12 @@ def main():
                         "-subj", "/CN=Mihomet fixture CA", "-keyout", str(ca_key), "-out", str(ca_cert)], check=True, capture_output=True)
         subprocess.run(["openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=fixture.invalid",
                         "-keyout", str(key), "-out", str(csr)], check=True, capture_output=True)
-        ext.write_text("subjectAltName=DNS:fixture.invalid,DNS:certificate.fixture.invalid\nbasicConstraints=CA:FALSE\n")
+        extensions = "subjectAltName=DNS:fixture.invalid,DNS:certificate.fixture.invalid\nbasicConstraints=CA:FALSE\n"
+        if args.require_reality_mldsa65:
+            # REALITY fits its signed certificate into the target's TLS Certificate record.
+            # Give the local target room for the extra ML-DSA-65 signature.
+            extensions += "1.3.6.1.4.1.57264.1=DER:" + "00" * 4096 + "\n"
+        ext.write_text(extensions)
         subprocess.run(["openssl", "x509", "-req", "-in", str(csr), "-CA", str(ca_cert), "-CAkey", str(ca_key),
                         "-CAcreateserial", "-days", "1", "-extfile", str(ext), "-out", str(cert)], check=True, capture_output=True)
         def certificate_pin(path):
@@ -140,10 +167,10 @@ def main():
                             "settings": settings, "streamSettings": stream}]}})
             return port
 
-        def native_reference(name, uri, member):
+        def native_reference(name, uri, member, expect_success=True):
             path = f"/subscription/{name}"
             subscriptions[path] = uri
-            clients.append({"name": name, "config": uri, "providerNode": member,
+            clients.append({"name": name, "config": uri, "providerNode": member, "expectSuccess": expect_success,
                 "nativeSubscription": f"http://10.0.2.2:{target.server_port}{path}"})
 
         add("vless-tcp", "vless", {"network": "tcp", "security": "none"})
@@ -224,21 +251,53 @@ def main():
         private = re.search(r"Private\s*Key:\s*(\S+)", generated, re.IGNORECASE).group(1)
         public = re.search(r"(?:Public\s*Key|Password(?: \(PublicKey\))?):\s*(\S+)", generated, re.IGNORECASE).group(1)
         reality = {"network": "tcp", "security": "reality"}
-        add("vless-reality", "vless", reality | {"realitySettings": {"serverName": "fixture.invalid",
+        plain_port = add("vless-reality", "vless", reality | {"realitySettings": {"serverName": "fixture.invalid",
             "fingerprint": "chrome", "publicKey": public, "shortId": "aabbccdd"}},
             reality | {"realitySettings": {"dest": f"127.0.0.1:{fallback.server_port}", "xver": 0,
             "serverNames": ["fixture.invalid"], "privateKey": private, "shortIds": ["aabbccdd"]}})
-        clients.append({"name": "vless-reality-uri", "config":
-            f"vless://{uuid}@10.0.2.2:{ports[-1]}?security=reality&sni=fixture.invalid&pbk={public}&sid=aabbccdd#vless-reality-uri"})
+        plain_client = clients[-1]["config"]
+        def reality_uri(port):
+            return f"vless://{uuid}@10.0.2.2:{port}?security=reality&sni=fixture.invalid&pbk={public}&sid=aabbccdd"
 
-        # Native common/convert currently discards pqv. This explicit differential case
-        # proves why it must not be used as a fallback for a rejected client import.
-        reality_uri = clients[-1]["config"].replace("#vless-reality-uri", "&support-x25519mlkem768=true#vless-reality-uri")
-        native_reference("native-reality-control", reality_uri, "vless-reality-uri")
-        pqv_uri = reality_uri.replace("#vless-reality-uri", "&pqv=fixture-required-verification#vless-reality-pqv")
+        clients.append({"name": "vless-reality-uri", "config": reality_uri(plain_port) + "#vless-reality-uri"})
+        native_base = reality_uri(plain_port) + "&support-x25519mlkem768=true"
+        native_reference("native-reality-control", native_base + "#vless-reality-uri", "vless-reality-uri")
+        pqv_uri = native_base + "&pqv=fixture-required-verification#vless-reality-pqv"
         clients.append({"name": "vless-reality-pqv", "config": pqv_uri, "expectImport": False,
                         "expectSuccess": False, "expectedIssue": "UNSUPPORTED_FIELD"})
-        native_reference("native-discards-pqv", pqv_uri, "vless-reality-pqv")
+        if not args.require_reality_mldsa65:
+            # The old pin ignores pqv. Never select this expectation from a failed handshake.
+            native_reference("native-discards-pqv", pqv_uri, "vless-reality-pqv")
+        else:
+            seed, verify = mldsa65_pair(args.xray)
+            _, wrong = mldsa65_pair(args.xray)
+            if verify == wrong:
+                raise RuntimeError("Xray generated identical ML-DSA-65 verification keys")
+            signed = copy.deepcopy(inbound[-1])
+            signed_port = free_port()
+            signed.update(tag="signed-reality", port=signed_port)
+            signed["streamSettings"]["realitySettings"]["mldsa65Seed"] = seed
+            inbound.append(signed)
+            ports.append(signed_port)
+            for case, port, pqv, success in [
+                ("valid", signed_port, verify, True),
+                ("wrong-key", signed_port, wrong, False),
+                ("unsigned", plain_port, verify, False),
+            ]:
+                member = "reality-" + case
+                uri = f"{reality_uri(port)}&pqv={pqv}"
+                native_reference("native-" + member, f"{uri}&support-x25519mlkem768=true#{member}", member, success)
+                config = copy.deepcopy(plain_client)
+                outbound = config["outbounds"][0]
+                outbound["tag"] = member + "-json"
+                outbound["settings"]["vnext"][0]["port"] = port
+                outbound["streamSettings"]["realitySettings"]["mldsa65Verify"] = pqv
+                if success:
+                    # Confirm the signed peer works from Xray itself before starting Android.
+                    clients[-1]["sourceControl"] = config
+                if args.check_converted_mldsa65:
+                    clients.append({"name": member + "-uri", "config": f"{uri}#{member}-uri", "expectSuccess": success})
+                    clients.append({"name": outbound["tag"], "config": config, "expectSuccess": success})
 
         add("socket-mptcp", "vless", {"network": "tcp", "sockopt": {"tcpMptcp": True}}, {"network": "tcp"})
         add("socket-tfo", "vless", {"network": "tcp", "sockopt": {"tcpFastOpen": True}}, {"network": "tcp"}, requires_tfo=True)
@@ -311,21 +370,25 @@ def main():
 
         remote = "/data/local/tmp/mihomet-xray-clients.json"
         cleanup.callback(lambda: subprocess.run(adb + ["shell", f"rm -f {shlex.quote(remote)}"], capture_output=True))
-        cleanup.callback(lambda: subprocess.run(adb + ["shell", "run-as org.mihomet.app rm -f cache/xray-loopback.json"], capture_output=True))
+        cleanup.callback(lambda: subprocess.run(adb + ["shell", f"run-as {package} rm -f cache/xray-loopback.json"], capture_output=True))
         subprocess.run(adb + ["push", str(fixture), remote], check=True, capture_output=True)
-        shell(f"run-as org.mihomet.app cp {shlex.quote(remote)} cache/xray-loopback.json")
+        shell(f"run-as {package} cp {shlex.quote(remote)} cache/xray-loopback.json")
         result = shell("am instrument -w -e class org.mihomet.app.XrayLoopbackInstrumentedTest "
                        "-e xrayLoopbackFixture xray-loopback.json "
-                       "org.mihomet.app.test/androidx.test.runner.AndroidJUnitRunner", capture_output=True, text=True)
+                       f"{package}.test/androidx.test.runner.AndroidJUnitRunner", capture_output=True, text=True)
         print(result.stdout)
         expected = {client["name"] for client in clients if client.get("expectSuccess", True)}
-        unavailable = set(re.findall(r"TFO_UNAVAILABLE: ([a-z0-9-]+)", result.stdout))
-        expected -= unavailable
-        if "OK (1 test)" not in result.stdout or not expected.issubset(observed) or observed - expected:
+        unavailable = re.findall(r"TFO_UNAVAILABLE: (\S+)", result.stdout)
+        if unavailable not in ([], ["socket-tfo"]):
+            raise RuntimeError("Unexpected TCP Fast Open exemption")
+        expected.difference_update(unavailable)
+        if result.stdout.count("OK (1 test)") != 1 or observed != expected or fetched != subscriptions.keys():
             log.flush()
             log.seek(0)
             print("Local fixture server diagnostics:\n" + log.read()[-6000:])
-            raise RuntimeError(f"Loopback verification failed; missing requests: {sorted(expected - observed)}; unexpected requests: {sorted(observed - expected)}")
+            raise RuntimeError(f"Loopback verification failed; missing requests: {sorted(expected - observed)}; unexpected requests: {sorted(observed - expected)}; unfetched providers: {sorted(subscriptions.keys() - fetched)}")
+        print(f"Fetched {len(fetched)} providers. REALITY accepted {sorted(n for n in observed if 'reality' in n)}. "
+              f"Rejected {sorted(c['name'] for c in clients if 'reality' in c['name'] and c['name'] not in observed)}.")
         print(f"Verified {len(expected)} successful requests and {len(clients) - len(expected)} rejected cases against local Xray, plus {len(controls)} source-core positive controls; no public proxies contacted.")
 
 
