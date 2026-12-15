@@ -14,6 +14,8 @@ import kotlinx.coroutines.withContext
 import org.mihomet.app.core.ConnectionPhase
 import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.ServiceState
+import org.mihomet.app.core.globalTarget
+import org.mihomet.app.core.restorableSelection
 import org.mihomet.app.core.resolveSelectedProxyName
 import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.config.primaryProxyGroupName
@@ -219,15 +221,13 @@ class DashboardViewModel(
         val proxies = api.getProxies().getOrElse { return }
         val global = proxies.proxies["GLOBAL"] ?: return
         val settings = settingsRepository.settingsFlow.first()
-        val primary = primaryProxyGroup(proxies.proxies, settings)
-        val preferred = settings.selectedNodeName.takeIf { it.isNotBlank() &&
-            primary?.type?.lowercase() in setOf("select", "selector") && primary?.all?.contains(it) == true }
-        if (preferred != null && primary != null && primary.now != preferred) {
-            api.selectProxyNode(primary.name, preferred)
-        }
-        val target = listOfNotNull(preferred, primary?.now, primary?.all?.firstOrNull())
-            .firstOrNull { it in global.all.orEmpty() } ?: return
-        if (!global.now.equals(target, ignoreCase = true)) {
+        val primary = primaryProxyGroup(proxies.proxies, settings) ?: return
+        val preferred = primary.restorableSelection(settings.selectedNodeName)
+        val active = if (preferred != null && primary.now != preferred &&
+            api.selectProxyNode(primary.name, preferred).isSuccess
+        ) primary.copy(now = preferred) else primary
+        val target = active.globalTarget(global) ?: return
+        if (global.now != target) {
             api.selectProxyNode("GLOBAL", target)
         }
     }
@@ -343,9 +343,7 @@ class DashboardViewModel(
                 if (primaryGroup != null) {
                     val groupName = primaryGroup.name
                     val currentSelected = persistedSettings.selectedNodeName
-                    val preferredRootChoice = currentSelected.takeIf {
-                        primaryGroup.type.lowercase() in setOf("select", "selector") && it in primaryGroup.all.orEmpty()
-                    }
+                    val preferredRootChoice = primaryGroup.restorableSelection(currentSelected)
                     var selectedProxies = response.proxies
                     if (preferredRootChoice != null && primaryGroup.now != preferredRootChoice) {
                         apiClientProvider.current().selectProxyNode(groupName, preferredRootChoice).onSuccess {
