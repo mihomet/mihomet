@@ -524,6 +524,7 @@
     <string name="conv_xray_transport">Это сочетание протокола и транспорта не поддерживается ядром: %1$s</string>
     <string name="conv_xray_field">Настройка не переносится и была пропущена: %1$s</string>
     <string name="conv_xray_rule">Правило нельзя сохранить точно; оно пропущено целиком: %1$s</string>
+    <string name="conv_blocked_rule">Цель правила недоступна. Трафик по этому правилу будет заблокирован (%1$s).</string>
     <string name="conv_xray_reference">Неразрешимая ссылка удалена: %1$s</string>
     <string name="conv_xray_cycle">Циклическая зависимость прокси удалена: %1$s</string>
     <string name="conv_xray_balancer">Стратегия балансировщика заменена приближением Mihomo: %1$s</string>

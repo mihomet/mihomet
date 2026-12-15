@@ -1,6 +1,11 @@
 package org.mihomet.app.core.config
 
 import kotlinx.serialization.json.*
+import org.mihomet.app.core.AppException
+import org.mihomet.app.core.capabilities.RealityVerification
+
+/** A bad active proof rejects the outbound, including its independent download stream. */
+internal class InvalidRealityProof(val path: String) : IllegalStateException()
 
 /** Maps Xray TLS/Reality settings and rejects trust requirements Mihomo cannot retain. */
 internal object XrayTlsOptionsMapper {
@@ -8,17 +13,20 @@ internal object XrayTlsOptionsMapper {
     private val protocolsWithFingerprint = setOf("vless", "vmess", "trojan")
     private val sniProtocols = setOf("trojan", "hysteria", "hysteria2", "tuic", "http", "socks")
 
-    fun realityOptions(reality: JsonObject): Map<String, Any> {
+    fun realityOptions(reality: JsonObject, path: String = "streamSettings"): Map<String, Any> {
         val base = ConverterSupport.realityOptions(
             XrayTransportOptions.realityPublicKey(reality), reality.text("shortId")
         )
         val verification = reality["mldsa65Verify"] ?: return base
         // Some panel exporters serialize an unset optional field as JSON null.
         if (verification is JsonNull) return base
-        if (verification !is JsonPrimitive || !verification.isString) {
-            throw NativeMappingRejected("streamSettings.realitySettings.mldsa65Verify")
+        val field = "$path.realitySettings.mldsa65Verify"
+        if (verification !is JsonPrimitive || !verification.isString) throw InvalidRealityProof(field)
+        return try {
+            RealityVerification.options(base, verification.content.takeIf { it.isNotEmpty() })
+        } catch (_: AppException) {
+            throw InvalidRealityProof(field)
         }
-        return org.mihomet.app.core.capabilities.RealityVerification.options(base, verification.content.takeIf { it.isNotEmpty() })
     }
 
     fun apply(

@@ -9,7 +9,8 @@ internal object XrayNativeBalancer {
         ("observatory" in scope.item || "burstObservatory" in scope.item)
 
     fun collect(scope: XrayConfigScope, nodes: Map<String, Map<String, Any>>, groups: MutableMap<String, MutableMap<String, Any>>,
-        observers: MutableMap<String, Any>, balancerGroups: MutableSet<String>, allocate: (String) -> String) {
+        observers: MutableMap<String, Any>, balancerGroups: MutableSet<String>,
+        issue: (ConversionIssueCode, String) -> Unit, allocate: (String) -> String) {
         if (!enabled(scope)) return
         fun reject(): Nothing = throw NativeMappingRejected("configs[${scope.index}].routing.balancers")
         fun need(value: Boolean) { if (!value) reject() }
@@ -61,12 +62,13 @@ internal object XrayNativeBalancer {
         val subjectSelector = prefixes(source, "subjectSelector")
         need(scope.outbounds.size in 1..256)
         val seen = mutableSetOf<String>()
-        val entries = scope.outbounds.map { value ->
+        val entries = scope.outbounds.mapNotNull { value ->
             val ob = value as? JsonObject ?: reject()
             val tag = text(ob, "tag")
             need(tag.toByteArray().size in 1..2048 && seen.add(tag))
             // Check original cardinality, including rejected variants; flattening would invent semantics.
             need(XrayOutboundExpander.expand(ob).take(2).count() == 1)
+            if (tag in scope.rejectedProofTags) return@mapNotNull null
             val names = scope.members[tag] ?: reject()
             need(names.size == 1 && names.single() in nodes && names.single().toByteArray().size <= 256)
             mapOf("tag" to tag, "proxy" to names.single())
@@ -112,14 +114,19 @@ internal object XrayNativeBalancer {
         val slots = observed.size.toLong() * sampling
         scope.reservedRequests = requests; scope.reservedSamples = slots
         observers[observerName] = declaration
-        scope.balancers.forEach { balancer ->
+        scope.balancers.forEachIndexed { index, balancer ->
             val strategy = objectValue(balancer, "strategy")
-            if (text(strategy, "type") != "leastLoad") return@forEach
+            if (text(strategy, "type") != "leastLoad") return@forEachIndexed
             fields(balancer, setOf("tag", "selector", "fallbackTag", "strategy"))
             fields(strategy, setOf("type", "settings"))
             val tag = text(balancer, "tag")
             val selector = prefixes(balancer, "selector")
             val fallbackTag = text(balancer, "fallbackTag")
+            val path = "configs[${scope.index}].routing.balancers[$index]"
+            if (fallbackTag in scope.rejectedProofTags) throw NativeMappingRejected("$path.fallbackTag")
+            if (scope.rejectedProofTags.any { lost -> subjectSelector.any(lost::startsWith) && selector.any(lost::startsWith) }) {
+                issue(ConversionIssueCode.UNRESOLVED_REFERENCE, "$path.selector")
+            }
             val fallback = scope.targets[fallbackTag] ?: reject()
             need(fallbackTag.isNotEmpty() && observed.none { it["proxy"] == fallback && selector.any(it.getValue("tag")::startsWith) })
             val sourceSettings = objectValue(strategy, "settings", default = true)
