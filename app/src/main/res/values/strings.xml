@@ -522,6 +522,7 @@
     <string name="conv_xray_transport">Protocol/transport combination is not supported by this core: %1$s</string>
     <string name="conv_xray_field">Setting is not portable and was omitted: %1$s</string>
     <string name="conv_xray_rule">Rule could not be preserved and was skipped entirely: %1$s</string>
+    <string name="conv_blocked_rule">The rule target is unavailable. Matching traffic will be blocked (%1$s).</string>
     <string name="conv_xray_reference">Unresolved reference was removed: %1$s</string>
     <string name="conv_xray_cycle">Cyclic proxy dependency was removed: %1$s</string>
     <string name="conv_xray_balancer">Balancer strategy was approximated by Mihomo: %1$s</string>

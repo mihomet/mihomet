@@ -25,6 +25,15 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
         issues.add(ConversionIssue(code, path))
     }
 
+    // A rejected document imports nothing. Keep the source counts and the concrete node loss.
+    fun refusalReport(path: String): ConversionReport = ConversionReport(
+        format = "xray",
+        sourceNodes = sourceNodes,
+        sourceRules = sourceRules,
+        alternativeRules = alternativeRules,
+        issues = (issues + ConversionIssue(ConversionIssueCode.NATIVE_CONTRACT_REJECTED, path)).distinct()
+    )
+
     fun build(): XrayGraphModel {
         val routingScope = scopes.maxWithOrNull(compareBy<XrayConfigScope> { it.balancers.isNotEmpty() }
             .thenBy { it.item.obj("routing").array("rules").size })
@@ -119,8 +128,13 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
                     issue(ConversionIssueCode.INVALID_NODE, variantPath)
                     return@forEachIndexed
                 }
-                val map = XrayNodeConverter.convert(ob, settings, label, variantPath, ::issue)
-                    ?: return@forEachIndexed
+                val map = try {
+                    XrayNodeConverter.convert(ob, settings, label, variantPath, ::issue)
+                } catch (error: InvalidRealityProof) {
+                    issue(ConversionIssueCode.INVALID_NODE, "$path.${error.path}")
+                    if (tag.isNotBlank()) scope.rejectedProofTags.add(tag)
+                    null
+                } ?: return@forEachIndexed
                 val chain = map["dialer-proxy"] as? String
                 val key = map.filterKeys { it != "name" } + (if (XrayNativeBalancer.enabled(scope)) mapOf("subject-scope" to scope.index, "subject-index" to index, "variant" to variant) else emptyMap()) + if (chain != null) mapOf("scope" to scope.index) else emptyMap()
                 val existing = equivalent[key]
@@ -173,7 +187,11 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
     }
 
     private fun collectBalancers(scope: XrayConfigScope) {
-        XrayNativeBalancer.collect(scope, nodes, groups, observatories, balancerGroups) { nameAllocator.allocate(it) }
+        // Never resolve a rejected tag to another outbound with the same name.
+        if (scope.rejectedProofTags.any { it in scope.targets }) {
+            throw NativeMappingRejected("configs[${scope.index}].outbounds.tag")
+        }
+        XrayNativeBalancer.collect(scope, nodes, groups, observatories, balancerGroups, ::issue) { nameAllocator.allocate(it) }
         XrayBalancerBuilder.collect(
             scope = scope,
             groups = groups,

@@ -268,7 +268,7 @@ def main():
         native_reference("native-reality-control", native_base + "#vless-reality-uri", "vless-reality-uri")
         pqv_uri = native_base + "&pqv=fixture-required-verification#vless-reality-pqv"
         clients.append({"name": "vless-reality-pqv", "config": pqv_uri, "expectImport": False,
-                        "expectSuccess": False, "expectedIssue": "UNSUPPORTED_FIELD"})
+                        "expectSuccess": False, "expectedIssue": "INVALID_NODE"})
         if not args.require_reality_mldsa65:
             # The old pin ignores pqv. Never select this expectation from a failed handshake.
             native_reference("native-discards-pqv", pqv_uri, "vless-reality-pqv")
@@ -318,7 +318,7 @@ def main():
                                  expectedNow="REJECT", destination=f"http://10.0.2.2:{target.server_port}")
                 for suffix, source in [("uri", mixed), ("base64", encoded)]:
                     clients.append({"name": "reality-mixed-" + suffix, "config": source, "node": members[0],
-                                    "partialIssue": "UNSUPPORTED_FIELD"})
+                                    "partialIssue": "INVALID_NODE"})
 
                 def reality_node(name, port, key=None):
                     node = copy.deepcopy(plain_client["outbounds"][0])

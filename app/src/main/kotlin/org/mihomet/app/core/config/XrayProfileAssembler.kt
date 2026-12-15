@@ -68,9 +68,25 @@ internal object XrayProfileAssembler {
             sourceRules.forEachIndexed { index, element ->
                 val path = "configs[${scope.index}].routing.rules[$index]"
                 val rule = element as? JsonObject
-                val target = rule?.text("balancerTag")?.takeIf { it.isNotBlank() }
-                    ?.let { scope.balancerTargets[it] }
-                    ?: rule?.text("outboundTag")?.takeIf { it.isNotBlank() }?.let { scope.targets[it] }
+                val balancer = rule?.text("balancerTag")?.takeIf { it.isNotBlank() }
+                val outbound = rule?.text("outboundTag")?.takeIf { it.isNotBlank() }
+                val target = balancer?.let { scope.balancerTargets[it] } ?: outbound?.let { scope.targets[it] }
+                if (balancer != null && outbound != null &&
+                    (outbound in scope.rejectedProofTags || balancer in scope.unavailableBalancers)) {
+                    throw NativeMappingRejected(path)
+                }
+                // A reference can disappear directly, or when pruning its dialer chain or group.
+                // Preserve exactly the original predicate and order, or refuse the document.
+                val lostTarget = scope.rejectedProofTags.isNotEmpty() && (
+                    (target != null && !model.exists(target)) || balancer in scope.unavailableBalancers ||
+                        (balancer == null && outbound in scope.rejectedProofTags)
+                    )
+                if (rule != null && lostTarget) {
+                    val guard = XrayRouting.convert(rule, "REJECT") ?: throw NativeMappingRejected(path)
+                    rules.add(guard)
+                    issue(ConversionIssueCode.BLOCKED_RULE, path)
+                    return@forEachIndexed
+                }
                 if (rule == null || target == null || !model.exists(target)) {
                     issue(ConversionIssueCode.UNRESOLVED_REFERENCE, path)
                 } else {

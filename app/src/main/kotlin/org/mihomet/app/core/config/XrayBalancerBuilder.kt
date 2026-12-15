@@ -16,21 +16,24 @@ internal object XrayBalancerBuilder {
         issue: (ConversionIssueCode, String) -> Unit
     ) {
         scope.balancers.forEachIndexed { index, balancer ->
-            if (balancer.obj("strategy").text("type") == "leastLoad" && XrayNativeBalancer.enabled(scope)) return@forEachIndexed
             val path = "configs[${scope.index}].routing.balancers[$index]"
             val selectors = balancer.array("selector").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            if (balancer.obj("strategy").text("type") == "leastLoad" && XrayNativeBalancer.enabled(scope)) return@forEachIndexed
+            val lostMember = scope.rejectedProofTags.any { tag -> selectors.any(tag::startsWith) }
+            if (lostMember) issue(ConversionIssueCode.UNRESOLVED_REFERENCE, "$path.selector")
             val members = scope.members.filterKeys { tag -> selectors.any(tag::startsWith) }.values.flatten().distinct()
             val fallbackTag = balancer.text("fallbackTag")
             val fallback = scope.targets[fallbackTag]
             if (fallbackTag.isNotBlank()) {
                 if (fallback != null && exists(fallback)) {
-                    issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.fallbackTag")
+                    if (!lostMember || members.isNotEmpty()) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.fallbackTag")
                 } else if (members.isNotEmpty()) {
                     issue(ConversionIssueCode.UNRESOLVED_REFERENCE, "$path.fallbackTag")
                 }
             }
             val selected = members.ifEmpty { if (fallback != null && exists(fallback)) listOf(fallback) else emptyList() }
             if (selected.isEmpty()) {
+                if (lostMember || fallbackTag in scope.rejectedProofTags) scope.unavailableBalancers.add(balancer.text("tag"))
                 issue(ConversionIssueCode.UNRESOLVED_REFERENCE, path)
                 return@forEachIndexed
             }

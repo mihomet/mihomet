@@ -32,7 +32,7 @@ class ExporterCompatibilityTest {
         val result = convert(source)
         assertTrue(result.yaml.isBlank())
         assertEquals(1, requireNotNull(result.report).skippedNodes)
-        assertEquals(listOf(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "lines[0].security")), requireNotNull(result.report).issues)
+        assertEquals(listOf(ConversionIssue(ConversionIssueCode.INVALID_NODE, "lines[0].pqv")), requireNotNull(result.report).issues)
         val report = requireNotNull(result.report).toJson()
         listOf("fixture-mldsa", "203.0.113.10", "11111111", "KTd40").forEach { assertFalse(report.contains(it)) }
     }

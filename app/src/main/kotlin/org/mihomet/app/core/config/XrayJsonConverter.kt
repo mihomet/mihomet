@@ -35,21 +35,23 @@ internal object XrayJsonConverter {
 
     internal fun convert(root: JsonElement): ConversionOutcome = try {
         val input = XrayInputReader.read(root)
-        val graph = XrayGraphBuilder(input.scopes, input.invalidConfigIndexes).build()
-        XrayProfileAssembler.assemble(graph)
-    } catch (error: NativeMappingRejected) {
-        nativeFailure(error.schemaPath)
-    } catch (_: org.mihomet.app.core.AppException) {
-        nativeFailure("capability-contract")
+        val builder = XrayGraphBuilder(input.scopes, input.invalidConfigIndexes)
+        try {
+            XrayProfileAssembler.assemble(builder.build())
+        } catch (error: NativeMappingRejected) {
+            nativeFailure(error.schemaPath, builder)
+        } catch (_: org.mihomet.app.core.AppException) {
+            nativeFailure("capability-contract", builder)
+        }
     } catch (_: Exception) {
         // Parser exceptions can contain the original JSON, including passwords.
         parseFailure()
     }
 
-    private fun nativeFailure(path: String): ConversionOutcome {
-        val issue = ConversionIssue(ConversionIssueCode.NATIVE_CONTRACT_REJECTED, path)
-        return ConversionOutcome("", listOf(ConversionWarning.XrayLoss(issue)),
-            ConversionReport(format = "xray", issues = listOf(issue)), "xray")
+    private fun nativeFailure(path: String, builder: XrayGraphBuilder? = null): ConversionOutcome {
+        val report = builder?.refusalReport(path) ?: ConversionReport(format = "xray",
+            issues = listOf(ConversionIssue(ConversionIssueCode.NATIVE_CONTRACT_REJECTED, path)))
+        return ConversionOutcome("", report.issues.map { ConversionWarning.XrayLoss(it) }, report, "xray")
     }
 
     private fun parseFailure() = ConversionOutcome(

@@ -83,7 +83,7 @@ internal object XrayXHttpOptions {
         if (security != "reality" && "mldsa65Verify" in reality) omitted("$path.realitySettings.mldsa65Verify")
         if (security == "reality") {
             require(XrayTransportOptions.validReality(source))
-            result["reality-opts"] = XrayTlsOptionsMapper.realityOptions(reality)
+            result["reality-opts"] = XrayTlsOptionsMapper.realityOptions(reality, path)
             result["servername"] = reality.text("serverName").ifBlank { server }
             result["client-fingerprint"] = reality.text("fingerprint").ifBlank { "chrome" }
             reality.keys.filterNot { it in setOf("publicKey", "password", "shortId", "serverName", "fingerprint", "show", "mldsa65Verify") }
