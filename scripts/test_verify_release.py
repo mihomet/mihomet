@@ -285,6 +285,18 @@ class ReleaseGateTest(unittest.TestCase):
                 gate.check_signature(self.apks[0], self.tools, CERT)
         self.assertEqual(CERT, gate.certificate_digest(":".join(["CC"] * 32)))
 
+    def test_build_tools37_scheme_signers_require_one_matching_certificate(self):
+        output = f"Number of signers: 1\nV2 Signer: certificate SHA-256 digest: {CERT}\nV3 Signer: certificate SHA-256 digest: {CERT}\n"
+        with patch.object(gate, "command", return_value=output):
+            gate.check_signature(self.apks[0], self.tools, CERT)
+        for bad in [output.replace('Number of signers: 1', 'Number of signers: 2'),
+                    output.replace('Number of signers: 1\n', ''),
+                    output.replace(f'V3 Signer: certificate SHA-256 digest: {CERT}', 'V3 Signer: certificate SHA-256 digest: '+'d'*64),
+                    output + f'V2 Signer: certificate SHA-256 digest: {CERT}\n']:
+            with self.subTest(output=bad), patch.object(gate, "command", return_value=bad):
+                with self.assertRaises(gate.ReleaseError):
+                    gate.check_signature(self.apks[0], self.tools, CERT)
+
     def test_local_unsigned_rejects_jar_and_apk_signing_blocks(self):
         self.verify(cert=None)
         self.make_apk(gate.ABIS[0], extra=(("META-INF/RELEASE.RSA", b"signature"),))

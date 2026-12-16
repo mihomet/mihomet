@@ -211,11 +211,25 @@ def check_manifest(badging, version, abi):
     require(not re.search(r"(?m)^application-(?:debuggable|testOnly)\b", badging), "APK is a debug/test build")
 
 
+def signer_certificate(output):
+    """Build-tools 37 prints the same signer separately for each APK scheme."""
+    legacy = re.findall(r"(?m)^Signer #(\d+) certificate SHA-256 digest: ([0-9a-fA-F]{64})[ \t]*$", output)
+    schemes = re.findall(r"(?m)^(V[1-4](?:\.\d+)? Signer)(?: #(\d+))?: certificate SHA-256 digest: ([0-9a-fA-F]{64})[ \t]*$", output)
+    counts = re.findall(r"(?m)^Number of signers: (\d+)[ \t]*$", output)
+    if legacy:
+        require(not schemes and len(legacy) == 1 and legacy[0][0] == "1"
+                and counts in ([], ["1"]), "Expected exactly one verified APK signer")
+        return legacy[0][1].lower()
+    require(schemes and counts == ["1"] and len({row[0] for row in schemes}) == len(schemes)
+            and all(row[1] in ("", "1") for row in schemes)
+            and len({row[2].lower() for row in schemes}) == 1,
+            "Expected exactly one verified APK signer")
+    return schemes[0][2].lower()
+
+
 def check_signature(apk, tools, expected):
     output = command([tools / "apksigner", "verify", "--verbose", "--print-certs", apk])
-    signers = re.findall(r"(?m)^Signer #(\d+) certificate SHA-256 digest: ([0-9a-fA-F]+)\s*$", output)
-    require(len(signers) == 1 and signers[0][0] == "1"
-            and certificate_digest(signers[0][1]) == expected, "APK signing certificate mismatch")
+    require(signer_certificate(output) == expected, "APK signing certificate mismatch")
 
 
 def check_core(apk, pins, unsigned):

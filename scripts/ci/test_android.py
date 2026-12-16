@@ -111,6 +111,19 @@ class AndroidReaderTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 android.certificate(text)
 
+    def test_actual_build_tools37_signer_and_multiple_schemes(self):
+        raw = (inventory.ROOT/'scripts/ci/fixtures/apksigner-build-tools37-debug.txt').read_text()
+        digest = android.certificate(raw)
+        self.assertEqual('c66de7c61ba7bf976369b16d0d920635e2d241ef9299ed0958838500049559ce', digest)
+        self.assertEqual(digest, android.certificate(raw + 'V3 Signer: certificate SHA-256 digest: '+digest+'\n'))
+        for bad in [raw.replace('Number of signers: 1', 'Number of signers: 2'),
+                    raw.replace('Number of signers: 1\n', ''),
+                    raw + 'V3 Signer: certificate SHA-256 digest: '+'d'*64+'\n',
+                    raw + 'V2 Signer: certificate SHA-256 digest: '+digest+'\n',
+                    raw.replace('V2 Signer: certificate SHA-256', 'V2 Signer #2: certificate SHA-256')]:
+            with self.subTest(output=bad), self.assertRaises(ValueError):
+                android.certificate(bad)
+
     def test_old_cli_refusal_is_not_any_failed_execution(self):
         expected = {'lane':'old'}
         self.assertEqual('old', android.capability_lane(expected, 2, 'flag provided but not defined: -capabilities'))

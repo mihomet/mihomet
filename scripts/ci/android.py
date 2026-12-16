@@ -10,10 +10,14 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import time
 import zipfile
 
 from android_inventory import ROOT, AUTOMATIC, load, plan
+
+sys.path.insert(0, str(ROOT / "scripts"))
+from verify_release import signer_certificate as certificate
 
 APP = 'org.mihomet.app'
 TEST_APP = APP + '.test'
@@ -46,13 +50,6 @@ def pin(path):
         raise ValueError('Invalid pinned x86 core')
     return {'tag': tag, 'version': tag.removeprefix('core-'), 'sha256': digest,
             'bytes': int(fields['size.x86_64']), 'lane': 'old' if tag == LEGACY else 'new'}
-
-
-def certificate(text):
-    certs = re.findall(r'(?mi)^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]{64})\s*$', text)
-    if len(certs) != 1:
-        raise ValueError('Expected exactly one verified debug signer')
-    return certs[0].lower()
 
 
 def check_native(apk, expected):
