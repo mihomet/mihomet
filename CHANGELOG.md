@@ -30,6 +30,10 @@
   changes that arrive during reconnects. Avoid selecting a VPN as its own upstream.
 - Align root listener ownership with the daemon and fail explicitly when root
   access is unavailable. Keep probe, watchdog and service teardown ownership bounded.
+- Compare actual bundled and installed core versions, including numeric Mihomet
+  revisions. Apply a newer APK core to Root TProxy after admission and readiness;
+  preserve a newer downloaded image and restore the previous file on failed promotion.
+  Show bundled, installed and running core versions separately in settings.
 - Bound monitoring and diagnostics, close retired API engines, and retain useful
   graph structure while anonymizing diagnostic source exports.
 
