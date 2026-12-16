@@ -13,12 +13,18 @@
 
 Bring your own subscription or configuration; Mihomet does not provide VPN servers. Most phones need the `arm64-v8a` APK. Normal VPN mode works without root. Import your subscription in **Profiles**, review the conversion report, select a server and connect. See the [quick start](docs/quick-start.md) for steps, troubleshooting and safe feedback.
 
-> **Stable APK and development code.** The feature list below follows the current stable release.
-> The stable download is
-> [v1.3.10](https://github.com/mihomet/mihomet/releases/tag/v1.3.10). See the
-> [changelog](CHANGELOG.md) for the release history and compatibility notes.
-
-> **Project status.** Stable **1.3.10** was checked against GitHub Releases on December 11, 2026. The release updates Xray/Happ group conversion, the shared app mark and root-mode controls; the bundled core pin remains `core-v1.19.34-mihomet.1`. Earlier API 26/API 35 and physical-device checks have the limits documented below; these release notes do not establish full VPN roaming or root/TProxy traffic coverage.
+> **Stable download and next release.** The published stable APK is
+> [v1.3.10](https://github.com/mihomet/mihomet/releases/tag/v1.3.10).
+> This branch prepares **1.4.0**; the features below describe this branch,
+> including changes that are not yet in the stable APK. See the
+> [changelog](CHANGELOG.md) for version-specific changes.
+>
+> **Core candidate.** The next release is being qualified against Mihomo
+> `v1.19.35` with Mihomet extensions. The checked-in production pin remains
+> `core-v1.19.34-mihomet.1` until the new signed core release is verified.
+> Features that require newer core capabilities are checked against the actual
+> executable before connection. Local Linux tests and Android emulator results
+> have separate scope; they do not establish physical-device VPN/TProxy coverage.
 
 ---
 
@@ -55,7 +61,12 @@ Widget development notes and verification scope: [home-screen widget and icon](d
   - Subscription-provided automatic groups remain selectable from the server list without group tabs. The optional built-in AUTO balancer creates a `url-test` group only when the profile has no balancing group and at least two eligible nodes remain after exclusions.
   - In-app language selection independent of the system (Android 13+).
   - Conversion coverage is explicit: WebSocket hosts, HTTPUpgrade headers, gRPC user agents, XHTTP options, authentication, Reality keys and supported routing conditions are preserved when the pinned core has a compatible field.
-  - Some Xray fields remain report-only by design: `mux`, `realitySettings.spiderX`, TLS session resumption, inbound/DNS runtime settings, alternative routing policies and `leastLoad`/`leastPing` choices that need approximation. The app keeps these as credential-free warnings instead of claiming an exact conversion.
+  - Supported Xray `leastLoad` costs, scoped outbound subjects and observatories
+    use Mihomet core extensions. The selected executable must advertise the
+    required capabilities. Unsupported fields such as `mux`,
+    `realitySettings.spiderX`, TLS session resumption, some inbound/DNS settings
+    and routing conditions remain credential-free warnings, with no claim of
+    an exact conversion for those options.
 - **Connection backend hardening:**
   - VPN and root mode accept only physical networks with Internet capability; VPN interfaces are never selected as their own upstream. Wi-Fi/mobile changes refresh routing and close stale core connections.
   - Readiness requires a usable controller response (and TUN-enabled `/configs` in VPN mode), not merely a live process or PID. Watchdogs keep a bounded restart budget until the core is stable.

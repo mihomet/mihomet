@@ -2,7 +2,49 @@
 
 ## Unreleased
 
-### Fixed
+## 1.4.0 (release candidate)
+
+### Routing and core compatibility
+- Add per-profile Smart-mode rules for domains, installed apps and remaining
+  traffic, with server, group, direct, block and ordered server-chain targets.
+  Rule and chain membership comes from the profile; there are no service-specific
+  location, tier-name or node-count assumptions. Missing targets block matching
+  traffic until the rule is edited or disabled.
+- Discover the capabilities of the executable actually selected for VPN, root,
+  updates and probes. Check required features after configuration generation;
+  refuse incompatible profiles with localized diagnostics before replacing a
+  working session. Bind admission, launch and rollback to owned binary identities.
+- Preserve supported Xray leastLoad costs, observatory settings, selectors and
+  original outbound identities with capable Mihomet cores. Unsupported conditions
+  remain explicit conversion losses; they are not silently removed.
+
+### Converter and connection fixes
+- Keep valid siblings in mixed REALITY subscriptions when another proof key is
+  malformed. Invalid explicitly selected provider entries fail without choosing a
+  different endpoint. Prefer the active Xray REALITY password on supported streams.
+- Preserve grouped routing conditions, chain dependencies and per-profile server
+  selection without exposing balancing-only members as standalone choices.
+- Serialize rapid server selections and distinguish rejected selections from a
+  successful switch whose old connections could not be closed or saved.
+- Reset DNS and observatory state on physical upstream changes; preserve network
+  changes that arrive during reconnects. Avoid selecting a VPN as its own upstream.
+- Align root listener ownership with the daemon and fail explicitly when root
+  access is unavailable. Keep probe, watchdog and service teardown ownership bounded.
+- Bound monitoring and diagnostics, close retired API engines, and retain useful
+  graph structure while anonymizing diagnostic source exports.
+
+### Core candidate
+- Qualify Mihomo `v1.19.35` with the Mihomet fork's UID ownership, Xray balancing,
+  scoped subjects, REALITY ML-DSA-65 and network-reset extensions.
+- Accept Android JSONObject URL escapes without weakening YAML duplicate-key,
+  type or required-capability validation.
+- Prepare `core-v1.19.35-mihomet.2` with a consistent manual/CI revision resolver,
+  API 26 artifacts for three ABIs, ELF page-alignment checks and source provenance
+  checks before publication. The production APK pin is changed only after the
+  signed core release is verified.
+
+### Widgets and lifecycle
+
 - Keep VPN/ROOT start admission closed until owned teardown finishes; preserve rendered
   widget mode/actions after process recreation and coalesce duplicate service commands.
 - Keep VPN interface binding idle before and after consent, reject unconsented startup,

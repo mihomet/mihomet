@@ -130,8 +130,8 @@ android {
         applicationId = "org.mihomet.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 26
-        versionName = "1.3.10"
+        versionCode = 27
+        versionName = "1.4.0"
 
         // Empty by default: analytics stays disabled until the user opts in and
         // the build supplies an Aptabase app key.
@@ -183,8 +183,7 @@ android {
     // Audit P2.10: one APK per ABI instead of a ~72 MB fat APK — the bundled
     // mihomo core is tens of MB per ABI, so a universal APK pays that cost
     // three times. downloadMihomoCore still installs all three .so into
-    // jniLibs at preBuild; the split only changes packaging. Version codes get
-    // the default per-ABI offset (versionCode * 1000 + abi index) from AGP.
+    // jniLibs at preBuild; each APK keeps defaultConfig.versionCode.
     splits {
         abi {
             isEnable = true
@@ -214,6 +213,8 @@ android {
         }
         jniLibs {
             useLegacyPackaging = true
+            // Core hashes and owned-image admission require the exact release bytes.
+            keepDebugSymbols += "**/libmihomo.so"
         }
     }
 
