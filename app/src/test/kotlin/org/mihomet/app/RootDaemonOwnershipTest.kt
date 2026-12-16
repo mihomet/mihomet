@@ -5,6 +5,7 @@ import org.junit.Test
 import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.root.RootShellManager
 import java.io.File
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
@@ -13,11 +14,17 @@ class RootDaemonOwnershipTest {
         val directory = Files.createTempDirectory("daemon-adoption").toFile()
         val binary = File(directory, "owned ) image")
         File("/bin/sleep").copyTo(binary)
-        binary.setExecutable(true)
-        val process = ProcessBuilder("/bin/sh", "-c", "echo \$\$; exec '${binary.path}' 30").start()
+        assertTrue("fixture executable must be runnable", binary.setExecutable(true))
+        val childLog = File(directory, "child.log")
+        val process = ProcessBuilder(binary.absolutePath, "30")
+            .redirectErrorStream(true)
+            .redirectOutput(childLog)
+            .start()
         try {
-            val pid = process.inputStream.bufferedReader().readLine().trim().toLong()
-            val inode = shell("stat -Lc %d:%i /proc/$pid/exe").trim()
+            val pid = OwnershipShellFixture.pid(process)
+            val inode = OwnershipShellFixture.awaitExecutable(
+                process, shell("stat -Lc %d:%i ${quote(binary.absolutePath)}").trim(), childLog
+            )
             val start = File("/proc/$pid/stat").readText().substringAfterLast(") ").split(' ')[19]
             assertTrue(start.toLong() > 0)
             val pidFile = File(directory, File(CoreConstants.ROOT_PID_FILE).name).apply { writeText(pid.toString()) }
@@ -29,7 +36,8 @@ class RootDaemonOwnershipTest {
 
             assertEquals("$pid:$inode:$start", shell(command).trim())
         } finally {
-            process.destroyForcibly(); process.waitFor(); directory.deleteRecursively()
+            assertTrue("fixture child must be reaped; ${OwnershipShellFixture.diagnostics(childLog)}", OwnershipShellFixture.reap(process))
+            directory.deleteRecursively()
         }
     }
 
@@ -37,12 +45,18 @@ class RootDaemonOwnershipTest {
         val directory = Files.createTempDirectory("daemon-ownership").toFile()
         val binary = File(directory, "owned-image")
         File("/bin/sleep").copyTo(binary)
-        binary.setExecutable(true)
-        val process = ProcessBuilder("/bin/sh", "-c", "echo \$\$; exec '${binary.path}' 30").start()
+        assertTrue("fixture executable must be runnable", binary.setExecutable(true))
+        val childLog = File(directory, "child.log")
+        val process = ProcessBuilder(binary.absolutePath, "30")
+            .redirectErrorStream(true)
+            .redirectOutput(childLog)
+            .start()
         try {
-            val pid = process.inputStream.bufferedReader().readLine().trim().toLong()
-            val inode = shell("stat -Lc %d:%i /proc/$pid/exe").trim()
-            val start = shell("awk '{print \$22}' /proc/$pid/stat").trim()
+            val pid = OwnershipShellFixture.pid(process)
+            val inode = OwnershipShellFixture.awaitExecutable(
+                process, shell("stat -Lc %d:%i ${quote(binary.absolutePath)}").trim(), childLog
+            )
+            val start = File("/proc/$pid/stat").readText().substringAfterLast(") ").split(' ')[19]
             val pidFile = File(directory, "mihomo.pid")
             val receipt = File(directory, "daemon.identity")
             // Match the production constants by filename, while executing only the pure PID block.
@@ -64,15 +78,76 @@ class RootDaemonOwnershipTest {
             assertFalse(pidFile.exists())
             assertFalse(receipt.exists())
         } finally {
-            process.destroyForcibly(); process.waitFor(); directory.deleteRecursively()
+            assertTrue("fixture child must be reaped; ${OwnershipShellFixture.diagnostics(childLog)}", OwnershipShellFixture.reap(process))
+            directory.deleteRecursively()
         }
     }
 
     private fun shell(command: String): String {
-        val process = ProcessBuilder("/bin/sh", "-c", command).redirectErrorStream(true).start()
-        assertTrue(process.waitFor(3, TimeUnit.SECONDS))
-        val output = process.inputStream.bufferedReader().readText()
-        assertEquals(output, 0, process.exitValue())
-        return output
+        val result = OwnershipShellFixture.runShell(command, 3_000)
+        assertEquals("shell command failed: ${result.output}", 0, result.exitCode)
+        return result.output
     }
+
+    private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+
+}
+
+
+/** Shared process/file-backed shell fixture for the two ownership tests. */
+internal object OwnershipShellFixture {
+    // Android compile stubs omit JDK Process.pid; these fixtures run on the JDK 21 host.
+    fun pid(process: Process): Long = Process::class.java.getMethod("pid").invoke(process) as Long
+
+    data class ShellResult(val exitCode: Int, val output: String)
+
+    fun runShell(command: String, timeoutMillis: Long): ShellResult {
+        val output = Files.createTempFile("ownership-shell-", ".log").toFile()
+        val process = ProcessBuilder("/bin/sh", "-c", command)
+            .redirectErrorStream(true)
+            .redirectOutput(output)
+            .start()
+        try {
+            if (!process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly()
+                check(reap(process)) { "timed out shell helper could not be reaped: ${diagnostics(output)}" }
+                throw AssertionError("shell helper timed out after ${timeoutMillis}ms: ${diagnostics(output)}")
+            }
+            return ShellResult(process.exitValue(), diagnostics(output))
+        } finally {
+            if (process.isAlive) {
+                process.destroyForcibly()
+                check(reap(process)) { "shell helper child could not be reaped" }
+            }
+            output.delete()
+        }
+    }
+
+    fun awaitExecutable(process: Process, expectedIdentity: String, childLog: File): String {
+        val pid = OwnershipShellFixture.pid(process)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        var last = "not checked"
+        while (process.isAlive && System.nanoTime() < deadline) {
+            val remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()).coerceAtLeast(1)
+            val result = runShell("stat -Lc %d:%i /proc/$pid/exe 2>&1", remaining)
+            last = "exit=${result.exitCode} output=${result.output.trim()}"
+            if (result.exitCode == 0 && result.output.trim() == expectedIdentity) return expectedIdentity
+            Thread.sleep(10)
+        }
+        throw AssertionError("fixture PID $pid did not expose expected executable identity $expectedIdentity " +
+            "within 3s; alive=${process.isAlive}, last=$last, child=${diagnostics(childLog)}")
+    }
+
+    fun reap(process: Process): Boolean {
+        if (process.isAlive) {
+            process.destroy()
+            if (!process.waitFor(250, TimeUnit.MILLISECONDS)) process.destroyForcibly()
+        }
+        return process.waitFor(2, TimeUnit.SECONDS)
+    }
+
+    fun diagnostics(file: File): String = runCatching {
+        file.inputStream().use { String(it.readNBytes(4_096), StandardCharsets.UTF_8) }
+    }.getOrDefault("")
 }
