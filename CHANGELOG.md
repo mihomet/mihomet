@@ -37,15 +37,17 @@
 - Bound monitoring and diagnostics, close retired API engines, and retain useful
   graph structure while anonymizing diagnostic source exports.
 
-### Core candidate
+### Core update
 - Qualify Mihomo `v1.19.35` with the Mihomet fork's UID ownership, Xray balancing,
   scoped subjects, REALITY ML-DSA-65 and network-reset extensions.
 - Accept Android JSONObject URL escapes without weakening YAML duplicate-key,
   type or required-capability validation.
-- Prepare `core-v1.19.35-mihomet.2` with a consistent manual/CI revision resolver,
-  API 26 artifacts for three ABIs, ELF page-alignment checks and source provenance
-  checks before publication. The production APK pin is changed only after the
-  signed core release is verified.
+- Bundle the verified signed `core-v1.19.35-mihomet.2` release for all three ABIs
+  at Android API 26. The published binaries match the qualified candidate;
+  manifest signature, SHA-256, size, ELF page alignment and source provenance
+  were independently rechecked after the four stable/regression Android gates.
+- Keep manual and CI core revision selection consistent. Verify SDK 37's
+  scheme-specific APK signer output without accepting multiple signing identities.
 
 ### Widgets and lifecycle
 

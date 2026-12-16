@@ -19,9 +19,10 @@ Bring your own subscription or configuration; Mihomet does not provide VPN serve
 > including changes that are not yet in the stable APK. See the
 > [changelog](CHANGELOG.md) for version-specific changes.
 >
-> **Core candidate.** The next release is being qualified against Mihomo
-> `v1.19.35` with Mihomet extensions. The checked-in production pin remains
-> `core-v1.19.34-mihomet.1` until the new signed core release is verified.
+> **Bundled core.** This branch pins the verified signed release
+> `core-v1.19.35-mihomet.2`, based on Mihomo `v1.19.35` with Mihomet extensions.
+> All three published binaries match the qualified candidate; the app checks
+> the configured SHA-256 and size again while building.
 > Features that require newer core capabilities are checked against the actual
 > executable before connection. Local Linux tests and Android emulator results
 > have separate scope; they do not establish physical-device VPN/TProxy coverage.
@@ -144,7 +145,7 @@ Grab a prebuilt APK from the [Releases](https://github.com/mihomet/mihomet/relea
 
 ### Mihomo core
 
-Core binaries are **not stored in git** — they are a patched mihomo build (non-root TUN, idea by Tropa) published at [mihomet/core](https://github.com/mihomet/core) releases. The current pin is `core-v1.19.34-mihomet.1` (Android API 26; arm64-v8a, armeabi-v7a and x86_64). The `downloadMihomoCore` task downloads the pinned release and verifies it by sha256+size (`gradle/mihomo-core.properties`) on the first build. The `.mihomo-core-cache/` directory makes subsequent builds offline-friendly.
+Core binaries are **not stored in git** — they are a patched mihomo build (non-root TUN, idea by Tropa) published at [mihomet/core](https://github.com/mihomet/core) releases. The current pin is `core-v1.19.35-mihomet.2` (Android API 26; arm64-v8a, armeabi-v7a and x86_64). The `downloadMihomoCore` task downloads the pinned release and verifies it by sha256+size (`gradle/mihomo-core.properties`) on the first build. The `.mihomo-core-cache/` directory makes subsequent builds offline-friendly.
 
 ### Commands
 

@@ -31,7 +31,9 @@ builder with the same JDK/debug keystore as Gradle. SDK platforms35/37 and build
 are installed explicitly for helper and app compilation. No helper is needed for `platform`.
 `client` uses `scripts/client-quality/build-helper.py`; `native` uses
 `scripts/core-android-integration/helper/build-helper.py`. There is no new APK
-builder, test runner dependency, release signing or core pin override.
+builder, test runner dependency, release signing or core pin override. The shared
+release verifier parses both historical numbered signer output and SDK 37
+scheme-specific certificates, requiring one matching signing identity.
 
 The entry point is `scripts/ci/android.py`. It invokes the standard
 `androidx.test.runner.AndroidJUnitRunner` on one explicit `Class#method` at a time.
@@ -44,16 +46,14 @@ For `native`, the installed library hash, release banner and native discovery ar
 checked before running tests. The same digest goes to `expectedCoreSha256`.
 The production admission methods independently exercise the selected held image.
 
-The canonical pin currently names `core-v1.19.34-mihomet.1`. Only that historical
-identity selects `old`; its failed `-capabilities` must specifically report the
-unsupported flag, rather than an arbitrary exec/SELinux/identity error. All other
-pins must execute a valid, matching schema/version/capability report before
-selecting `new`. The normal workflow therefore tests old refusal today. It does
-not fetch or silently substitute an unpublished new core. The current new-core
-release qualification remains a separate source/APK/core-bound gate. When the
-verified signed release is deliberately pinned, this same workflow selects new
-feature methods and excludes the old-only tunnel method. Version strings alone
-never establish feature support.
+The canonical pin names the verified signed `core-v1.19.35-mihomet.2` release.
+Only the historical `core-v1.19.34-mihomet.1` identity selects `old`; its failed
+`-capabilities` must specifically report the unsupported flag, rather than an
+arbitrary exec/SELinux/identity error. All other pins must execute a valid,
+matching schema/version/capability report before selecting `new`. The workflow
+therefore selects the capable-new methods for the current pin. It neither fetches
+nor substitutes another candidate. Version strings alone never establish feature
+support. Qualification of another executable requires its own bound receipts.
 
 The checked-in `scripts/ci/fixtures/capabilities-v1.19.35-mihomet.2.json` is an
 unaltered saved `-capabilities` stdout from the qualified local host build;
