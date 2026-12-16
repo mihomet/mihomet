@@ -127,7 +127,7 @@ internal object VpnServiceLifecycleChecks {
                     val sessionStart = ServiceState.connectionStartTime.value
                     val before = logs()
                     val marker = if (action == MihometVpnService.ACTION_START) "VPN START rejected before startup"
-                        else "VPN STOP rejected before teardown"
+                        else "VPN preflight cancelled: connection owned"
                     val count = before.lines().count { marker in it }
                     val dispatchedAt = SystemClock.elapsedRealtime()
                     // Raw FGS intent keeps the OS deadline regression independent of production prechecks.

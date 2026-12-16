@@ -458,7 +458,12 @@ class CoreAndroidTunnelInstrumentedTest {
                 runCatching { android.system.Os.readlink("${entry.path}/exe") == path }.getOrDefault(false)
             }
         }
+        val accessibility = instrumentation.uiAutomation.serviceInfo
+        val flags = accessibility.flags
         try {
+            instrumentation.uiAutomation.serviceInfo = accessibility.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+            }
             assertEquals(ConnectionPhase.DISCONNECTED, ServiceState.connectionPhase.value)
             assertTrue(children().isEmpty())
             assertEquals(0, imageFds())
@@ -468,7 +473,19 @@ class CoreAndroidTunnelInstrumentedTest {
                 val id = dao.insertProfile(ProfileEntity(name = "Cancel start control", type = ProfileType.LOCAL, filePath = file.path))
                 dao.selectProfile(id)
             }
-            assertNull("Tunnel cohort must already grant actual consent", VpnService.prepare(context))
+            // Each CI method starts with cleared consent; never rely on a previous tunnel test.
+            val consent = VpnService.prepare(context)
+            if (consent != null) {
+                compose.activityRule.scenario.onActivity { it.startActivityForResult(consent, 614) }
+                clickConsent()
+                await(5000) { VpnService.prepare(context) == null }
+            }
+            assertNull("Ownership cancellation requires actual VPN consent", VpnService.prepare(context))
+            assertEquals(ConnectionPhase.DISCONNECTED, ServiceState.connectionPhase.value)
+            assertEquals(0, tunFds().size)
+            assertEquals(0, imageFds())
+            assertTrue(children().isEmpty())
+            evidence.put("vpnConsent", JSONObject().put("requestedByThisTest", consent != null).put("granted", true))
             runBlocking {
                 // The real start coroutine waits for this process-wide ownership lock before admission.
                 manager.withBundledExecutable {
@@ -505,7 +522,10 @@ class CoreAndroidTunnelInstrumentedTest {
         } catch (failure: Throwable) {
             evidence.put("result", "FAIL").put("failure", failure.toString().take(2000))
             throw failure
-        } finally { save(); MihometVpnService.stop(context) }
+        } finally {
+            try { save(); MihometVpnService.stop(context) }
+            finally { instrumentation.uiAutomation.serviceInfo = accessibility.apply { this.flags = flags } }
+        }
     }
 
     private fun request(id: String, protocol: String): JSONObject {
