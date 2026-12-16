@@ -112,10 +112,7 @@ class XrayScopedBalancerTest {
             val output = map(source(observer = """"observatory":{"subjectSelector":["logical/"],"probeURL":"http://127.0.0.1:1/check","probeInterval":"1h"}"""))
             val yaml = MihomoYamlEmitter.emit(output + mapOf("dns" to mapOf("enable" to false), "profile" to mapOf("store-selected" to false)))
             val config = File(dir, "config.yaml").apply { writeText(yaml) }
-            val process = ProcessBuilder(executable, "-t", "-d", dir.path, "-f", config.path).redirectErrorStream(true).start()
-            val log = process.inputStream.bufferedReader().readText()
-            assertTrue(process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS))
-            assertEquals(log, 0, process.exitValue())
+            val log = validateCore(executable, dir, config)
             System.getenv("MIHOMET_TEST_EVIDENCE")?.let { path -> File(path).mkdirs(); File(path, "generated-stage7.yaml").writeText(yaml); File(path, "generated-stage7.log").writeText(log) }
         } finally { dir.deleteRecursively() }
     }
@@ -195,12 +192,23 @@ class XrayScopedBalancerTest {
         try {
             val yaml = MihomoYamlEmitter.emit(output + mapOf("dns" to mapOf("enable" to false), "profile" to mapOf("store-selected" to false)))
             val config = File(dir, "config.yaml").apply { writeText(yaml) }
-            val process = ProcessBuilder(executable, "-t", "-d", dir.path, "-f", config.path).redirectErrorStream(true).start()
-            assertTrue(process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS))
-            val log = process.inputStream.bufferedReader().readText()
-            assertEquals(log, 0, process.exitValue())
+            val log = validateCore(executable, dir, config)
             System.getenv("MIHOMET_TEST_EVIDENCE")?.let { path -> File(path, "multiple-generated.yaml").writeText(yaml); File(path, "multiple-generated.log").writeText(log) }
         } finally { dir.deleteRecursively() }
     }
 
+    private fun validateCore(executable: String, directory: File, config: File): String {
+        val output = File(directory, "validation.log")
+        val process = ProcessBuilder(executable, "-t", "-d", directory.path, "-f", config.path)
+            .redirectErrorStream(true).redirectOutput(output).start()
+        try {
+            assertTrue(process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS))
+            val log = output.readText()
+            assertEquals(log, 0, process.exitValue())
+            return log
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+            assertTrue(process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS))
+        }
+    }
 }

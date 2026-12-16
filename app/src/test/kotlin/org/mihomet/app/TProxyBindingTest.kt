@@ -107,10 +107,15 @@ class TProxyBindingTest {
 
     private fun ready(binding: TProxyBinding, pid: Long = ProcessHandle.current().pid()): Boolean {
         val process = ProcessBuilder("/bin/sh", "-c", binding.socketCheck(pid.toInt())).start()
-        assertTrue(process.waitFor(4, TimeUnit.SECONDS))
-        assertEquals("", process.errorStream.bufferedReader().readText())
-        val output = process.inputStream.bufferedReader().readLines()
-        assertEquals(if (process.exitValue() == 0) listOf("READY") else emptyList<String>(), output)
-        return process.exitValue() == 0
+        try {
+            assertTrue(process.waitFor(4, TimeUnit.SECONDS))
+            assertEquals("", process.errorStream.bufferedReader().readText())
+            val output = process.inputStream.bufferedReader().readLines()
+            assertEquals(if (process.exitValue() == 0) listOf("READY") else emptyList<String>(), output)
+            return process.exitValue() == 0
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+            assertTrue(process.waitFor(3, TimeUnit.SECONDS))
+        }
     }
 }

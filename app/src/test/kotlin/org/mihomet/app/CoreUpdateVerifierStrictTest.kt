@@ -69,14 +69,16 @@ class CoreUpdateVerifierStrictTest {
     }
 
     @Test
-    fun `embedded public key verifies the published pinned core manifest`() {
+    fun `embedded public key verifies the published core manifest fixture`() {
         val proof = requireNotNull(javaClass.getResourceAsStream("/core-update/manifest.json"))
             .use { it.readBytes() }
         val signature = requireNotNull(javaClass.getResourceAsStream("/core-update/manifest.json.sig"))
             .use { it.readBytes() }
         CoreUpdateVerifier.verifySignature(proof, signature, CoreConstants.CORE_UPDATE_PUBLIC_KEY_B64).getOrThrow()
         val manifest = CoreUpdateVerifier.parseManifest(proof).getOrThrow()
-        CoreUpdateVerifier.checkManifestVersion(manifest, "core-${BuildConfig.MIHOMO_CORE_VERSION}").getOrThrow()
+        // This saved signed release remains a trust fixture when a new bundle is qualified.
+        CoreUpdateVerifier.checkManifestVersion(manifest, "core-v1.19.34-mihomet.1").getOrThrow()
+        assertTrue(CoreUpdateVerifier.checkManifestVersion(manifest, "core-v0.0.0-mihomet.0").isFailure)
         assertEquals("1.3.10-beta1", manifest.minAppVersion)
         assertEquals(CoreUpdateVerifier.SUPPORTED_ABIS, manifest.artifacts.keys)
         for (abi in CoreUpdateVerifier.SUPPORTED_ABIS) {
