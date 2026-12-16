@@ -1,0 +1,10 @@
+{
+  "scope": "Unmodified stdout saved by host.py: /out/mihomo -capabilities; replay input only, not Android execution",
+  "rawPath": "/mnt/DataNew/codex-evidence/release-140-20261215/host/runs/build-1/capabilities.json",
+  "rawSha256": "81f07777ed9546935ee807f42f086eb14d6ad13b82ea313458e4a54f5874424a",
+  "hostBinarySha256": "a84dccb0d398b2c0e55088eb8eb51e89bffbeaa7270c59149db068d855000942",
+  "hostArtifactSha256": "faac59afd905d82466a6f3b57c1651275d5bf3d4763dc1d2caeb00eae007fec0",
+  "producerSha256": "1d8f29825bce6fb28004d15a23d7c9c4ef6dd25e43789de50b2249a6b0045611",
+  "version": "v1.19.35-mihomet.2",
+  "productionDecoderSha256": "c97e85768c916f752b6d8e0e0885a48e3167d439550f4d4d70c2f87ce0e88b94"
+}
