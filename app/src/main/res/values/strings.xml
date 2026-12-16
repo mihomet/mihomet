@@ -355,7 +355,7 @@
     <string name="settings_update_up_to_date">You already have the latest core version (%1$s)</string>
     <string name="settings_check_error">Check error: %1$s</string>
     <string name="settings_downloading">Downloading and installing...</string>
-    <string name="settings_update_success">Core successfully updated to %1$s!</string>
+    <string name="settings_update_success">Root core %1$s installed. The running version is shown separately.</string>
     <string name="settings_update_error">Update error: %1$s</string>
 
     <!-- Routing / app exclusions -->
@@ -613,4 +613,10 @@
     <string name="route_android_hint">App rules require a compatible core. Connections are blocked if Android cannot identify the app.</string>
     <string name="route_http_proxy_hint">The VPN system HTTP proxy is paused while app rules are active so that traffic follows your routes.</string>
     <string name="route_hop_index">Server %1$d</string>
+    <string name="settings_core_version_unknown">Core version could not be verified</string>
+    <string name="settings_core_running">Running: %1$s</string>
+    <string name="settings_core_bundled">Bundled with app: %1$s</string>
+    <string name="settings_core_installed_root">Installed for root mode: %1$s</string>
+    <string name="settings_core_check_failed">Could not verify core versions or check for an update.</string>
+    <string name="settings_core_install_failed">Core update failed. Check the installed and running versions before retrying.</string>
 </resources>

@@ -324,9 +324,6 @@ class RootTProxyService : Service(), KoinComponent {
                 check(hasNetwork) { getString(R.string.root_error_no_network) }
             }
 
-            // Bootstrap touches executable installation only; DNS/firewall wait for admission.
-            coreManager.bootstrapRootBinary().getOrThrow()
-
             // 3. Generate runtime config
             // Fail-closed (P0): a broken profile YAML must never start the core with an
             // empty config (everything routed to DIRECT while UI shows "connected").
@@ -384,14 +381,14 @@ class RootTProxyService : Service(), KoinComponent {
                 }
             }
 
-            coreManager.withRootExecutable { executable ->
+            coreManager.withRootStartExecutable { executable, install ->
                 executable.admit(runtimeYaml)
                 executable.checkConfig(runtimeYaml, cacheDir)
                 if (handoff != null && !handoff.claim(this) { isStopping }) {
                     abortRootStart(getString(R.string.core_handoff_cancelled))
-                    return@withRootExecutable
+                    return@withRootStartExecutable
                 }
-                if (isStopping) return@withRootExecutable
+                if (isStopping) return@withRootStartExecutable
                 apiClientProvider.bindRuntime(settings.controllerPort, settings.controllerSecret)
                 rootDaemonStarted = true
                 needsTeardown = true
@@ -402,16 +399,7 @@ class RootTProxyService : Service(), KoinComponent {
                 configTransfer.writeText(runtimeYaml)
                 try {
                     val writeCmd = "cp '${configTransfer.absolutePath}' ${CoreConstants.ROOT_CONFIG_PATH} && chmod 600 ${CoreConstants.ROOT_CONFIG_PATH}"
-                    coreManager.ensureGeoDatabases(filesDir)
-                    val appGeoip = File(filesDir, "geoip.metadb")
-                    val appGeosite = File(filesDir, "geosite.dat")
-                    Shell.cmd(
-                        "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
-                        "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ]; then cp \"${appGeoip.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb; fi",
-                        "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ]; then cp \"${appGeosite.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geosite.dat; fi",
-                        "chmod 644 ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ${CoreConstants.ROOT_RUN_DIR}/geosite.dat 2>/dev/null || true",
-                        writeCmd
-                    ).exec().also { check(it.isSuccess) }
+                    Shell.cmd(writeCmd).exec().also { check(it.isSuccess) }
                 } finally { configTransfer.delete() }
 
                 // 4. Start daemon
@@ -422,18 +410,18 @@ class RootTProxyService : Service(), KoinComponent {
                 // redirect packets until this daemon owns every configured TCP and UDP socket.
                 if (!awaitCoreReadiness(session.binding)) {
                     if (!isStopping) abortRootStart(getString(R.string.root_error_timeout))
-                    return@withRootExecutable
+                    return@withRootStartExecutable
                 }
-                if (isStopping) return@withRootExecutable
+                if (isStopping) return@withRootStartExecutable
                 executable.verifyController(apiClientProvider.awaitCurrent())
-                if (isStopping) return@withRootExecutable
+                if (isStopping) return@withRootStartExecutable
 
                 // 6. Setup netfilter firewall rules. Android can keep policy tables
                 // for both Wi-Fi and cellular; bind the initial lookup to the same
                 // physical interface selected by ConnectivityManager. Re-read after
                 // bootstrap: Wi-Fi/mobile may have changed during the core copy/start.
                 val preferredInterface = awaitActivePhysicalInterface(isBootStart)
-                if (isStopping) return@withRootExecutable
+                if (isStopping) return@withRootStartExecutable
                 if (preferredInterface == null) error(getString(R.string.root_error_no_network))
                 session.verifyOwners(ProfileRoutes(this@RootTProxyService)::packageUid)
                 firewallManager.setup(
@@ -447,13 +435,16 @@ class RootTProxyService : Service(), KoinComponent {
                 ).getOrThrow()
 
                 // Interface discovery and firewall setup can take time. Recheck before publishing.
-                if (isStopping) return@withRootExecutable
+                if (isStopping) return@withRootStartExecutable
                 if (!isDaemonReady(session.binding)) {
                     if (!isStopping) abortRootStart(getString(R.string.root_error_timeout))
-                    return@withRootExecutable
+                    return@withRootStartExecutable
                 }
-                if (isStopping) return@withRootExecutable
-                if (!ServiceState.setReady(RunningService.ROOT, routes.uids)) return@withRootExecutable
+                if (isStopping) return@withRootStartExecutable
+                // The old installed image survives admission/start/readiness failures.
+                install()
+                if (isStopping) return@withRootStartExecutable
+                if (!ServiceState.setReady(RunningService.ROOT, routes.uids)) return@withRootStartExecutable
                 activeSession = session
                 // Persist the mode as the autostart signal: the BootReceiver starts this
                 // service on the next boot only when the daemon + firewall have started

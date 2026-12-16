@@ -10,6 +10,7 @@ import org.junit.rules.TemporaryFolder
 import org.mihomet.app.core.AppErrorCode
 import org.mihomet.app.core.AppException
 import org.mihomet.app.core.CoreConstants
+import org.mihomet.app.core.root.RootShellManager
 import org.mihomet.app.core.capabilities.OwnedRootExecutable
 import java.io.File
 import java.security.MessageDigest
@@ -76,5 +77,41 @@ class RootUpdateOwnershipTest {
         assertTrue(job.isCancelled)
         assertFalse(local(image.path).exists())
         assertArrayEquals(File("/bin/false").readBytes(), installed.readBytes())
+    }
+    @Test fun `promotion of a running candidate preserves receipt ownership for adoption and STOP`() = runBlocking {
+        stage().close()
+        File("/bin/sleep").copyTo(selected, overwrite = true)
+        fun execute(command: String): List<String>? {
+            val shell = ProcessBuilder("/bin/sh", "-c", command.replace(CoreConstants.ROOT_BASE_DIR, folder.root.path)).start()
+            assertTrue(shell.waitFor(5, TimeUnit.SECONDS))
+            return if (shell.exitValue() == 0) shell.inputStream.bufferedReader().readLines() else null
+        }
+        OwnedRootExecutable.open(CoreConstants.ROOT_RUN_NEW_BIN, ::execute).use { image ->
+            val digest = MessageDigest.getInstance("SHA-256").digest(selected.readBytes()).joinToString("") { "%02x".format(it) }
+            val child = "echo \$\$; exec ${OwnedRootExecutable.quote(local(image.path).path)} 30"
+            val process = ProcessBuilder("/bin/sh", "-c", child).start()
+            try {
+                val pid = process.inputStream.bufferedReader().readLine().trim().toLong()
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+                while (execute("stat -Lc %d:%i /proc/$pid/exe") != listOf(image.identity.substringBeforeLast(':'))) {
+                    check(process.isAlive && System.nanoTime() < deadline)
+                    Thread.sleep(10)
+                }
+                val start = File("/proc/$pid/stat").readText().substringAfterLast(") ").split(' ')[19]
+                val inode = image.identity.substringBeforeLast(':')
+                local(CoreConstants.ROOT_PID_FILE).writeText(pid.toString())
+                local(CoreConstants.ROOT_EXECUTABLE_ID_FILE).writeText("$inode:$start")
+                assertEquals(listOf("$pid:$inode:$start"), execute(RootShellManager.buildDaemonOwnershipMarkerCommand()))
+                image.installUpdate(digest) { image.verify() }
+                assertTrue(process.isAlive)
+                assertEquals(listOf("$pid:$inode:$start"), execute(RootShellManager.buildDaemonOwnershipMarkerCommand()))
+                assertNotNull(execute(RootShellManager.buildStopDaemonCommands().first()))
+                assertTrue(process.waitFor(2, TimeUnit.SECONDS))
+                assertFalse(local(CoreConstants.ROOT_PID_FILE).exists())
+                assertFalse(local(CoreConstants.ROOT_EXECUTABLE_ID_FILE).exists())
+            } finally {
+                process.destroyForcibly(); process.waitFor()
+            }
+        }
     }
 }

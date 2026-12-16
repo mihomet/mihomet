@@ -5,6 +5,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.mihomet.app.core.AppErrorCode
 import org.mihomet.app.core.CoreConstants
+import org.mihomet.app.core.update.CoreVersion
 import org.mihomet.app.data.api.MihomoApiClient
 import java.io.Closeable
 import java.util.UUID
@@ -52,7 +53,7 @@ internal class OwnedRootExecutable private constructor(
     }
 
     /** Install the very inode that passed the probe, never the shared upload path. */
-    suspend fun installUpdate(sha256: String, probe: suspend () -> Unit) {
+    suspend fun installUpdate(sha256: String, version: CoreVersion? = null, probe: suspend () -> Unit) {
         currentCoroutineContext().ensureActive()
         verify(sha256)
         probe()
@@ -66,11 +67,17 @@ internal class OwnedRootExecutable private constructor(
         currentCoroutineContext().ensureActive()
         // Both paths live in bin/. A failed rename leaves the old selection intact.
         check(execute("mv -f ${quote(path)} $installed") != null) { "Core update rename failed" }
-        if (runCatching { readIdentity(installed, execute) }.getOrNull() != identity) {
+        val marker = CoreConstants.ROOT_CORE_VERSION_FILE
+        // Older clients read this marker. Never leave them a new tag for an old image or vice versa.
+        val correctImage = runCatching { readIdentity(installed, execute) }.getOrNull() == identity
+        if (!correctImage || version != null && execute(
+                "echo 'core-$version' > $marker.next && mv -f $marker.next $marker"
+            ) == null) {
+            execute("rm -f $marker.next")
             check(execute("if [ -s $backup ]; then mv -f $backup $installed; else rm -f $installed; fi") != null) {
                 "Core update rollback failed"
             }
-            CoreCapabilities.refuse(AppErrorCode.CORE_EXECUTABLE_CHANGED)
+            CoreCapabilities.refuse(if (correctImage) AppErrorCode.CORE_ROOT_INSTALL_FAILED else AppErrorCode.CORE_EXECUTABLE_CHANGED)
         }
     }
 
@@ -86,7 +93,7 @@ internal class OwnedRootExecutable private constructor(
             "exec ${CoreConstants.SYSTEM_ENV} -i ${CoreConstants.SYSTEM_TIMEOUT} -s KILL $seconds " +
                 (listOf(binary) + args).joinToString(" ", transform = ::quote)
 
-        private fun rootCommand(command: String): List<String>? =
+        internal fun rootCommand(command: String): List<String>? =
             Shell.cmd(command).exec().let { if (it.isSuccess) it.out else null }
 
         fun open(selected: String, execute: (String) -> List<String>? = ::rootCommand): OwnedRootExecutable {

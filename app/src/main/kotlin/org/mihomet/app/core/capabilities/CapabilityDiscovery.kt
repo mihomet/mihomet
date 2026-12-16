@@ -5,6 +5,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.mihomet.app.core.AppErrorCode
+import org.mihomet.app.core.update.CoreVersion
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -14,6 +15,13 @@ import kotlin.concurrent.thread
 internal object CapabilityDiscovery {
     suspend fun discover(command: List<String>, timeoutMillis: Long = 3000): CoreCapabilities.Report =
         CoreCapabilities.decode(run(command, timeoutMillis))
+
+    suspend fun version(command: List<String>): CoreVersion {
+        val banner = run(command, 4000).decodeToString().substringBefore('\n')
+        if (!banner.startsWith("Mihomo Meta ")) CoreCapabilities.refuse(AppErrorCode.CORE_DISCOVERY_INVALID)
+        return CoreVersion.parse(banner.removePrefix("Mihomo Meta ").substringBefore(' '))
+            ?: CoreCapabilities.refuse(AppErrorCode.CORE_DISCOVERY_INVALID)
+    }
 
     suspend fun checkConfig(command: List<String>) {
         try { run(command, 10_000, allowStderr = true) }

@@ -6,6 +6,10 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.mihomet.app.BuildConfig
+import com.topjohnwu.superuser.Shell
+import kotlinx.coroutines.CancellationException
+import org.mihomet.app.core.ServiceState
+import org.mihomet.app.core.update.CoreVersion
 import org.mihomet.app.R
 import org.mihomet.app.core.appExceptionOrNull
 import org.mihomet.app.core.stringRes
@@ -34,6 +38,10 @@ data class KeyringEvent(
 data class SettingsUiState(
     val settings: AppSettings = AppSettings(),
     val coreVersion: String = BuildConfig.MIHOMO_CORE_VERSION,
+    val coreVersionVerified: Boolean = false,
+    val isCoreRunning: Boolean = false,
+    val installedRootVersion: String? = null,
+    val isCoreReinstall: Boolean = false,
     val isCheckingUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
     val latestRelease: GitHubRelease? = null,
@@ -70,8 +78,23 @@ class SettingsViewModel(
         }
 
         viewModelScope.launch {
-            apiClientProvider.current().getVersion().onSuccess { version ->
-                _uiState.update { it.copy(coreVersion = version.version) }
+            combine(ServiceState.connectionPhase, apiClientProvider.clientFlow, settingsRepository.rootModeFlow) { _, client, root ->
+                Triple(ServiceState.readySession(), client, root)
+            }.collectLatest { (session, client, root) ->
+                val versions = runCatching {
+                    coreManager.coreVersions(includeRoot = root && Shell.isAppGrantedRoot() == true)
+                }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                val running = if (session != null) client.getVersion().getOrNull()?.version?.let(CoreVersion::parse) else null
+                if (ServiceState.readySession() == session && apiClientProvider.current() === client) {
+                    _uiState.update {
+                        it.copy(
+                            coreVersion = running?.toString() ?: versions?.bundled?.toString().orEmpty(),
+                            coreVersionVerified = if (session != null) running != null else versions != null,
+                            isCoreRunning = session != null,
+                            installedRootVersion = versions?.installed?.toString()
+                        )
+                    }
+                }
             }
         }
     }
@@ -108,64 +131,57 @@ class SettingsViewModel(
     }
 
     fun checkForCoreUpdate() {
+        if (_uiState.value.isCheckingUpdate || _uiState.value.isDownloadingUpdate) return
+        _uiState.update { it.copy(isCheckingUpdate = true, updateMessageRes = null, updateMessageArgs = emptyList()) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isCheckingUpdate = true, updateMessageRes = null, updateMessageArgs = emptyList()) }
-            coreManager.checkLatestRelease()
-                .onSuccess { release ->
-                    // Compare versions, not the decorated tag and controller strings.
-                    val latest = parseSemanticVersion(release.tag_name)
-                    val current = parseSemanticVersion(_uiState.value.coreVersion)
-                    val isNewer = latest != null && current != null && isStrictlyNewer(latest, current)
-                    _uiState.update {
-                        it.copy(
-                            isCheckingUpdate = false,
-                            latestRelease = release,
-                            updateMessageRes = if (isNewer) R.string.settings_update_available else R.string.settings_update_up_to_date,
-                            updateMessageArgs = listOf(release.tag_name)
-                        )
-                    }
+            runCatching {
+                val versions = coreManager.coreVersions(includeRoot = Shell.isAppGrantedRoot() == true)
+                val release = coreManager.checkLatestRelease().getOrThrow()
+                val latest = CoreVersion.parse(release.tag_name) ?: error("Invalid core release")
+                _uiState.update {
+                    it.copy(
+                        isCheckingUpdate = false,
+                        latestRelease = release.takeIf { latest >= versions.root },
+                        installedRootVersion = versions.installed?.toString(),
+                        isCoreReinstall = latest == versions.root,
+                        updateMessageRes = if (latest > versions.root) R.string.settings_update_available else R.string.settings_update_up_to_date,
+                        updateMessageArgs = listOf(if (latest > versions.root) latest.toString() else versions.root.toString())
+                    )
                 }
-                .onFailure { error ->
-                    _uiState.update {
-                        it.copy(
-                            isCheckingUpdate = false,
-                            updateMessageRes = R.string.settings_check_error,
-                            updateMessageArgs = listOf(error.message ?: "")
-                        )
-                    }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                _uiState.update {
+                    it.copy(isCheckingUpdate = false, latestRelease = null,
+                        updateMessageRes = R.string.settings_core_check_failed, updateMessageArgs = emptyList())
                 }
+            }
         }
     }
 
     fun installCoreUpdate() {
-        val release = _uiState.value.latestRelease ?: return
+        val state = _uiState.value
+        if (state.isCheckingUpdate || state.isDownloadingUpdate) return
+        val release = state.latestRelease ?: return
+        _uiState.update {
+            it.copy(isDownloadingUpdate = true, updateMessageRes = R.string.settings_downloading, updateMessageArgs = emptyList())
+        }
         viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isDownloadingUpdate = true,
-                    updateMessageRes = R.string.settings_downloading,
-                    updateMessageArgs = emptyList()
-                )
-            }
             coreManager.downloadAndUpdateCore(release)
                 .onSuccess {
+                    // Installation does not imply that the old live daemon accepted a restart.
                     _uiState.update {
-                        it.copy(
-                            isDownloadingUpdate = false,
-                            updateMessageRes = R.string.settings_update_success,
-                            updateMessageArgs = listOf(release.tag_name)
-                        )
+                        it.copy(isDownloadingUpdate = false,
+                            installedRootVersion = CoreVersion.parse(release.tag_name)?.toString(),
+                            isCoreReinstall = true, updateMessageRes = R.string.settings_update_success,
+                            updateMessageArgs = listOf(release.tag_name))
                     }
                 }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     _uiState.update {
-                        it.copy(
-                            isDownloadingUpdate = false,
-                            updateMessageRes = error.appExceptionOrNull()?.code?.stringRes()
-                                ?: R.string.settings_update_error,
-                            updateMessageArgs = error.appExceptionOrNull()?.args?.toList()
-                                ?: listOf(error.message ?: "")
-                        )
+                        it.copy(isDownloadingUpdate = false,
+                            updateMessageRes = error.appExceptionOrNull()?.code?.stringRes() ?: R.string.settings_core_install_failed,
+                            updateMessageArgs = error.appExceptionOrNull()?.args?.toList() ?: emptyList())
                     }
                 }
         }
@@ -385,23 +401,6 @@ class SettingsViewModel(
             settingsRepository.removeCryptoKey(id)
         }
     }
-
-    /**
-     * Extracts the first `major.minor.patch` triple from a version string,
-     * tolerating decorations like "v1.19.33", "1.19.33 (Bundled)" or
-     * "v1.19.33-alpha". Returns null when no semantic version is present.
-     */
-    private fun parseSemanticVersion(raw: String): Triple<Int, Int, Int>? {
-        val match = Regex("\\d+\\.\\d+\\.\\d+").find(raw) ?: return null
-        val parts = match.value.split(".").map { it.toInt() }
-        return Triple(parts[0], parts[1], parts[2])
-    }
-
-    /** Lexicographic major/minor/patch check: true only when [candidate] is strictly greater. */
-    private fun isStrictlyNewer(
-        candidate: Triple<Int, Int, Int>,
-        current: Triple<Int, Int, Int>
-    ): Boolean = compareValuesBy(candidate, current, { it.first }, { it.second }, { it.third }) > 0
 
     private companion object {
         const val TAG = "SettingsViewModel"

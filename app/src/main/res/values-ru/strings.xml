@@ -357,7 +357,7 @@
     <string name="settings_update_up_to_date">У вас установлена актуальная версия ядра (%1$s)</string>
     <string name="settings_check_error">Ошибка проверки: %1$s</string>
     <string name="settings_downloading">Загрузка и установка...</string>
-    <string name="settings_update_success">Ядро успешно обновлено до %1$s!</string>
+    <string name="settings_update_success">Ядро %1$s установлено для root. Работающая версия показана отдельно.</string>
     <string name="settings_update_error">Ошибка обновления: %1$s</string>
 
     <!-- Routing / app exclusions -->
@@ -615,4 +615,10 @@
     <string name="route_android_hint">Нужно ядро с поддержкой маршрутизации по приложениям. Если Android не определит приложение, соединение будет заблокировано.</string>
     <string name="route_http_proxy_hint">Пока действуют правила приложений, системный HTTP-прокси VPN отключён, чтобы сохранить выбор маршрута.</string>
     <string name="route_hop_index">Сервер %1$d</string>
+    <string name="settings_core_version_unknown">Не удалось проверить версию ядра</string>
+    <string name="settings_core_running">Работает: %1$s</string>
+    <string name="settings_core_bundled">В приложении: %1$s</string>
+    <string name="settings_core_installed_root">Установлено для root: %1$s</string>
+    <string name="settings_core_check_failed">Не удалось проверить версии ядра или наличие обновления.</string>
+    <string name="settings_core_install_failed">Не удалось обновить ядро. Перед повтором проверьте установленную и работающую версии.</string>
 </resources>

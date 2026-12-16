@@ -71,7 +71,7 @@ internal class OwnedCoreExecutable private constructor(
             }.onFailure { owner.close() }.getOrThrow()
         }
 
-        private fun digest(file: File): String = file.inputStream().use { input ->
+        internal fun digest(file: File): String = file.inputStream().use { input ->
             val hash = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(65536)
             while (true) { val n = input.read(buffer); if (n < 0) break; hash.update(buffer, 0, n) }
