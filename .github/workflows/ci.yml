@@ -170,7 +170,7 @@ jobs:
 
       - name: Build exact debug and instrumentation inputs
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'platforms;android-37' 'build-tools;37.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'platforms;android-37.0' 'build-tools;37.0.0'
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=384m' --stacktrace
 
       - name: Build the lane's separate-UID helper with the same debug key
