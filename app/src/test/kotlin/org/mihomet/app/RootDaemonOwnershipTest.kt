@@ -123,22 +123,16 @@ internal object OwnershipShellFixture {
     data class SleepLaunch(val process: Process, val expectedComms: Set<String>)
 
     fun startSleep(binary: File, seconds: String, childLog: File, expectedIdentity: String): SleepLaunch {
-        val alias = launchAlias(binary, "sleep")
-        var process: Process? = null
+        val unknownApplet = runExecutable(binary, "mihomet-no-such-applet", listOf("0"), 1_000)
+        val multicall = unknownApplet.exitCode != 0
+        val expectedComms = if (multicall) setOf("sleep", processComm(binary.name)) else setOf(processComm(binary.name))
+        val process = startExecutable(binary, "sleep", listOf(seconds), childLog)
         try {
-            process = ProcessBuilder(alias.absolutePath, seconds)
-                .redirectErrorStream(true)
-                .redirectOutput(childLog)
-                .start()
-            val expectedComms = setOf(processComm(alias.name))
             awaitExecutable(process, expectedIdentity, childLog, expectedComms)
             return SleepLaunch(process, expectedComms)
         } catch (error: Throwable) {
-            process?.let { reap(it) }
+            check(reap(process)) { "failed ownership fixture could not be reaped" }
             throw error
-        } finally {
-            Files.deleteIfExists(alias.toPath())
-            alias.parentFile?.delete()
         }
     }
 
@@ -146,15 +140,9 @@ internal object OwnershipShellFixture {
 
     fun runExecutable(binary: File, argv0: String, arguments: List<String>, timeoutMillis: Long): ShellResult {
         val output = Files.createTempFile("ownership-executable-", ".log").toFile()
-        val alias = launchAlias(binary, argv0)
         val process = try {
-            ProcessBuilder(listOf(alias.absolutePath) + arguments)
-                .redirectErrorStream(true)
-                .redirectOutput(output)
-                .start()
+            startExecutable(binary, argv0, arguments, output)
         } catch (error: Throwable) {
-            Files.deleteIfExists(alias.toPath())
-            alias.parentFile?.delete()
             output.delete()
             throw error
         }
@@ -171,15 +159,15 @@ internal object OwnershipShellFixture {
                 check(reap(process)) { "executable child could not be reaped" }
             }
             output.delete()
-            Files.deleteIfExists(alias.toPath())
-            alias.parentFile?.delete()
         }
     }
 
-    private fun launchAlias(binary: File, name: String): File {
-        require(name.isNotBlank() && File(name).name == name && name !in setOf(".", ".."))
-        val directory = Files.createTempDirectory(binary.parentFile.toPath(), "launch-").toFile()
-        return File(directory, name).also { Files.createSymbolicLink(it.toPath(), binary.toPath()) }
+    private fun startExecutable(binary: File, argv0: String, arguments: List<String>, output: File): Process {
+        val command = listOf(
+            "/bin/bash", "-c", "exec -a \"$1\" \"$2\" \"\${@:3}\"",
+            "ownership-launch", argv0, binary.absolutePath
+        ) + arguments
+        return ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output).start()
     }
 
     private fun processComm(name: String): String =
