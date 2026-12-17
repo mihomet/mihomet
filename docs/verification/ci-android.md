@@ -8,12 +8,15 @@ applicability. `android_inventory.py` rejects unclassified new methods, stale or
 duplicate entries, ignored tests and unsupported declaration styles. Update this
 inventory intentionally when adding a test; do not add exclusion globs.
 
-The current source inventory contains 100 methods. Current selection sizes are:
+The current source inventory contains 103 methods. The bound-host locale/font/orientation/phase/size
+matrix is split into four independently selected methods (English/Russian × portrait/landscape),
+with 160 cases each. Their union retains all 640 original cases and assertions. Current selection
+sizes are:
 
 | Lane | API26 | API35 | Preconditions |
 | --- | ---: | ---: | --- |
 | platform | 52 | 52 | Fresh data; platform/UI/Room/Keystore/MockWebServer and synthetic report contracts |
-| client | 22 | 25 | Signed separate-UID client-quality helper; real widget grantbind; animation scales 1 |
+| client | 25 | 28 | Signed separate-UID client-quality helper; real widget grantbind; animation scales 1 |
 | native, historical old image | 16 | 16 | Pinned installed x86 ELF; explicit `coreLane=old` and digest; core integration helper |
 | native, capable new image | 17 | 17 | Pinned installed x86 ELF; strict discovery; `coreLane=new` and digest; core integration helper |
 

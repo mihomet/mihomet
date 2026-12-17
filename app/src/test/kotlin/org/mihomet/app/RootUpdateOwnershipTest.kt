@@ -45,11 +45,13 @@ class RootUpdateOwnershipTest {
         stage().use { image ->
             val inode = local(image.path).toPath().let { java.nio.file.Files.getAttribute(it, "unix:ino") }
             image.installUpdate(hash.uppercase()) {
-                assertEquals(0, ProcessBuilder(local(image.path).path).start().waitFor())
+                val result = OwnershipShellFixture.runTrue(local(image.path))
+                assertEquals("candidate executable failed: ${result.output}", 0, result.exitCode)
                 File("/bin/false").copyTo(selected, overwrite = true)
             }
             assertEquals(inode, java.nio.file.Files.getAttribute(installed.toPath(), "unix:ino"))
-            assertEquals(0, ProcessBuilder(installed.path).start().waitFor())
+            val installedResult = OwnershipShellFixture.runTrue(installed)
+            assertEquals("installed executable failed: ${installedResult.output}", 0, installedResult.exitCode)
             assertArrayEquals(File("/bin/false").readBytes(), local(CoreConstants.ROOT_BIN_BACKUP_PATH).readBytes())
         }
     }
@@ -92,13 +94,13 @@ class RootUpdateOwnershipTest {
             val leasedBinary = local(image.path)
             assertTrue("private lease must be executable", leasedBinary.canExecute())
             val childLog = File(folder.root, "promotion-child.log")
-            val process = ProcessBuilder(leasedBinary.absolutePath, "30")
-                .redirectErrorStream(true)
-                .redirectOutput(childLog)
-                .start()
+            val launch = OwnershipShellFixture.startSleep(leasedBinary, "30", childLog)
+            val process = launch.process
             try {
                 val pid = OwnershipShellFixture.pid(process)
-                OwnershipShellFixture.awaitExecutable(process, image.identity.substringBeforeLast(':'), childLog)
+                OwnershipShellFixture.awaitExecutable(
+                    process, image.identity.substringBeforeLast(':'), childLog, launch.expectedComms
+                )
                 val start = File("/proc/$pid/stat").readText().substringAfterLast(") ").split(' ')[19]
                 val inode = image.identity.substringBeforeLast(':')
                 local(CoreConstants.ROOT_PID_FILE).writeText(pid.toString())

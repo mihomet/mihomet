@@ -112,76 +112,82 @@ class WidgetBoundHostInstrumentedTest {
         leaveHostForRecreation = true
     }
 
-    @Test fun boundHostResizesAllFiveLayoutsAcrossLocalesFontsOrientationsAndPhases() {
+    @Test fun boundHostResizesEnglishPortraitMatrix() = resizeMatrix(language = "en", landscape = false)
+
+    @Test fun boundHostResizesEnglishLandscapeMatrix() = resizeMatrix(language = "en", landscape = true)
+
+    @Test fun boundHostResizesRussianPortraitMatrix() = resizeMatrix(language = "ru", landscape = false)
+
+    @Test fun boundHostResizesRussianLandscapeMatrix() = resizeMatrix(language = "ru", landscape = true)
+
+    private fun resizeMatrix(language: String, landscape: Boolean) {
         val bounds = listOf(280 to 220, 180 to 132, 96 to 132, 140 to 48, 48 to 48)
         for (night in listOf(false, true)) for (font in listOf(1f, 2f)) {
-            for (language in listOf("en", "ru")) for (landscape in listOf(false, true)) {
-                val configured = configured(night, font, language, landscape)
-                for (mode in listOf(RunningService.VPN, RunningService.ROOT)) {
-                    runBlocking { settings.updateRootMode(mode == RunningService.ROOT) }
-                    for (phase in ConnectionPhase.entries) {
-                        phase(mode, phase)
-                        for ((width, height) in bounds) {
-                            val label = "${mode}-${phase}-${night}-${font}-${language}-${landscape}-${width}x$height"
-                            val command = hostIntent(night, font, language, landscape, width, height)
-                            val first = host(command)
-                            widgetId = first.getIntExtra("widgetId", 0)
-                            assertTrue(label, widgetId > 0)
-                            // The provider's asynchronous options callback must use the same locale/font fixture.
-                            @Suppress("DEPRECATION")
-                            context.applicationContext.resources.updateConfiguration(configured.resources.configuration,
-                                configured.resources.displayMetrics)
-                            manager.updateAppWidget(widgetId, MihometWidgetProvider.responsiveViews(configured,
-                                mode == RunningService.ROOT, manager.getAppWidgetOptions(widgetId)))
-                            val result = host(command)
-                            assertTrue("Host did not bind: $label", result.getBooleanExtra("bound", false))
-                            assertTrue("RemoteViews inflation failed: $label", result.getBooleanExtra("rendered", false))
-                            assertNotEquals(Process.myUid(), result.getIntExtra("uid", Process.myUid()))
-                            assertEquals(label, font, result.getFloatExtra("fontScale", 0f), 0.01f)
-                            assertEquals(label, if (landscape) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT,
-                                result.getIntExtra("orientation", 0))
-                            assertEquals(label, phase.isTransitioning, result.getBooleanExtra("progress", false))
-                            val size = WidgetSize.forBounds(width.toFloat(), height.toFloat())
-                            assertEquals("Host surface palette: $label", configured.getColor(R.color.widget_background),
-                                result.getIntExtra("surfaceColor", 0))
-                            val progressColor = if (size == WidgetSize.CARD || size == WidgetSize.EXPANDED)
-                                R.color.widget_power_off_content else R.color.widget_status_on
-                            assertEquals(label, configured.getColor(progressColor), result.getIntExtra("progressColor", 0))
-                            if (size != WidgetSize.TILE) assertEquals(label, configured.getColor(R.color.widget_mode_text),
-                                result.getIntExtra("modeColor", 0))
-                            if (size == WidgetSize.CARD || size == WidgetSize.EXPANDED) {
-                                assertEquals(label, configured.getColor(R.color.widget_mode_background), result.getIntExtra("modeSurfaceColor", 0))
-                                assertEquals(label, configured.getColor(if (phase == ConnectionPhase.CONNECTED)
-                                    R.color.widget_power_on else R.color.widget_power_off), result.getIntExtra("controlColor", 0))
-                            }
-                            val expectedStatus = configured.getString(when (phase) {
-                                ConnectionPhase.CONNECTING -> R.string.widget_status_connecting
-                                ConnectionPhase.CONNECTED -> R.string.widget_status_on
-                                ConnectionPhase.DISCONNECTING -> R.string.widget_status_disconnecting
-                                ConnectionPhase.DISCONNECTED -> R.string.widget_status_off
-                            })
-                            assertTrue(label + ": " + result.getStringExtra("description"),
-                                result.getStringExtra("description").orEmpty().contains(expectedStatus))
-                            if (WidgetSize.forBounds(width.toFloat(), height.toFloat()) != WidgetSize.TILE) {
-                                assertEquals(label, 0, result.getIntExtra("ellipsis", -1))
-                                assertTrue("Horizontal text clipping: $label", result.getFloatExtra("lineWidth", Float.MAX_VALUE) <=
-                                    result.getIntExtra("textWidth", 0) + 1)
-                                assertTrue("Vertical text clipping: $label", result.getIntExtra("lineHeight", Int.MAX_VALUE) <=
-                                    result.getIntExtra("textHeight", 0) + 1)
-                                assertEquals(label, configured.getColor(if (phase == ConnectionPhase.CONNECTED)
-                                    R.color.widget_status_on else R.color.widget_status_off), result.getIntExtra("statusColor", 0))
-                            }
-                            if (Build.VERSION.SDK_INT >= 31 && width == 180) {
-                                assertEquals("Expanded dimensions leaked after shrink: $label",
-                                    (48 * configured.resources.displayMetrics.density).toInt(), result.getIntExtra("controlWidth", 0))
-                            }
-                            evidence.put(record(result).put("case", label))
+            val configured = configured(night, font, language, landscape)
+            for (mode in listOf(RunningService.VPN, RunningService.ROOT)) {
+                runBlocking { settings.updateRootMode(mode == RunningService.ROOT) }
+                for (phase in ConnectionPhase.entries) {
+                    phase(mode, phase)
+                    for ((width, height) in bounds) {
+                        val label = "${mode}-${phase}-${night}-${font}-${language}-${landscape}-${width}x$height"
+                        val command = hostIntent(night, font, language, landscape, width, height)
+                        val first = host(command)
+                        widgetId = first.getIntExtra("widgetId", 0)
+                        assertTrue(label, widgetId > 0)
+                        // The provider's asynchronous options callback must use the same locale/font fixture.
+                        @Suppress("DEPRECATION")
+                        context.applicationContext.resources.updateConfiguration(configured.resources.configuration,
+                            configured.resources.displayMetrics)
+                        manager.updateAppWidget(widgetId, MihometWidgetProvider.responsiveViews(configured,
+                            mode == RunningService.ROOT, manager.getAppWidgetOptions(widgetId)))
+                        val result = host(command)
+                        assertTrue("Host did not bind: $label", result.getBooleanExtra("bound", false))
+                        assertTrue("RemoteViews inflation failed: $label", result.getBooleanExtra("rendered", false))
+                        assertNotEquals(Process.myUid(), result.getIntExtra("uid", Process.myUid()))
+                        assertEquals(label, font, result.getFloatExtra("fontScale", 0f), 0.01f)
+                        assertEquals(label, if (landscape) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT,
+                            result.getIntExtra("orientation", 0))
+                        assertEquals(label, phase.isTransitioning, result.getBooleanExtra("progress", false))
+                        val size = WidgetSize.forBounds(width.toFloat(), height.toFloat())
+                        assertEquals("Host surface palette: $label", configured.getColor(R.color.widget_background),
+                            result.getIntExtra("surfaceColor", 0))
+                        val progressColor = if (size == WidgetSize.CARD || size == WidgetSize.EXPANDED)
+                            R.color.widget_power_off_content else R.color.widget_status_on
+                        assertEquals(label, configured.getColor(progressColor), result.getIntExtra("progressColor", 0))
+                        if (size != WidgetSize.TILE) assertEquals(label, configured.getColor(R.color.widget_mode_text),
+                            result.getIntExtra("modeColor", 0))
+                        if (size == WidgetSize.CARD || size == WidgetSize.EXPANDED) {
+                            assertEquals(label, configured.getColor(R.color.widget_mode_background), result.getIntExtra("modeSurfaceColor", 0))
+                            assertEquals(label, configured.getColor(if (phase == ConnectionPhase.CONNECTED)
+                                R.color.widget_power_on else R.color.widget_power_off), result.getIntExtra("controlColor", 0))
                         }
+                        val expectedStatus = configured.getString(when (phase) {
+                            ConnectionPhase.CONNECTING -> R.string.widget_status_connecting
+                            ConnectionPhase.CONNECTED -> R.string.widget_status_on
+                            ConnectionPhase.DISCONNECTING -> R.string.widget_status_disconnecting
+                            ConnectionPhase.DISCONNECTED -> R.string.widget_status_off
+                        })
+                        assertTrue(label + ": " + result.getStringExtra("description"),
+                            result.getStringExtra("description").orEmpty().contains(expectedStatus))
+                        if (WidgetSize.forBounds(width.toFloat(), height.toFloat()) != WidgetSize.TILE) {
+                            assertEquals(label, 0, result.getIntExtra("ellipsis", -1))
+                            assertTrue("Horizontal text clipping: $label", result.getFloatExtra("lineWidth", Float.MAX_VALUE) <=
+                                result.getIntExtra("textWidth", 0) + 1)
+                            assertTrue("Vertical text clipping: $label", result.getIntExtra("lineHeight", Int.MAX_VALUE) <=
+                                result.getIntExtra("textHeight", 0) + 1)
+                            assertEquals(label, configured.getColor(if (phase == ConnectionPhase.CONNECTED)
+                                R.color.widget_status_on else R.color.widget_status_off), result.getIntExtra("statusColor", 0))
+                        }
+                        if (Build.VERSION.SDK_INT >= 31 && width == 180) {
+                            assertEquals("Expanded dimensions leaked after shrink: $label",
+                                (48 * configured.resources.displayMetrics.density).toInt(), result.getIntExtra("controlWidth", 0))
+                        }
+                        evidence.put(record(result).put("case", label))
                     }
                 }
             }
         }
-        assertEquals(640, evidence.length())
+        assertEquals(160, evidence.length())
     }
 
     @Test fun boundHostShowsActualAnimationForVpnAndRootConnectingAndDisconnecting() {

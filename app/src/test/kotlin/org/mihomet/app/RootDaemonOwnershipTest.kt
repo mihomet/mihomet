@@ -16,14 +16,12 @@ class RootDaemonOwnershipTest {
         File("/bin/sleep").copyTo(binary)
         assertTrue("fixture executable must be runnable", binary.setExecutable(true))
         val childLog = File(directory, "child.log")
-        val process = ProcessBuilder(binary.absolutePath, "30")
-            .redirectErrorStream(true)
-            .redirectOutput(childLog)
-            .start()
+        val launch = OwnershipShellFixture.startSleep(binary, "30", childLog)
+        val process = launch.process
         try {
             val pid = OwnershipShellFixture.pid(process)
             val inode = OwnershipShellFixture.awaitExecutable(
-                process, shell("stat -Lc %d:%i ${quote(binary.absolutePath)}").trim(), childLog
+                process, shell("stat -Lc %d:%i ${quote(binary.absolutePath)}").trim(), childLog, launch.expectedComms
             )
             val start = File("/proc/$pid/stat").readText().substringAfterLast(") ").split(' ')[19]
             assertTrue(start.toLong() > 0)
@@ -47,14 +45,12 @@ class RootDaemonOwnershipTest {
         File("/bin/sleep").copyTo(binary)
         assertTrue("fixture executable must be runnable", binary.setExecutable(true))
         val childLog = File(directory, "child.log")
-        val process = ProcessBuilder(binary.absolutePath, "30")
-            .redirectErrorStream(true)
-            .redirectOutput(childLog)
-            .start()
+        val launch = OwnershipShellFixture.startSleep(binary, "30", childLog)
+        val process = launch.process
         try {
             val pid = OwnershipShellFixture.pid(process)
             val inode = OwnershipShellFixture.awaitExecutable(
-                process, shell("stat -Lc %d:%i ${quote(binary.absolutePath)}").trim(), childLog
+                process, shell("stat -Lc %d:%i ${quote(binary.absolutePath)}").trim(), childLog, launch.expectedComms
             )
             val start = File("/proc/$pid/stat").readText().substringAfterLast(") ").split(' ')[19]
             val pidFile = File(directory, "mihomo.pid")
@@ -83,6 +79,27 @@ class RootDaemonOwnershipTest {
         }
     }
 
+    @Test fun `copied sleep dispatch handles multicall and standalone binaries and rejects an unknown applet`() {
+        val directory = Files.createTempDirectory("multicall-ownership").toFile()
+        val binary = File(directory, "owned ) image")
+        File("/bin/sleep").copyTo(binary)
+        assertTrue("fixture executable must be runnable", binary.setExecutable(true))
+        try {
+            val unknownApplet = OwnershipShellFixture.runExecutable(
+                binary, "mihomet-no-such-applet", listOf("0"), 1_000
+            )
+            val multicall = unknownApplet.exitCode != 0
+            val positive = OwnershipShellFixture.runExecutable(binary, "sleep", listOf("0"), 1_000)
+            assertEquals("copied sleep invocation failed: ${positive.output}", 0, positive.exitCode)
+            val negative = if (multicall) unknownApplet else OwnershipShellFixture.runExecutable(
+                binary, "sleep", listOf("--mihomet-invalid-duration"), 1_000
+            )
+            assertTrue("invalid applet invocation unexpectedly succeeded", negative.exitCode != 0)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private fun shell(command: String): String {
         val result = OwnershipShellFixture.runShell(command, 3_000)
         assertEquals("shell command failed: ${result.output}", 0, result.exitCode)
@@ -101,6 +118,52 @@ internal object OwnershipShellFixture {
     fun pid(process: Process): Long = Process::class.java.getMethod("pid").invoke(process) as Long
 
     data class ShellResult(val exitCode: Int, val output: String)
+    data class SleepLaunch(val process: Process, val expectedComms: Set<String>)
+
+    fun startSleep(binary: File, seconds: String, childLog: File): SleepLaunch {
+        val unknownApplet = runExecutable(binary, "mihomet-no-such-applet", listOf("0"), 1_000)
+        val multicall = unknownApplet.exitCode != 0
+        // Bash sets applet argv[0] and execs in place, preserving the copied executable inode.
+        val command = listOf(
+            "/bin/bash", "-c", "exec -a \"\$1\" \"\$2\" \"\${@:3}\"",
+            "ownership-launch", "sleep", binary.absolutePath, seconds
+        )
+        val process = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(childLog).start()
+        // Standalone tools keep the copied basename; coreutils sets comm to its applet name.
+        val expectedComms = if (multicall) setOf("sleep", processComm(binary.name)) else setOf(processComm(binary.name))
+        return SleepLaunch(process, expectedComms)
+    }
+
+    fun runTrue(binary: File): ShellResult = runExecutable(binary, "true", emptyList(), 1_000)
+
+    fun runExecutable(binary: File, argv0: String, arguments: List<String>, timeoutMillis: Long): ShellResult {
+        val output = Files.createTempFile("ownership-executable-", ".log").toFile()
+        val command = listOf(
+            "/bin/bash", "-c", "exec -a \"\$1\" \"\$2\" \"\${@:3}\"",
+            "ownership-launch", argv0, binary.absolutePath
+        ) + arguments
+        val process = ProcessBuilder(command)
+            .redirectErrorStream(true)
+            .redirectOutput(output)
+            .start()
+        try {
+            if (!process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly()
+                check(reap(process)) { "timed out executable could not be reaped: ${diagnostics(output)}" }
+                throw AssertionError("executable timed out after ${timeoutMillis}ms: ${diagnostics(output)}")
+            }
+            return ShellResult(process.exitValue(), diagnostics(output))
+        } finally {
+            if (process.isAlive) {
+                process.destroyForcibly()
+                check(reap(process)) { "executable child could not be reaped" }
+            }
+            output.delete()
+        }
+    }
+
+    private fun processComm(name: String): String =
+        String(name.toByteArray(StandardCharsets.UTF_8).take(15).toByteArray(), StandardCharsets.UTF_8)
 
     fun runShell(command: String, timeoutMillis: Long): ShellResult {
         val output = Files.createTempFile("ownership-shell-", ".log").toFile()
@@ -124,7 +187,7 @@ internal object OwnershipShellFixture {
         }
     }
 
-    fun awaitExecutable(process: Process, expectedIdentity: String, childLog: File): String {
+    fun awaitExecutable(process: Process, expectedIdentity: String, childLog: File, expectedComms: Set<String>): String {
         val pid = OwnershipShellFixture.pid(process)
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
         var last = "not checked"
@@ -132,10 +195,14 @@ internal object OwnershipShellFixture {
             val remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()).coerceAtLeast(1)
             val result = runShell("stat -Lc %d:%i /proc/$pid/exe 2>&1", remaining)
             last = "exit=${result.exitCode} output=${result.output.trim()}"
-            if (result.exitCode == 0 && result.output.trim() == expectedIdentity) return expectedIdentity
+            val comm = runCatching { File("/proc/$pid/comm").readText().trimEnd() }.getOrDefault("")
+            if (result.exitCode == 0 && result.output.trim() == expectedIdentity && comm in expectedComms) {
+                return expectedIdentity
+            }
+            last = "$last comm=$comm expectedComms=$expectedComms"
             Thread.sleep(10)
         }
-        throw AssertionError("fixture PID $pid did not expose expected executable identity $expectedIdentity " +
+        throw AssertionError("fixture PID $pid did not expose expected executable identity $expectedIdentity and comm in $expectedComms " +
             "within 3s; alive=${process.isAlive}, last=$last, child=${diagnostics(childLog)}")
     }
 
