@@ -94,12 +94,13 @@ class RootUpdateOwnershipTest {
             val leasedBinary = local(image.path)
             assertTrue("private lease must be executable", leasedBinary.canExecute())
             val childLog = File(folder.root, "promotion-child.log")
-            val launch = OwnershipShellFixture.startSleep(leasedBinary, "30", childLog)
+            val expectedIdentity = image.identity.substringBeforeLast(':')
+            val launch = OwnershipShellFixture.startSleep(leasedBinary, "30", childLog, expectedIdentity)
             val process = launch.process
             try {
                 val pid = OwnershipShellFixture.pid(process)
                 OwnershipShellFixture.awaitExecutable(
-                    process, image.identity.substringBeforeLast(':'), childLog, launch.expectedComms
+                    process, expectedIdentity, childLog, launch.expectedComms
                 )
                 val start = File("/proc/$pid/stat").readText().substringAfterLast(") ").split(' ')[19]
                 val inode = image.identity.substringBeforeLast(':')

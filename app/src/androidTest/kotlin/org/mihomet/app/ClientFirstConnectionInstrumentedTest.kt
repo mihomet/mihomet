@@ -329,6 +329,9 @@ class ClientFirstConnectionInstrumentedTest {
             // A singleTask host can remain behind the helper; explicitly restore the app task.
             context.startActivity(Intent(context, org.mihomet.app.ui.MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            compose.waitUntil(10_000) {
+                compose.activityRule.scenario.state == Lifecycle.State.RESUMED
+            }
             compose.waitForIdle()
             return result
         } finally { context.unregisterReceiver(receiver) }
