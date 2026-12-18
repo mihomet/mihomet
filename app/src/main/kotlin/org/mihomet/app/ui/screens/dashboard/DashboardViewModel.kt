@@ -15,6 +15,7 @@ import org.mihomet.app.core.ConnectionPhase
 import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.core.globalTarget
+import org.mihomet.app.core.inferRootProxyGroup
 import org.mihomet.app.core.restorableSelection
 import org.mihomet.app.core.resolveSelectedProxyName
 import org.mihomet.app.core.config.ConfigGenerator
@@ -62,6 +63,7 @@ class DashboardViewModel(
     private var trafficJob: Job? = null
     private var coreStatsJob: Job? = null
     private var memoryJob: Job? = null
+    private var refreshJob: Job? = null
     private val historyBuffer = mutableListOf<TrafficSample>()
 
     private companion object {
@@ -76,15 +78,26 @@ class DashboardViewModel(
         // Observe settings (root mode, proxy mode, selected node)
         viewModelScope.launch {
             var previousSelected: String? = null
+            var previousMode: ProxyMode? = null
             settingsRepository.settingsFlow.collect { settings ->
-                val preferenceChanged = previousSelected != settings.selectedNodeName
+                val preferenceChanged = previousSelected != null && previousSelected != settings.selectedNodeName
+                val modeChanged = previousMode != null && previousMode != settings.proxyMode
+                val isInitial = previousSelected == null
                 previousSelected = settings.selectedNodeName
+                previousMode = settings.proxyMode
                 _uiState.update {
                     it.copy(
                         isRootMode = settings.isRootMode,
                         activeMode = settings.proxyMode,
-                        selectedNode = if (preferenceChanged && !ServiceState.isRunning.value) settings.selectedNodeName else it.selectedNode
+                        selectedNode = if (preferenceChanged || (isInitial && !ServiceState.isRunning.value)) {
+                            settings.selectedNodeName
+                        } else {
+                            it.selectedNode
+                        }
                     )
+                }
+                if ((preferenceChanged || modeChanged) && ServiceState.isRunning.value) {
+                    refreshLiveActiveProxy()
                 }
             }
         }
@@ -109,7 +122,16 @@ class DashboardViewModel(
                     isConnecting = phase == ConnectionPhase.CONNECTING,
                     isDisconnecting = phase == ConnectionPhase.DISCONNECTING
                 ) }
-                if (phase == ConnectionPhase.CONNECTED) syncActiveProxy()
+                when (phase) {
+                    ConnectionPhase.CONNECTED -> syncActiveProxy()
+                    ConnectionPhase.DISCONNECTED -> {
+                        val persisted = runCatching { settingsRepository.settingsFlow.first().selectedNodeName }.getOrNull()
+                        if (persisted != null) {
+                            _uiState.update { it.copy(selectedNode = persisted, selectedNodeDelay = 0L) }
+                        }
+                    }
+                    else -> Unit
+                }
             }
         }
         viewModelScope.launch {
@@ -119,6 +141,7 @@ class DashboardViewModel(
                 if (visibleAndRunning) {
                     startTrafficMonitor()
                     startCoreStatsMonitor()
+                    refreshLiveActiveProxy()
                 } else {
                     stopTrafficMonitor()
                     stopCoreStatsMonitor()
@@ -217,19 +240,20 @@ class DashboardViewModel(
      * the config — frequently a dead node), so "All sites" looks broken while
      * "Smart" (rule) mode works. Point GLOBAL at the user's effective node.
      */
-    private suspend fun syncGlobalSelection(api: org.mihomet.app.data.api.MihomoApiClient) {
-        val proxies = api.getProxies().getOrElse { return }
-        val global = proxies.proxies["GLOBAL"] ?: return
+    private suspend fun syncGlobalSelection(api: org.mihomet.app.data.api.MihomoApiClient): String? {
+        val proxies = api.getProxies().getOrElse { return null }
+        val global = proxies.proxies["GLOBAL"] ?: return null
         val settings = settingsRepository.settingsFlow.first()
-        val primary = primaryProxyGroup(proxies.proxies, settings) ?: return
+        val primary = primaryProxyGroup(proxies.proxies, settings) ?: return null
         val preferred = primary.restorableSelection(settings.selectedNodeName)
         val active = if (preferred != null && primary.now != preferred &&
             api.selectProxyNode(primary.name, preferred).isSuccess
         ) primary.copy(now = preferred) else primary
-        val target = active.globalTarget(global) ?: return
+        val target = active.globalTarget(global) ?: return null
         if (global.now != target) {
             api.selectProxyNode("GLOBAL", target)
         }
+        return target
     }
 
     private fun startTrafficMonitor() {
@@ -325,13 +349,42 @@ class DashboardViewModel(
             }
         }
         // A controller can outlive the selected profile; fall back to its actual outer graph.
-        val controllerRoot = runtimeRoot?.takeIf { it in proxies } ?: primaryProxyGroupName(mapOf(
-            "proxy-groups" to proxies.filter { (name, proxy) -> name != "GLOBAL" && proxy.all != null }.map { (name, proxy) ->
-                mapOf("name" to name, "type" to proxy.type, "proxies" to proxy.all.orEmpty())
-            },
-            "proxies" to proxies.filterValues { it.all == null }.keys.map { mapOf("name" to it) }
-        ))
-        return proxies[controllerRoot] ?: proxies["GLOBAL"]
+        val controllerRoot = runtimeRoot?.takeIf { it in proxies }
+        return if (controllerRoot != null) proxies[controllerRoot] else inferRootProxyGroup(proxies)
+    }
+
+    private fun refreshLiveActiveProxy() {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            val api = apiClientProvider.current()
+            val response = api.getProxies().getOrNull() ?: return@launch
+            val persistedSettings = settingsRepository.settingsFlow.first()
+            val primaryGroup = primaryProxyGroup(response.proxies, persistedSettings) ?: return@launch
+            applyActiveProxyState(response.proxies, primaryGroup, persistedSettings)
+        }
+    }
+
+    private fun applyActiveProxyState(
+        proxies: Map<String, ProxyGroupOrNode>,
+        primaryGroup: ProxyGroupOrNode,
+        persistedSettings: AppSettings
+    ) {
+        val displayRoot = if (persistedSettings.proxyMode == ProxyMode.GLOBAL && "GLOBAL" in proxies) {
+            "GLOBAL"
+        } else {
+            primaryGroup.name
+        }
+        val targetNode = resolveSelectedProxyName(proxies, displayRoot, persistedSettings.selectedNodeName)
+        val delay = proxies[targetNode]?.history?.lastOrNull()?.delay?.toLong()
+            ?: primaryGroup.history.lastOrNull()?.delay?.toLong()
+            ?: 0L
+        _uiState.update {
+            it.copy(
+                primaryGroup = primaryGroup.name,
+                selectedNode = targetNode,
+                selectedNodeDelay = delay
+            )
+        }
     }
 
     private fun syncActiveProxy() {
@@ -350,26 +403,19 @@ class DashboardViewModel(
                             selectedProxies = selectedProxies + (groupName to primaryGroup.copy(now = preferredRootChoice))
                         }
                     }
-                    val targetNode = resolveSelectedProxyName(selectedProxies, groupName, currentSelected)
 
                     // Started in global mode: rules are bypassed, so the GLOBAL selector
                     // must be pointed at the same node or traffic black-holes on its
                     // default (first-proxy) choice.
                     if (persistedSettings.proxyMode == ProxyMode.GLOBAL) {
-                        syncGlobalSelection(apiClientProvider.current())
+                        syncGlobalSelection(apiClientProvider.current())?.let { globalTarget ->
+                            selectedProxies["GLOBAL"]?.let { globalGroup ->
+                                selectedProxies = selectedProxies + ("GLOBAL" to globalGroup.copy(now = globalTarget))
+                            }
+                        }
                     }
 
-                    val delay = response.proxies[targetNode]?.history?.lastOrNull()?.delay?.toLong()
-                        ?: primaryGroup.history.lastOrNull()?.delay?.toLong()
-                        ?: 0L
-
-                    _uiState.update {
-                        it.copy(
-                            primaryGroup = groupName,
-                            selectedNode = targetNode,
-                            selectedNodeDelay = delay
-                        )
-                    }
+                    applyActiveProxyState(selectedProxies, primaryGroup, persistedSettings)
                 }
             }
         }

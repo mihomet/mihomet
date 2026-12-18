@@ -66,6 +66,18 @@ object ConfigGenerator {
         "profile"
     )
 
+    private val DEFAULT_FAKE_IP_FILTER = listOf(
+        "+.lan",
+        "+.local",
+        "time.*.com",
+        "ntp.*.com",
+        "stun.*.*",
+        "stun.*.*.*",
+        "+.msftconnecttest.com",
+        "connectivitycheck.gstatic.com",
+        "captive.apple.com"
+    )
+
     /**
      * Applies the profile-key whitelist in place: removes every top-level key not in
      * [ALLOWED_PROFILE_KEYS] from [configMap] and returns one typed
@@ -259,7 +271,7 @@ object ConfigGenerator {
         // Persist selector choices across core restarts (Clash for Android parity):
         // without store-selected mihomo resets every selector (incl. GLOBAL and panel
         // groups) to its first entry whenever the service restarts — user picks "lost".
-        configMap["profile"] = mapOf("store-selected" to true)
+        configMap["profile"] = mapOf("store-selected" to true, "store-fake-ip" to true)
 
         // User-defined always-direct domains (Routing screen) are PREPENDED so they
         // beat panel rules (mihomo matches top-down). Only meaningful in rule mode —
@@ -281,20 +293,30 @@ object ConfigGenerator {
         configMap["secret"] = settings.controllerSecret.ifBlank { CoreConstants.generateRandomHexSecret() }
 
         // DNS configuration
-        // Root (TProxy) mode note: intercepted DNS packets (dst port 53, any family)
-        // enter the tunnel and are handled by the tunnel/rules — mihomo's tproxy
-        // listener does NOT automatically forward them to dns.listen (no TUN
-        // dns-hijack outside VPN mode). dns.listen below serves the DNS entry that
-        // apps reach when explicitly pointed at it. Do not treat dnsPort as a
-        // firewall parameter — the firewall only needs the tproxy port.
+        // Root (TProxy) mode note: IPv4 port-53 traffic is redirected into `dns.listen`
+        // via nat OUTPUT (MIHOMET_DNS / dns_output). Root runtime forces `redir-host`:
+        // `libmihomo.so` uses CGO `getaddrinfo` for `"system"` in `proxy-server-nameserver`,
+        // and Android `netd` executes as `uid=0` shared by all apps; `fake-ip` under nat
+        // OUTPUT port-53 redirect would poison Mihomo's own `"system"` VPS lookups and return
+        // unroutable `198.18.0.x` fake IPs to BLACKLIST apps.
+        val isRootRuntime = !forProbe && (tunFd == null || tunFd < 0)
         val existingDns = (configMap["dns"] as? Map<String, Any>)?.toMutableMap() ?: mutableMapOf()
         existingDns["enable"] = true
         if (forProbe) existingDns.remove("listen")
         else existingDns["listen"] = "${CoreConstants.DEFAULT_CONTROLLER_HOST}:${settings.dnsPort}"
         existingDns["ipv6"] = settings.ipv6Enabled
-        if (!existingDns.containsKey("enhanced-mode")) {
-            existingDns["enhanced-mode"] = "fake-ip"
-            existingDns["fake-ip-range"] = "198.18.0.1/16"
+        if (isRootRuntime) {
+            existingDns["enhanced-mode"] = "redir-host"
+            existingDns.remove("fake-ip-range")
+            existingDns.remove("fake-ip-filter")
+        } else {
+            if (!existingDns.containsKey("enhanced-mode")) {
+                existingDns["enhanced-mode"] = "fake-ip"
+                existingDns["fake-ip-range"] = "198.18.0.1/16"
+            }
+            if (existingDns["enhanced-mode"] == "fake-ip" && !existingDns.containsKey("fake-ip-filter")) {
+                existingDns["fake-ip-filter"] = DEFAULT_FAKE_IP_FILTER
+            }
         }
         // 1. default-nameserver: Bootstrap used by Mihomo to resolve the hostnames of
         //    encrypted (DoH/DoT) upstream endpoints. MUST be plain direct IPs reachable
@@ -338,6 +360,7 @@ object ConfigGenerator {
         // Sniffer for domain restoration on TLS/HTTP (enable is an app override)
         configMap["sniffer"] = mapOf(
             "enable" to settings.overrideSnifferEnabled,
+            "override-destination" to false,
             "sniff" to mapOf(
                 "TLS" to mapOf("ports" to listOf(443, 8443)),
                 "HTTP" to mapOf("ports" to listOf(80, "8080-8880"))
@@ -466,6 +489,13 @@ object ConfigGenerator {
                 "dns-hijack" to listOf("any:53", "tcp://any:53")
             )
             configMap["tun"] = tunMap
+        }
+
+        if (!forProbe && tunFd != null && tunFd >= 0 && !settings.ipv6Enabled) {
+            // Keep IPv6 trapped inside TUN while failing IPv6 dials fast so Telegram falls back to IPv4 immediately.
+            // Placed before RouteCompiler.apply so ownerGuard + UID rules stay at the very front.
+            val currentRules = (configMap["rules"] as? List<*>).orEmpty()
+            configMap["rules"] = listOf("IP-CIDR6,::/0,REJECT,no-resolve") + currentRules
         }
 
         if (!forProbe && routes.rules.isNotEmpty()) {

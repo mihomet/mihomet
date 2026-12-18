@@ -9,6 +9,9 @@ import org.mihomet.app.BuildConfig
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CancellationException
 import org.mihomet.app.core.ServiceState
+import org.mihomet.app.core.globalTarget
+import org.mihomet.app.core.inferRootProxyGroup
+import org.mihomet.app.core.restorableSelection
 import org.mihomet.app.core.update.CoreVersion
 import org.mihomet.app.R
 import org.mihomet.app.core.appExceptionOrNull
@@ -78,9 +81,10 @@ class SettingsViewModel(
         }
 
         viewModelScope.launch {
-            combine(ServiceState.connectionPhase, apiClientProvider.clientFlow, settingsRepository.rootModeFlow) { _, client, root ->
-                Triple(ServiceState.readySession(), client, root)
-            }.collectLatest { (session, client, root) ->
+            combine(ServiceState.connectionPhase, apiClientProvider.clientFlow, settingsRepository.rootModeFlow) { phase, client, root ->
+                if (phase.isTransitioning) null else Triple(ServiceState.readySession(), client, root)
+            }.distinctUntilChanged().collectLatest { target ->
+                val (session, client, root) = target ?: return@collectLatest
                 val versions = runCatching {
                     coreManager.coreVersions(includeRoot = root && Shell.isAppGrantedRoot() == true)
                 }.onFailure { if (it is CancellationException) throw it }.getOrNull()
@@ -108,7 +112,27 @@ class SettingsViewModel(
     fun updateProxyMode(mode: ProxyMode) {
         viewModelScope.launch {
             settingsRepository.updateProxyMode(mode)
-            apiClientProvider.current().updateMode(mode.apiValue)
+            val api = apiClientProvider.current()
+            api.updateMode(mode.apiValue).onSuccess {
+                if (mode == ProxyMode.GLOBAL && ServiceState.isRunning.value) {
+                    syncGlobalSelection(api)
+                }
+            }
+        }
+    }
+
+    private suspend fun syncGlobalSelection(api: org.mihomet.app.data.api.MihomoApiClient) {
+        val proxies = api.getProxies().getOrNull()?.proxies ?: return
+        val global = proxies["GLOBAL"] ?: return
+        val settings = settingsRepository.settingsFlow.first()
+        val primary = inferRootProxyGroup(proxies) ?: return
+        val preferred = primary.restorableSelection(settings.selectedNodeName)
+        val active = if (preferred != null && primary.now != preferred &&
+            api.selectProxyNode(primary.name, preferred).isSuccess
+        ) primary.copy(now = preferred) else primary
+        val target = active.globalTarget(global) ?: return
+        if (global.now != target) {
+            api.selectProxyNode("GLOBAL", target)
         }
     }
 

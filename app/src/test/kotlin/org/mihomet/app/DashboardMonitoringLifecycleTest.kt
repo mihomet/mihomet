@@ -20,6 +20,7 @@ import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.ServiceState
 import org.mihomet.app.data.api.MihomoApiClientProvider
 import org.mihomet.app.data.db.ProfileDao
+import org.mihomet.app.data.preferences.AppSettings
 import org.mihomet.app.data.preferences.SettingsRepository
 import org.mihomet.app.ui.screens.dashboard.DashboardViewModel
 import java.io.File
@@ -129,8 +130,8 @@ class DashboardMonitoringLifecycleTest {
             assertNull("Hidden dashboard started streams", server.takeRequest(150, TimeUnit.MILLISECONDS))
             var observer = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
             runCurrent()
-            val paths = (1..3).map { server.takeRequest(5, TimeUnit.SECONDS)?.path }.toSet()
-            assertEquals(setOf("/connections", "/traffic", "/memory"), paths)
+            val paths = (1..4).map { server.takeRequest(5, TimeUnit.SECONDS)?.path }.toSet()
+            assertEquals(setOf("/connections", "/traffic", "/memory", "/proxies"), paths)
             // Wait for real loopback frames without letting runTest advance the 15s polling clock.
             val framesDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
             while ((vm.uiState.value.currentTraffic.up != 44L || vm.uiState.value.memoryInuse == 0L) &&
@@ -152,7 +153,7 @@ class DashboardMonitoringLifecycleTest {
             assertTrue(vm.uiState.value.trafficHistory.isEmpty())
             observer = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
             runCurrent()
-            assertEquals(setOf("/connections", "/traffic", "/memory"), (1..3).map { server.takeRequest(5, TimeUnit.SECONDS)?.path }.toSet())
+            assertEquals(setOf("/connections", "/traffic", "/memory", "/proxies"), (1..4).map { server.takeRequest(5, TimeUnit.SECONDS)?.path }.toSet())
             ServiceState.stopService(RunningService.VPN)
             runCurrent()
             advanceTimeBy(20000)
@@ -167,6 +168,82 @@ class DashboardMonitoringLifecycleTest {
             provider.dispose()
             ServiceState.stopService(RunningService.NONE)
             sockets.forEach { it.close(1000, "test finished") }
+            server.shutdown()
+            directory.deleteRecursively()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `dashboard reflects live server switch while running without overwriting unrelated updates`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        ServiceState.stopService(RunningService.NONE)
+        val directory = Files.createTempDirectory("dashboard-switch").toFile()
+        val liveBody = java.util.concurrent.atomic.AtomicReference(
+            """{"proxies":{"Proxy":{"name":"Proxy","type":"Selector","now":"ServerA","all":["ServerA","ServerB"]},"ServerA":{"name":"ServerA","type":"Shadowsocks","history":[{"delay":42}]},"ServerB":{"name":"ServerB","type":"Shadowsocks","history":[{"delay":18}]}}}"""
+        )
+        val server = MockWebServer().apply {
+            dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                    "/proxies" -> MockResponse().setHeader("Content-Type", "application/json").setBody(liveBody.get())
+                    "/connections" -> MockResponse().setHeader("Content-Type", "application/json").setBody("""{"connections":[]}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+            start()
+        }
+        val context = object : ContextWrapper(null) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = directory
+        }
+        val dao = Proxy.newProxyInstance(ProfileDao::class.java.classLoader, arrayOf(ProfileDao::class.java)) { _, method, _ ->
+            when (method.name) {
+                "getSelectedProfileFlow" -> flowOf(null)
+                "getSelectedProfile", "getFirstProfile" -> null
+                "getAllProfilesOnce" -> emptyList<Any>()
+                else -> error(method.name)
+            }
+        } as ProfileDao
+        val settings = SettingsRepository(context, dao)
+        settings.updateSelectedNodeName("ServerA")
+        val provider = MihomoApiClientProvider(
+            MutableStateFlow(AppSettings(controllerPort = server.port, controllerSecret = "secret"))
+        )
+        val vm = DashboardViewModel(settings, dao, provider, context)
+        val store = ViewModelStore().apply { put("dashboard", vm) }
+        try {
+            withContext(Dispatchers.IO) { provider.awaitCurrent() }
+            val observer = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+            runCurrent()
+            ServiceState.setRunning(RunningService.VPN)
+            runCurrent()
+            advanceTimeBy(1100)
+            runCurrent()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (vm.uiState.value.selectedNode != "ServerA" && System.nanoTime() < deadline) {
+                Thread.sleep(10)
+                runCurrent()
+            }
+            assertEquals("ServerA", vm.uiState.value.selectedNode)
+
+            liveBody.set("""{"proxies":{"Proxy":{"name":"Proxy","type":"Selector","now":"ServerB","all":["ServerA","ServerB"]},"ServerA":{"name":"ServerA","type":"Shadowsocks","history":[{"delay":42}]},"ServerB":{"name":"ServerB","type":"Shadowsocks","history":[{"delay":18}]}}}""")
+            settings.updateSelectedNodeName("ServerB")
+            val switchDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while ((vm.uiState.value.selectedNode != "ServerB" || vm.uiState.value.selectedNodeDelay != 18L) &&
+                System.nanoTime() < switchDeadline) {
+                Thread.sleep(10)
+                runCurrent()
+            }
+            assertEquals("ServerB", vm.uiState.value.selectedNode)
+            assertEquals(18L, vm.uiState.value.selectedNodeDelay)
+            observer.cancelAndJoin()
+        } finally {
+            backgroundScope.coroutineContext.job.cancelAndJoin()
+            val job = vm.viewModelScope.coroutineContext.job
+            store.clear()
+            withContext(Dispatchers.Default) { withTimeout(5000) { job.join() } }
+            provider.dispose()
+            ServiceState.stopService(RunningService.NONE)
             server.shutdown()
             directory.deleteRecursively()
             Dispatchers.resetMain()

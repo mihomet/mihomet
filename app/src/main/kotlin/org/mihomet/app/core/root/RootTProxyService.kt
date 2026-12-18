@@ -51,6 +51,7 @@ import org.mihomet.app.core.RunningService
 import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.config.RouteCompiler
 import org.mihomet.app.data.preferences.ProfileRoutes
+import org.mihomet.app.core.firewall.DefaultTableProbe
 import org.mihomet.app.core.firewall.FirewallManager
 import org.mihomet.app.data.api.MihomoApiClient
 import org.mihomet.app.data.db.ProfileDao
@@ -90,7 +91,7 @@ class RootTProxyService : Service(), KoinComponent {
         private const val CORE_READINESS_PROBE_TIMEOUT_MS = 2_000L
 
         /** Interval between core REST API readiness probes. */
-        private const val CORE_READINESS_INTERVAL_MS = 500L
+        private const val CORE_READINESS_INTERVAL_MS = 100L
 
         /** Grace period for a detached daemon whose PID exists before its API responds. */
         private const val CORE_UNREADY_GRACE_MS = 15_000L
@@ -902,7 +903,7 @@ class RootTProxyService : Service(), KoinComponent {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var networkRegistering = false
     private var networkTrackerGeneration = 0L
-    private var selection = RootNetworkSelection<Network, LinkProperties>()
+    private var selection = RootNetworkSelection<Network, RootLinkFingerprint>()
     private val knownNetworks = linkedMapOf<Network, NetworkCapabilities>()
 
     private suspend fun awaitActivePhysicalInterface(isBootStart: Boolean): String? {
@@ -918,7 +919,9 @@ class RootTProxyService : Service(), KoinComponent {
 
     private fun resolvePhysicalInterface(network: Network?, cm: ConnectivityManager? = networkConnectivityManager): String? {
         if (network == null || cm == null) return null
-        return runCatching { cm.getLinkProperties(network)?.interfaceName }.getOrNull()
+        val lp = runCatching { cm.getLinkProperties(network) }.getOrNull() ?: return null
+        val candidates = lp.toFingerprint().candidateInterfaces()
+        return candidates.firstOrNull { DefaultTableProbe.detect(it) != null } ?: lp.interfaceName
     }
 
     private fun registerNetworkTracker(settings: AppSettings) {
@@ -943,10 +946,11 @@ class RootTProxyService : Service(), KoinComponent {
             if (abortedBeforeCallback) return
 
             fun publishSelectedNetwork(refresh: Network? = null, link: LinkProperties? = null) {
+                val fingerprint = link?.takeIf { refresh == cm.activeNetwork || knownNetworks.containsKey(refresh) }?.toFingerprint()
                 val change = synchronized(networkTrackerLock) {
                     if (networkTrackerGeneration != registration || networkCallback == null) return
                     val selected = NetworkEligibility.choose(cm.activeNetwork, knownNetworks)
-                    selection.publish(selected, link.takeIf { refresh == selected }) ?: return
+                    selection.publish(selected, fingerprint.takeIf { refresh == selected }) ?: return
                 }
                 serviceScope.launch { applyNetworkChange(change, settings) }
             }
@@ -1078,7 +1082,7 @@ class RootTProxyService : Service(), KoinComponent {
     private suspend fun routeWhenReady(
         change: RootNetworkSelection.Change<Network>,
         settings: AppSettings
-    ): Pair<MihomoApiClient, LinkProperties?>? {
+    ): Pair<MihomoApiClient, RootLinkFingerprint?>? {
         while (isCurrentNetworkChange(change)) {
             // The watchdog needs rootMutex to finish reconnecting. Recheck after acquiring it.
             ServiceState.connectionPhase.first { it != ConnectionPhase.CONNECTING }
@@ -1089,25 +1093,48 @@ class RootTProxyService : Service(), KoinComponent {
                 val link = change.network?.let { network ->
                     runCatching { networkConnectivityManager?.getLinkProperties(network) }.getOrNull()
                 }
-                val interfaceName = link?.interfaceName
+                val fingerprint = link?.toFingerprint()
+                val candidates = fingerprint?.candidateInterfaces().orEmpty()
                 // Never leave the previous network's policy table in place when
-                // the new network is unknown or its LinkProperties are not ready.
-                val result = if (interfaceName == null) {
+                // the new network is unknown or its route table is not ready yet.
+                val result = if (candidates.isEmpty()) {
                     firewallManager.clearCoreRouting()
                 } else {
                     firewallManager.refreshCoreRouting(
                         ipv6Enabled = settings.ipv6Enabled,
-                        preferredInterface = interfaceName
-                    )
+                        preferredInterfaces = candidates
+                    ).onFailure {
+                        firewallManager.clearCoreRouting()
+                    }
                 }
                 result.onFailure { error ->
                     android.util.Log.e("RootTProxy", "Failed to update routing after network change", error)
                 }
-                if (!synchronized(networkTrackerLock) { selection.needsReset(change, link) }) return null
-                return apiClientProvider.current() to link
+                if (!synchronized(networkTrackerLock) { selection.needsReset(change, fingerprint) }) return null
+                return apiClientProvider.current() to fingerprint
             }
         }
         return null
+    }
+
+    private fun LinkProperties.toFingerprint(): RootLinkFingerprint {
+        val stacked = runCatching {
+            @Suppress("UNCHECKED_CAST")
+            (LinkProperties::class.java.getMethod("getStackedLinks").invoke(this) as? List<*>)
+                ?.filterIsInstance<LinkProperties>()
+                ?.mapNotNull { it.interfaceName }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+        val routeInterfaces = routes.mapNotNull { it.`interface` }.filter { it != interfaceName }
+        return RootLinkFingerprint(
+            interfaceName = interfaceName,
+            stackedInterfaces = (stacked + routeInterfaces).distinct(),
+            addresses = linkAddresses.mapNotNullTo(linkedSetOf()) { it.address?.hostAddress?.let { host -> "$host/${it.prefixLength}" } },
+            routes = routes.mapTo(linkedSetOf()) {
+                "${it.destination}:${it.gateway?.hostAddress.orEmpty()}:${it.`interface`.orEmpty()}"
+            },
+            dnsServers = dnsServers.mapNotNullTo(linkedSetOf()) { it.hostAddress }
+        )
     }
 
     private fun startSpeedUpdates() {

@@ -188,12 +188,14 @@ internal object CoreRequirements {
         return requirements
     }
 
-    fun forYaml(yaml: String): Map<String, Long> = try {
+    internal fun parseValidated(yaml: String): Pair<Map<*, *>, Map<String, Long>> = try {
         val explicit = read(yaml)
         val root = ConverterSupport.newYaml().load<Any>(yaml) as? Map<*, *> ?: CoreCapabilities.refuse()
-        explicit + derive(root)
+        root to (explicit + derive(root))
     } catch (error: org.mihomet.app.core.AppException) { throw error }
       catch (_: Exception) { CoreCapabilities.refuse() }
+
+    fun forYaml(yaml: String): Map<String, Long> = parseValidated(yaml).second
 
     private fun requireFeature(value: Boolean) { if (!value) CoreCapabilities.refuse() }
 }

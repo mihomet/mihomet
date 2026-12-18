@@ -1,7 +1,9 @@
 package org.mihomet.app.core.capabilities
 
+import android.os.Build
 import android.os.Process
 import android.system.Os
+import android.system.StructStat
 import org.mihomet.app.core.AppErrorCode
 import org.mihomet.app.data.api.MihomoApiClient
 import java.io.Closeable
@@ -14,7 +16,8 @@ internal class OwnedCoreExecutable private constructor(
     private val heldPath: String,
     private val selectedPath: String,
     val identity: String,
-    val sha256: String
+    val sha256: String,
+    private val metadataKey: String
 ) : Closeable {
     var report: CoreCapabilities.Report? = null
         private set
@@ -42,7 +45,11 @@ internal class OwnedCoreExecutable private constructor(
 
     fun verify() {
         val stat = Os.fstat(owner.fileDescriptor)
-        if ("${stat.st_dev}:${stat.st_ino}" != identity || digest(File(heldPath)) != sha256) {
+        if ("${stat.st_dev}:${stat.st_ino}" != identity) {
+            CoreCapabilities.refuse(AppErrorCode.CORE_EXECUTABLE_CHANGED)
+        }
+        val currentMeta = statMetadataKey(stat)
+        if (currentMeta != metadataKey && digest(File(heldPath)) != sha256) {
             CoreCapabilities.refuse(AppErrorCode.CORE_EXECUTABLE_CHANGED)
         }
     }
@@ -62,12 +69,26 @@ internal class OwnedCoreExecutable private constructor(
     override fun close() = owner.close()
 
     companion object {
+        @Volatile
+        private var cachedDigest: Pair<String, String>? = null
+
+        private fun statMetadataKey(stat: StructStat): String = buildString {
+            append(stat.st_dev).append(':').append(stat.st_ino).append(':').append(stat.st_size)
+                .append(':').append(stat.st_mtime).append(':').append(stat.st_ctime)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                append(':').append(stat.st_mtim.tv_nsec).append(':').append(stat.st_ctim.tv_nsec)
+            }
+        }
+
         fun open(libraryPath: String): OwnedCoreExecutable {
             val owner = android.os.ParcelFileDescriptor.open(File(libraryPath), android.os.ParcelFileDescriptor.MODE_READ_ONLY)
             return runCatching {
                 val path = "/proc/${Process.myPid()}/fd/${owner.fd}"
                 val stat = Os.fstat(owner.fileDescriptor)
-                OwnedCoreExecutable(owner, path, libraryPath, "${stat.st_dev}:${stat.st_ino}", digest(File(path)))
+                val metaKey = statMetadataKey(stat)
+                val hash = cachedDigest?.takeIf { it.first == metaKey }?.second
+                    ?: digest(File(path)).also { cachedDigest = metaKey to it }
+                OwnedCoreExecutable(owner, path, libraryPath, "${stat.st_dev}:${stat.st_ino}", hash, metaKey)
             }.onFailure { owner.close() }.getOrThrow()
         }
 

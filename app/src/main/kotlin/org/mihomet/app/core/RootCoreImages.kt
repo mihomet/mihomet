@@ -6,6 +6,7 @@ import org.mihomet.app.core.capabilities.OwnedRootExecutable
 import org.mihomet.app.core.update.CoreVersion
 import org.mihomet.app.core.update.CoreVersions
 import java.io.File
+import java.nio.file.Files
 
 /** A missing image can be provisioned. Unknown versions never authorize overwriting a nonempty image. */
 internal fun shouldCopyBundledCore(
@@ -45,8 +46,19 @@ internal class RootCoreImages(
         ?.singleOrNull()?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
         ?: throw AppException(AppErrorCode.CORE_DISCOVERY_FAILED)
 
+    private suspend fun bundledInfo(): Pair<String, CoreVersion> {
+        val key = bundledFileKey(bundled)
+        val cached = cachedBundledInfo?.takeIf { key != null && it.first == key }
+        if (cached != null) return cached.second
+        val version = CapabilityDiscovery.version(listOf(bundled.path, "-v"))
+        val digest = OwnedCoreExecutable.digest(bundled)
+        val info = digest to version
+        if (key != null) cachedBundledInfo = key to info
+        return info
+    }
+
     suspend fun versions(includeRoot: Boolean): CoreVersions = CoreVersions(
-        CapabilityDiscovery.version(listOf(bundled.path, "-v")),
+        bundledInfo().second,
         if (includeRoot && installedSize() > 0) OwnedRootExecutable.open(installed, execute).use {
             rootVersion(it.path).also { _ -> it.verify() }
         } else null
@@ -57,15 +69,14 @@ internal class RootCoreImages(
         if (execute("mkdir -p ${CoreConstants.ROOT_BIN_DIR} ${CoreConstants.ROOT_RUN_DIR}") == null) {
             throw AppException(AppErrorCode.CORE_ROOT_INSTALL_FAILED)
         }
-        val digest = OwnedCoreExecutable.digest(bundled)
+        val (digest, version) = bundledInfo()
         val size = installedSize()
-        val version = versions(includeRoot = false).bundled
         if (size > 0) {
             OwnedRootExecutable.open(installed, execute).use { existing ->
                 val same = existing.identity.substringAfterLast(':') == digest
                 val current = if (same) version else rootVersion(existing.path)
                 if (!shouldCopyBundledCore(current.toString(), version.toString(), size, bundled.length(), same)) {
-                    existing.verify()
+                    if (!same) existing.verify()
                     return block(existing) {}
                 }
             }
@@ -74,5 +85,15 @@ internal class RootCoreImages(
             image.verify(digest)
             block(image) { image.installUpdate(digest, version) {} }
         }
+    }
+
+    private companion object {
+        @Volatile
+        private var cachedBundledInfo: Pair<String, Pair<String, CoreVersion>>? = null
+
+        private fun bundledFileKey(file: File): String? = runCatching {
+            val attrs = Files.readAttributes(file.toPath(), "unix:dev,ino,size,lastModifiedTime,ctime")
+            "${file.canonicalPath}:${attrs["dev"]}:${attrs["ino"]}:${attrs["size"]}:${attrs["lastModifiedTime"]}:${attrs["ctime"]}"
+        }.getOrNull()
     }
 }

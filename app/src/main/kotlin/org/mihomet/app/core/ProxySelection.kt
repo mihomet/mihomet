@@ -1,6 +1,17 @@
 package org.mihomet.app.core
 
+import org.mihomet.app.core.config.primaryProxyGroupName
 import org.mihomet.app.data.api.ProxyGroupOrNode
+
+internal fun inferRootProxyGroup(proxies: Map<String, ProxyGroupOrNode>): ProxyGroupOrNode? {
+    val controllerRoot = primaryProxyGroupName(mapOf(
+        "proxy-groups" to proxies.filter { (name, proxy) -> name != "GLOBAL" && proxy.all != null }.map { (name, proxy) ->
+            mapOf("name" to name, "type" to proxy.type, "proxies" to proxy.all.orEmpty())
+        },
+        "proxies" to proxies.filterValues { it.all == null }.keys.map { mapOf("name" to it) }
+    ))
+    return proxies[controllerRoot] ?: proxies["GLOBAL"]
+}
 
 /** Returns true when [target] is a direct or nested member of [rootName]. */
 fun proxyTreeContains(

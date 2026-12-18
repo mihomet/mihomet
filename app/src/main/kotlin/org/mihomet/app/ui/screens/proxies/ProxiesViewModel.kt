@@ -128,6 +128,8 @@ class ProxiesViewModel(
                     prior.autoBalancerPreferDefault != settings.autoBalancerPreferDefault ||
                     prior.testUrl != settings.testUrl)) {
                     loadServers()
+                } else if (prior != null && prior.proxyMode != settings.proxyMode && ServiceState.isRunning.value) {
+                    syncLiveControllerStatus()
                 }
             }
         }
@@ -139,10 +141,15 @@ class ProxiesViewModel(
             }
         }
 
-        // Observe core running state to sync live status when core starts
+        // Observe core running state and screen visibility to sync live status.
         viewModelScope.launch {
-            ServiceState.isRunning.collect { running ->
-                if (running) {
+            var wasRunning = false
+            combine(ServiceState.isRunning, _uiState.subscriptionCount) { running, observers ->
+                running to (observers > 0)
+            }.distinctUntilChanged().collect { (running, visible) ->
+                val started = running && !wasRunning
+                wasRunning = running
+                if (running && (started || visible)) {
                     syncLiveControllerStatus()
                 }
             }

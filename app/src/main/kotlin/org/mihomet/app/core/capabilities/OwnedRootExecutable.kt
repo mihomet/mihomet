@@ -26,8 +26,8 @@ internal class OwnedRootExecutable private constructor(
             val command = probeCommand(path, 3, "-capabilities")
             report = CapabilityDiscovery.discover(listOf("su", "-c", command), 4000)
             requireNotNull(report).require(required)
+            verify()
         }
-        verify()
     }
 
     suspend fun checkConfig(yaml: String, directory: java.io.File) {

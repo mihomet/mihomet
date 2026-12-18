@@ -1,5 +1,21 @@
 package org.mihomet.app.core.root
 
+/**
+ * Stable routing-relevant snapshot of Android LinkProperties.
+ * Ignores volatile fields (tcpBufferSizes, MTU, route/address lifetimes, domains)
+ * so LTE/5G signal/buffer updates do not kill live connections or wipe observatory samples.
+ */
+internal data class RootLinkFingerprint(
+    val interfaceName: String?,
+    val stackedInterfaces: List<String>,
+    val addresses: Set<String>,
+    val routes: Set<String>,
+    val dnsServers: Set<String>
+) {
+    fun candidateInterfaces(): List<String> =
+        (listOfNotNull(interfaceName) + stackedInterfaces).distinct()
+}
+
 /** One registration, serialized by the network tracker lock. Each publication owns a distinct token. */
 internal class RootNetworkSelection<N : Any, L : Any> {
     class Change<N : Any>(val network: N?)

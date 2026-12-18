@@ -35,13 +35,15 @@ class FirewallManager {
         preferredInterface: String? = null
     ): Result<Unit> {
         val engine = detectEngine(engineType)
-        // dnsPort is accepted for API compatibility (RootTProxyService passes
-        // settings.dnsPort) but intentionally not forwarded: DNS interception is
-        // destination-port-53 based and protocol-agnostic, and the core answers
-        // through its own `dns.listen` socket, so the configured DNS port plays no
-        // role in the firewall rules (F06 — the parameter used to be dead there too).
-        return engine.setup(tproxyPort, perAppMode, appUids, ipv6Enabled, preferredInterface).also { result ->
-            activeEngine = if (result.isSuccess) engine else null
+        val first = engine.setup(tproxyPort, perAppMode, appUids, ipv6Enabled, preferredInterface, dnsPort)
+        if (first.isSuccess || engineType != FirewallEngineType.AUTO || engine !== nftablesEngine) {
+            activeEngine = if (first.isSuccess) engine else null
+            return first
+        }
+        // Fallback if nft binary exists but kernel lacks nft_tproxy / nft_nat / nft_redir.
+        nftablesEngine.teardown(ipv6Enabled)
+        return iptablesEngine.setup(tproxyPort, perAppMode, appUids, ipv6Enabled, preferredInterface, dnsPort).also { fallback ->
+            activeEngine = if (fallback.isSuccess) iptablesEngine else null
         }
     }
 
@@ -57,12 +59,15 @@ class FirewallManager {
     }
 
     /** Rebinds fwmark-666 core traffic to the current physical network table. */
-    fun refreshCoreRouting(ipv6Enabled: Boolean, preferredInterface: String? = null): Result<Unit> {
+    fun refreshCoreRouting(ipv6Enabled: Boolean, preferredInterface: String? = null): Result<Unit> =
+        refreshCoreRouting(ipv6Enabled, listOfNotNull(preferredInterface))
+
+    fun refreshCoreRouting(ipv6Enabled: Boolean, preferredInterfaces: List<String>): Result<Unit> {
         if (activeEngine == null) {
             return Result.failure(IllegalStateException("firewall is not active"))
         }
         return runCatching {
-            val defaultTable = DefaultTableProbe.detect(preferredInterface)
+            val defaultTable = DefaultTableProbe.detectAny(preferredInterfaces)
                 ?: error("No usable physical-network routing table is available")
             for (command in FirewallEngine.buildCoreRoutingRefreshCommands(ipv6Enabled, defaultTable)) {
                 val result = Shell.cmd(command).exec()

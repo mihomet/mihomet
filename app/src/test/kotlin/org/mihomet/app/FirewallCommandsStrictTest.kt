@@ -59,9 +59,10 @@ class FirewallCommandsStrictTest {
                 CoreConstants.TPROXY_MARK_IPV4,       // 20 — tproxy mark v4
                 CoreConstants.TPROXY_MARK_IPV6,       // 25 — tproxy mark v6
                 CoreConstants.POLICY_ROUTING_TABLE,   // 2025 — local routing table
-                CoreConstants.POLICY_RULE_PREF_MAIN,  // 100 — fwmark-666 rule pref
+                CoreConstants.POLICY_RULE_PREF_MAIN,  // 100 — fwmark-666 rule pref (and nft nat -100)
                 CoreConstants.POLICY_RULE_PREF_LOCAL, // 2025 — tproxy rule pref
-                CoreConstants.DEFAULT_TPROXY_PORT     // 7893 — tproxy port passed in these tests
+                CoreConstants.DEFAULT_TPROXY_PORT,    // 7893 — tproxy port passed in these tests
+                CoreConstants.DEFAULT_DNS_PORT        // 1053 — dns redirect port passed in these tests
             )
         )
         // Non-routing system values
@@ -96,13 +97,15 @@ class FirewallCommandsStrictTest {
         appUids: Set<Int> = emptySet(),
         ipv6Enabled: Boolean = true,
         tproxyPort: Int = CoreConstants.DEFAULT_TPROXY_PORT,
-        defaultTable: String = "wlan0"
+        defaultTable: String = "wlan0",
+        dnsPort: Int = CoreConstants.DEFAULT_DNS_PORT
     ): List<String> = IptablesEngine.buildSetupCommands(
         tproxyPort = tproxyPort,
         perAppMode = perAppMode,
         appUids = appUids,
         ipv6Enabled = ipv6Enabled,
-        defaultTable = defaultTable
+        defaultTable = defaultTable,
+        dnsPort = dnsPort
     )
 
     // ---------- packet-routing simulator ----------
@@ -149,6 +152,7 @@ class FirewallCommandsStrictTest {
     private val RX_UID_RETURN = Regex("^-m owner --uid-owner (\\d+) -j RETURN$")
     private val RX_PROTO_UID_MARK = Regex("^-p (tcp|udp) -m owner --uid-owner (\\d+) -j MARK --set-mark (\\d+)$")
     private val RX_PROTO_MARK = Regex("^-p (tcp|udp) -j MARK --set-mark (\\d+)$")
+    private val RX_PROTO_DPORT_ACCEPT = Regex("^-p (tcp|udp) --dport (\\d+) -j ACCEPT$")
     private val RX_BYPASS_UDP_DNS = Regex("^-d (\\S+) -p udp ! --dport (\\d+) -j ACCEPT$")
     private val RX_BYPASS_TCP_DNS = Regex("^-d (\\S+) -p tcp ! --dport (\\d+) -j ACCEPT$")
     private val RX_BYPASS_DEST = Regex("^-d (\\S+) -j ACCEPT$")
@@ -175,6 +179,13 @@ class FirewallCommandsStrictTest {
             if (rule == "-j MIHOMET_BYPASS") {
                 val bypass = chains.getValue("MIHOMET_BYPASS")
                 if (traverse(bypass, pkt, chains)) return true
+                continue
+            }
+            val protoDportAccept = RX_PROTO_DPORT_ACCEPT.matchEntire(rule)
+            if (protoDportAccept != null) {
+                if (pkt.proto == protoDportAccept.groupValues[1] &&
+                    pkt.dport == protoDportAccept.groupValues[2].toInt()
+                ) return true
                 continue
             }
             val protoUidMark = RX_PROTO_UID_MARK.matchEntire(rule)
@@ -378,15 +389,13 @@ class FirewallCommandsStrictTest {
         // mDNS (udp 5353) to a private destination is NOT DNS — must stay bypassed
         assertDirect(pkt("udp", 1234, "192.168.1.5", dport = 5353), cmds, "iptables")
 
-        // but DNS to those ranges must stay interceptable (marked for tproxy) —
-        // for BOTH protocols (F06: tcp:53 used to slip through the bypass)
-        assertTproxy(pkt("udp", 1234, "192.168.1.5", dport = 53), cmds, "iptables", CoreConstants.TPROXY_MARK_IPV4)
-        assertTproxy(pkt("udp", 1234, "10.0.0.1", dport = 53), cmds, "iptables", CoreConstants.TPROXY_MARK_IPV4)
-        assertTproxy(pkt("udp", 1234, "127.0.0.1", dport = 53), cmds, "iptables", CoreConstants.TPROXY_MARK_IPV4)
-        assertTproxy(pkt("udp", 1234, "172.16.0.1", dport = 53), cmds, "iptables", CoreConstants.TPROXY_MARK_IPV4)
-        assertTproxy(pkt("tcp", 1234, "192.168.1.1", dport = 53), cmds, "iptables", CoreConstants.TPROXY_MARK_IPV4)
-        assertTproxy(pkt("tcp", 1234, "10.0.0.1", dport = 53), cmds, "iptables", CoreConstants.TPROXY_MARK_IPV4)
-        assertTproxy(pkt("tcp", 1234, "127.0.0.1", dport = 53), cmds, "iptables", CoreConstants.TPROXY_MARK_IPV4)
+        // IPv4 DNS (port 53) skips mangle TProxy marking and is redirected via nat OUTPUT (MIHOMET_DNS).
+        assertDirect(pkt("udp", 1234, "192.168.1.5", dport = 53), cmds, "iptables")
+        assertDirect(pkt("tcp", 1234, "10.0.0.1", dport = 53), cmds, "iptables")
+        assertDirect(pkt("udp", 1234, "8.8.8.8", dport = 53), cmds, "iptables")
+        val dnsNat = cmds.filter { it.startsWith("iptables -t nat -A MIHOMET_DNS ") }
+        assertTrue(dnsNat.contains("iptables -t nat -A MIHOMET_DNS -p udp --dport 53 -j REDIRECT --to-ports ${CoreConstants.DEFAULT_DNS_PORT}"))
+        assertTrue(dnsNat.contains("iptables -t nat -A MIHOMET_DNS -p tcp --dport 53 -j REDIRECT --to-ports ${CoreConstants.DEFAULT_DNS_PORT}"))
     }
 
     @Test
@@ -435,7 +444,12 @@ class FirewallCommandsStrictTest {
 
     @Test
     fun `iptables prerouting tproxies the marked packets per family`() {
-        val on = iptablesSetup(ipv6Enabled = true).joinToString("\n")
+        val cmds = iptablesSetup(ipv6Enabled = true)
+        val on = cmds.joinToString("\n")
+        val pre4 = chainRules(cmds, "iptables", "MIHOMET_PREROUTING")
+        val pre6 = chainRules(cmds, "ip6tables", "MIHOMET_PREROUTING")
+        assertEquals("! -i lo -j ACCEPT", pre4.first())
+        assertEquals("! -i lo -j ACCEPT", pre6.first())
         assertTrue(
             on.contains("iptables -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-ip 127.0.0.1 --on-port ${CoreConstants.DEFAULT_TPROXY_PORT} --tproxy-mark ${CoreConstants.TPROXY_MARK_IPV4}")
         )
@@ -499,8 +513,8 @@ class FirewallCommandsStrictTest {
 
         assertTproxy(pkt("tcp", 1234, "1.2.3.4"), cmds, "iptables", CoreConstants.TPROXY_MARK_IPV4)
         assertTproxy(pkt("udp", 1234, "8.8.8.8"), cmds, "iptables", CoreConstants.TPROXY_MARK_IPV4)
-        // DNS to private ranges is still hijacked, non-DNS private stays bypassed
-        assertTproxy(pkt("udp", 1234, "192.168.1.1", dport = 53), cmds, "iptables", CoreConstants.TPROXY_MARK_IPV4)
+        // IPv4 DNS goes to MIHOMET_DNS (nat REDIRECT), non-DNS private stays bypassed
+        assertDirect(pkt("udp", 1234, "192.168.1.1", dport = 53), cmds, "iptables")
         assertDirect(pkt("tcp", 1234, "192.168.1.5"), cmds, "iptables")
 
         val output = chainRules(cmds, "iptables", "MIHOMET_OUTPUT")
@@ -648,6 +662,11 @@ class FirewallCommandsStrictTest {
             assertTrue(teardown.contains("$tool -t mangle -D PREROUTING -p udp -j MIHOMET_PREROUTING 2>/dev/null || true"))
         }
         assertTrue(teardown.contains("ip6tables -D OUTPUT -m mark ! --mark ${CoreConstants.CORE_ROUTING_MARK} -j DROP 2>/dev/null || true"))
+        assertTrue(teardown.contains("ip6tables -D OUTPUT ! -d ::1 -m mark ! --mark ${CoreConstants.CORE_ROUTING_MARK} -p tcp -j REJECT --reject-with tcp-reset 2>/dev/null || true"))
+        assertTrue(teardown.contains("iptables -t nat -D OUTPUT -p udp --dport 53 -j MIHOMET_DNS 2>/dev/null || true"))
+        assertTrue(teardown.contains("iptables -t nat -D OUTPUT -p tcp --dport 53 -j MIHOMET_DNS 2>/dev/null || true"))
+        assertTrue(teardown.contains("iptables -t nat -F MIHOMET_DNS 2>/dev/null || true"))
+        assertTrue(teardown.contains("iptables -t nat -X MIHOMET_DNS 2>/dev/null || true"))
         // stale-rule purge and local route cleanup, both families
         assertTrue(joined.contains("while ip rule del pref ${CoreConstants.POLICY_RULE_PREF_MAIN}"))
         assertTrue(joined.contains("while ip -6 rule del pref ${CoreConstants.POLICY_RULE_PREF_MAIN}"))
@@ -786,11 +805,16 @@ class FirewallCommandsStrictTest {
             appUids = emptySet(),
             ipv6Enabled = false
         ).filter { !it.mandatory }.map { it.cmd }
-        assertEquals(3, off.size)
+        assertEquals(4, off.size)
         assertTrue(off.any { it.contains("/proc/sys/net/ipv4/conf/all/rp_filter") })
         assertTrue(off.any { it.contains("/proc/sys/net/ipv4/conf/default/rp_filter") })
+        val dropRule = "ip6tables -I OUTPUT 1 -m mark ! --mark ${CoreConstants.CORE_ROUTING_MARK} -j DROP 2>/dev/null || true"
+        val rstRule = "ip6tables -I OUTPUT 1 ! -d ::1 -m mark ! --mark ${CoreConstants.CORE_ROUTING_MARK} -p tcp -j REJECT --reject-with tcp-reset 2>/dev/null || true"
+        assertTrue(off.contains(dropRule))
+        assertTrue(off.contains(rstRule))
         assertTrue(
-            off.contains("ip6tables -I OUTPUT 1 -m mark ! --mark ${CoreConstants.CORE_ROUTING_MARK} -j DROP 2>/dev/null || true")
+            "tcp-reset rule must be inserted after DROP so -I OUTPUT 1 places it above DROP",
+            off.indexOf(dropRule) < off.indexOf(rstRule)
         )
 
         val on = IptablesEngine.buildSetupSpecs(
@@ -883,14 +907,17 @@ class FirewallCommandsStrictTest {
         assertEquals("meta mark ${CoreConstants.CORE_ROUTING_MARK} accept", output[1])
         assertEquals("meta skuid 0 meta skgid 3005 accept", output[2])
         assertEquals("jump bypass", output[3])
+        // IPv4 DNS port-53 bypasses mangle tproxy so nat OUTPUT (dns_output) redirects it to dns.listen
+        assertEquals("meta nfproto ipv4 udp dport 53 accept", output[4])
+        assertEquals("meta nfproto ipv4 tcp dport 53 accept", output[5])
         // family-specific marking: v4 -> 20, v6 -> 25 (the ip -6 rules wait for 25)
         assertEquals(
             "meta nfproto ipv4 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV4}",
-            output[4]
+            output[6]
         )
         assertEquals(
             "meta nfproto ipv6 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV6}",
-            output[5]
+            output[7]
         )
         assertFalse(
             "ipv6 must never be marked with the ipv4 tproxy mark",
@@ -913,8 +940,9 @@ class FirewallCommandsStrictTest {
         )
         val prerouting = nftChain(script, "prerouting")
 
-        assertEquals("meta mark ${CoreConstants.CORE_ROUTING_MARK} accept", prerouting[1])
-        assertEquals("jump bypass", prerouting[2])
+        assertEquals("iifname != \"lo\" accept", prerouting[1])
+        assertEquals("meta mark ${CoreConstants.CORE_ROUTING_MARK} accept", prerouting[2])
+        assertEquals("jump bypass", prerouting[3])
         assertTrue(
             prerouting.contains("meta nfproto ipv4 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV4} tproxy ip to 127.0.0.1:${CoreConstants.DEFAULT_TPROXY_PORT} accept")
         )
@@ -1019,6 +1047,62 @@ class FirewallCommandsStrictTest {
             )
             assertNoForeignNumbers(script, "nftables script (ipv6Enabled=$ipv6)")
         }
+    }
+
+    @Test
+    fun `dns nat redirect bypasses core and respects per-app mode in both engines`() {
+        val customDnsPort = 1054
+        val nftWhitelist = NftablesEngine.buildNftScript(
+            CoreConstants.DEFAULT_TPROXY_PORT, PerAppMode.WHITELIST, setOf(10100), ipv6Enabled = false, dnsPort = customDnsPort
+        )
+        val dnsWhitelist = nftChain(nftWhitelist, "dns_output")
+        assertTrue(dnsWhitelist.contains("meta mark ${CoreConstants.CORE_ROUTING_MARK} accept"))
+        assertTrue(dnsWhitelist.contains("meta skuid 0 meta skgid 3005 accept"))
+        assertTrue(dnsWhitelist.contains("ip daddr 127.0.0.0/8 accept"))
+        assertTrue(dnsWhitelist.contains("meta skuid != { 10100 } return"))
+        assertTrue(dnsWhitelist.contains("meta nfproto ipv4 udp dport 53 redirect to :$customDnsPort"))
+        assertTrue(dnsWhitelist.contains("meta nfproto ipv4 tcp dport 53 redirect to :$customDnsPort"))
+
+        val dnsBlacklist = nftChain(
+            NftablesEngine.buildNftScript(
+                CoreConstants.DEFAULT_TPROXY_PORT, PerAppMode.BLACKLIST, setOf(10200), ipv6Enabled = false, dnsPort = customDnsPort
+            ),
+            "dns_output"
+        )
+        assertTrue(dnsBlacklist.contains("meta skuid { 10200 } return"))
+        assertTrue(dnsBlacklist.contains("meta nfproto ipv4 udp dport 53 redirect to :$customDnsPort"))
+
+        val dnsAll = nftChain(
+            NftablesEngine.buildNftScript(
+                CoreConstants.DEFAULT_TPROXY_PORT, PerAppMode.ALL, emptySet(), ipv6Enabled = false
+            ),
+            "dns_output"
+        )
+        assertFalse(dnsAll.any { it.contains("skuid != {") || it.contains("skuid {") })
+        assertTrue(dnsAll.contains("meta nfproto ipv4 udp dport 53 redirect to :${CoreConstants.DEFAULT_DNS_PORT}"))
+
+        val iptAll = iptablesSetup(perAppMode = PerAppMode.ALL, ipv6Enabled = false, dnsPort = customDnsPort)
+        assertTrue(iptAll.contains("iptables -t nat -A MIHOMET_DNS -m mark --mark ${CoreConstants.CORE_ROUTING_MARK} -j ACCEPT"))
+        assertTrue(iptAll.contains("iptables -t nat -A MIHOMET_DNS -m owner --uid-owner 0 --gid-owner 3005 -j ACCEPT"))
+        assertTrue(iptAll.contains("iptables -t nat -A MIHOMET_DNS -d 127.0.0.0/8 -j ACCEPT"))
+        assertTrue(iptAll.contains("iptables -t nat -A MIHOMET_DNS -p udp --dport 53 -j REDIRECT --to-ports $customDnsPort"))
+        assertTrue(iptAll.contains("iptables -t nat -A MIHOMET_DNS -p tcp --dport 53 -j REDIRECT --to-ports $customDnsPort"))
+
+        val iptWhitelist = iptablesSetup(perAppMode = PerAppMode.WHITELIST, appUids = setOf(10100), ipv6Enabled = false, dnsPort = customDnsPort)
+        assertTrue(iptWhitelist.contains("iptables -t nat -A MIHOMET_DNS -p udp --dport 53 -m owner --uid-owner 10100 -j REDIRECT --to-ports $customDnsPort"))
+        assertTrue(iptWhitelist.contains("iptables -t nat -A MIHOMET_DNS -j ACCEPT"))
+        assertFalse(iptWhitelist.contains("iptables -t nat -A MIHOMET_DNS -p udp --dport 53 -j REDIRECT --to-ports $customDnsPort"))
+
+        val iptBlacklist = iptablesSetup(perAppMode = PerAppMode.BLACKLIST, appUids = setOf(10200), ipv6Enabled = false, dnsPort = customDnsPort)
+        assertTrue(iptBlacklist.contains("iptables -t nat -A MIHOMET_DNS -m owner --uid-owner 10200 -j ACCEPT"))
+        assertTrue(iptBlacklist.contains("iptables -t nat -A MIHOMET_DNS -p udp --dport 53 -j REDIRECT --to-ports $customDnsPort"))
+
+        val teardown = IptablesEngine.buildTeardownCommands()
+        assertTrue(teardown.contains("iptables -t nat -D OUTPUT -p udp --dport 53 -j MIHOMET_DNS 2>/dev/null || true"))
+        assertTrue(teardown.contains("iptables -t nat -D OUTPUT -p tcp --dport 53 -j MIHOMET_DNS 2>/dev/null || true"))
+        assertTrue(teardown.contains("iptables -t nat -F MIHOMET_DNS 2>/dev/null || true"))
+        assertTrue(teardown.contains("iptables -t nat -X MIHOMET_DNS 2>/dev/null || true"))
+        assertTrue(teardown.contains("ip6tables -D OUTPUT ! -d ::1 -m mark ! --mark ${CoreConstants.CORE_ROUTING_MARK} -p tcp -j REJECT --reject-with tcp-reset 2>/dev/null || true"))
     }
 
     @Test

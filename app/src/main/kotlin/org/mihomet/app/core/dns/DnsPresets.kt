@@ -47,7 +47,7 @@ object DnsPresets {
     val BOOTSTRAP_RU_PLAIN = listOf(YANDEX_PLAIN_1, YANDEX_PLAIN_2)
 
     /** Default main `nameserver` when the user has not chosen a custom DNS. */
-    val DEFAULT_NAMESERVER = listOf(YANDEX_PLAIN_1)
+    val DEFAULT_NAMESERVER = BOOTSTRAP_RU_PLAIN
 
     val ALL = listOf(
         // PLAINTEXT_RU — reachable from Russia directly (plain UDP 53)

@@ -242,9 +242,10 @@ fun ProxiesScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 104.dp)
                 ) {
+                    val activeGroupSelection = state.groups.firstOrNull { it.name == state.selectedGroupName }?.selectedNode
                     items(sortedServers, key = { node -> node.name }) { node ->
                         val isSelected = node.name == state.selectedNodeName ||
-                            (node.isAutoSelect && proxyGroupContains(state.groups, node.name, state.selectedNodeName))
+                            (node.isAutoSelect && activeGroupSelection == node.name)
 
                         ExpressiveServerNodeCard(
                             node = node,

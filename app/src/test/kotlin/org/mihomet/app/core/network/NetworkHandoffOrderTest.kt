@@ -1,13 +1,33 @@
 package org.mihomet.app.core.network
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mihomet.app.core.root.RootLinkFingerprint
 import org.mihomet.app.core.root.RootNetworkSelection
 
 class NetworkHandoffOrderTest {
     private val state = RootNetworkSelection<String, String>()
+    private val fingerprintState = RootNetworkSelection<String, RootLinkFingerprint>()
+
+    @Test fun volatileLinkMetadataChangesDoNotTriggerResetWhileRealRouteChangesDo() {
+        val initial = RootLinkFingerprint(
+            interfaceName = "rmnet_data0",
+            stackedInterfaces = listOf("v4-rmnet_data0"),
+            addresses = setOf("192.0.0.4/32"),
+            routes = setOf("0.0.0.0/0::v4-rmnet_data0"),
+            dnsServers = setOf("10.0.0.1")
+        )
+        val sameRouting = initial.copy()
+        fingerprintState.markReset(checkNotNull(fingerprintState.publish("cell", initial)), initial)
+        assertFalse(fingerprintState.needsReset(checkNotNull(fingerprintState.publish("cell", sameRouting)), sameRouting))
+        assertEquals(listOf("rmnet_data0", "v4-rmnet_data0"), initial.candidateInterfaces())
+
+        val changedAddress = initial.copy(addresses = setOf("192.0.0.8/32"))
+        assertTrue(fingerprintState.needsReset(checkNotNull(fingerprintState.publish("cell", changedAddress)), changedAddress))
+    }
 
     @Test fun returnBeforeWorkerRunsInvalidatesThePreviousReset() {
         state.markReset(checkNotNull(state.publish("A")), "wifi")
