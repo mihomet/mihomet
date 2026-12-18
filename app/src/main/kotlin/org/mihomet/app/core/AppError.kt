@@ -15,6 +15,17 @@ enum class AppErrorCode(
     /** strings.xml key backing this code — asserted to exist in BOTH locales by AppErrorResourcesTest. */
     val resKeyName: String
 ) {
+    CORE_ROUTES_INVALID("core_routes_invalid"),
+    CORE_ROOT_UNAVAILABLE("core_root_unavailable"),
+    CORE_ROOT_INSTALL_FAILED("core_root_install_failed"),
+    CORE_ROOT_PORT_CONFLICT("core_root_port_conflict"),
+    CORE_PROFILE_REJECTED("core_profile_rejected"),
+    CORE_REQUIREMENTS_INVALID("core_requirements_invalid"),
+    CORE_CAPABILITY_MISSING("core_capability_missing"),
+    CORE_DISCOVERY_INVALID("core_discovery_invalid"),
+    CORE_DISCOVERY_FAILED("core_discovery_failed"),
+    CORE_EXECUTABLE_CHANGED("core_executable_changed"),
+    CORE_IDENTITY_MISMATCH("core_identity_mismatch"),
     CORE_UPDATE_INCOMPATIBLE("settings_core_incompatible"),
     IMPORT_NO_COMPATIBLE_CONFIG("profiles_invalid_result"),
     IMPORT_FAILED("conversion_report_failed"),
@@ -93,6 +104,17 @@ fun AppException.withConversionContext(
 
 /** Resource id for a code; args are formatted by the caller via Context.getString(res, *args). */
 fun AppErrorCode.stringRes(): Int = when (this) {
+    AppErrorCode.CORE_ROUTES_INVALID -> R.string.core_routes_invalid
+    AppErrorCode.CORE_ROOT_UNAVAILABLE -> R.string.core_root_unavailable
+    AppErrorCode.CORE_ROOT_INSTALL_FAILED -> R.string.core_root_install_failed
+    AppErrorCode.CORE_ROOT_PORT_CONFLICT -> R.string.core_root_port_conflict
+    AppErrorCode.CORE_PROFILE_REJECTED -> R.string.core_profile_rejected
+    AppErrorCode.CORE_REQUIREMENTS_INVALID -> R.string.core_requirements_invalid
+    AppErrorCode.CORE_CAPABILITY_MISSING -> R.string.core_capability_missing
+    AppErrorCode.CORE_DISCOVERY_INVALID -> R.string.core_discovery_invalid
+    AppErrorCode.CORE_DISCOVERY_FAILED -> R.string.core_discovery_failed
+    AppErrorCode.CORE_EXECUTABLE_CHANGED -> R.string.core_executable_changed
+    AppErrorCode.CORE_IDENTITY_MISMATCH -> R.string.core_identity_mismatch
     AppErrorCode.CORE_UPDATE_INCOMPATIBLE -> R.string.settings_core_incompatible
     AppErrorCode.IMPORT_NO_COMPATIBLE_CONFIG -> R.string.profiles_invalid_result
     AppErrorCode.IMPORT_FAILED -> R.string.conversion_report_failed

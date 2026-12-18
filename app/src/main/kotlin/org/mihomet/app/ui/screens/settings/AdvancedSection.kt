@@ -516,7 +516,14 @@ internal fun AdvancedSection(
             ) {
                 Column {
                     Text(stringResource(R.string.settings_core), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(stringResource(R.string.settings_core_version, state.coreVersion), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (!state.coreVersionVerified) stringResource(R.string.settings_core_version_unknown)
+                        else stringResource(if (state.isCoreRunning) R.string.settings_core_running else R.string.settings_core_bundled, state.coreVersion),
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    state.installedRootVersion?.let { version ->
+                        Text(stringResource(R.string.settings_core_installed_root, version), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 FilledTonalButton(
                     onClick = {
@@ -545,7 +552,7 @@ internal fun AdvancedSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            if (state.latestRelease != null && state.latestRelease?.tag_name != state.coreVersion) {
+            if (state.latestRelease != null && !state.isCoreReinstall) {
                 Button(
                     onClick = {
                         AppHaptics.perform(context, HapticType.CLICK, view)

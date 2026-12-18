@@ -54,7 +54,7 @@
     <string name="nav_logs">Журнал</string>
     <string name="nav_settings">Настройки</string>
     <string name="nav_yaml_editor">Редактор YAML</string>
-    <string name="nav_site_rules">Правила для сайтов</string>
+    <string name="nav_site_rules">Правила маршрутизации</string>
 
     <!-- Dashboard -->
     <string name="dashboard_mode_root_tproxy">Root TProxy</string>
@@ -106,6 +106,9 @@
     <string name="sort_default">По порядку</string>
     <string name="sort_by_ping">По задержке</string>
     <string name="sort_by_name">По имени</string>
+    <string name="proxies_status_switch_failed">Не удалось подтвердить смену сервера. Попробуйте выбрать сервер ещё раз.</string>
+    <string name="proxies_status_close_failed">Сервер выбран, но старые соединения могут остаться на прежнем сервере. Переподключитесь.</string>
+    <string name="proxies_status_save_failed">Не удалось сохранить выбор сервера.</string>
     <string name="proxies_status_test_done">%1$s тест завершен (лучший: %2$s ms)</string>
     <string name="proxies_status_unavailable">%1$s: серверы недоступны</string>
     <string name="proxies_status_ping_done">%1$s пинг завершен</string>
@@ -125,7 +128,7 @@
     <string name="profile_patch_title">Override-патч</string>
     <string name="profile_patch_hint">YAML-фрагмент (глубоко встраивается в runtime-конфиг)</string>
     <string name="profile_patch_saved">Override-патч сохранён</string>
-    <string name="profile_patch_invalid">Ошибка YAML: %1$s</string>
+    <string name="profile_patch_invalid">Некорректный YAML в переопределениях профиля.</string>
     <string name="profile_patch_not_map">Патч должен быть YAML-отображением (ключ: значение), а не скаляром или списком</string>
     <string name="profiles_add_title">Добавить подписку</string>
     <string name="profiles_type_url">Ссылка (URL)</string>
@@ -225,7 +228,7 @@
     <string name="settings_proxy_mode">Режим проксирования</string>
     <string name="settings_app_exclusions">Исключения приложений</string>
     <string name="settings_app_exclusions_desc">Выбрать приложения в обход прокси (банки, Госуслуги)</string>
-    <string name="settings_site_rules_desc">Домены, которые всегда идут напрямую, минуя прокси</string>
+    <string name="settings_site_rules_desc">Выбрать сервер или цепочку для сайта или приложения</string>
     <string name="settings_notifications">Уведомления</string>
     <string name="settings_speed_notification">Скорость в уведомлении</string>
     <string name="settings_speed_notification_desc">Отображать текущую скорость передачи данных</string>
@@ -258,6 +261,8 @@
     <string name="settings_ipv6">Поддержка IPv6</string>
     <string name="settings_autostart">Автозапуск при включении</string>
     <string name="settings_autostart_desc">Запускать прокси автоматически после загрузки устройства (в последнем запущенном режиме)</string>
+    <string name="settings_root_persistent">Не выгружать Root TProxy</string>
+    <string name="settings_root_persistent_desc">Помощник root-режима: foreground-сервис, запуск после перезагрузки и исключение из энергосбережения. На некоторых прошивках всё равно нужно отдельно разрешить автозапуск.</string>
     <string name="settings_tun_stack">Стек TUN</string>
     <string name="settings_tun_stack_desc">Текущее значение: %1$s</string>
     <string name="settings_tun_mtu">MTU TUN-интерфейса</string>
@@ -352,7 +357,7 @@
     <string name="settings_update_up_to_date">У вас установлена актуальная версия ядра (%1$s)</string>
     <string name="settings_check_error">Ошибка проверки: %1$s</string>
     <string name="settings_downloading">Загрузка и установка...</string>
-    <string name="settings_update_success">Ядро успешно обновлено до %1$s!</string>
+    <string name="settings_update_success">Ядро %1$s установлено для root. Работающая версия показана отдельно.</string>
     <string name="settings_update_error">Ошибка обновления: %1$s</string>
 
     <!-- Routing / app exclusions -->
@@ -367,8 +372,8 @@
     <string name="routing_selected_count">Выбрано: %1$d из %2$d</string>
     <string name="routing_system_apps">Системные</string>
     <string name="routing_reset">Сброс</string>
-    <string name="routing_user_rules_desc">Домены из этого списка всегда идут напрямую, минуя прокси — важнее правил подписки. Добавьте голый TLD (например ru), чтобы пустить всю зону напрямую. Работает в режиме «Умный»; режим «Все сайты» правила игнорирует.</string>
-    <string name="routing_user_rules_add_hint">example.com или ru</string>
+    <string name="routing_user_rules_desc">В режиме «Умный» срабатывает первое совпадение. Ниже по приоритету идут общие прямые домены, затем правила профиля. После изменений переподключитесь.</string>
+    <string name="routing_user_rules_add_hint">Домен или зона</string>
     <string name="routing_user_rules_add">Добавить</string>
     <string name="routing_user_rules_invalid">Некорректный домен</string>
     <string name="routing_user_rules_empty">Пока нет доменов</string>
@@ -412,9 +417,17 @@
 
     <!-- Виджет на рабочем столе -->
     <string name="widget_status_on">Вкл</string>
+    <string name="widget_status_connecting">Включение…</string>
+    <string name="widget_status_disconnecting">Отключение…</string>
+    <string name="widget_status_connecting_short">Пуск…</string>
+    <string name="widget_status_disconnecting_short">Стоп…</string>
+    <string name="widget_mode_root_short">Root</string>
     <string name="widget_status_off">Выкл</string>
+    <string name="widget_description">Подключение Mihomet, состояние соединения и режим VPN или Root TProxy.</string>
+    <string name="widget_connect">Подключить</string>
+    <string name="widget_accessibility">%1$s, %2$s, %3$s. %4$s</string>
     <string name="widget_mode_vpn">VPN</string>
-    <string name="widget_mode_root">Root</string>
+    <string name="widget_mode_root">Root TProxy</string>
 
     <!-- VPN service notifications -->
     <string name="vpn_channel_name">Mihomet VPN Service</string>
@@ -436,7 +449,10 @@
     <string name="root_notification_starting">Запуск Root TProxy...</string>
     <string name="root_running">Подключено (%1$s)</string>
     <string name="root_error">Ошибка: %1$s</string>
-    <string name="root_error_timeout">Ядро не ответило за 15 секунд</string>
+    <string name="core_root_unavailable">Нет доступа к root. Предоставьте приложению root-права или выберите режим VPN.</string>
+    <string name="core_root_install_failed">Не удалось установить ядро для режима Root. Проверьте свободное место и права на запись.</string>
+    <string name="core_root_port_conflict">Укажите в настройках разные допустимые порты для TProxy, DNS и контроллера.</string>
+    <string name="root_error_timeout">Недоступен контроллер ядра или обязательный TCP- или UDP-порт TProxy.</string>
     <string name="root_last_good_used">Профиль повреждён — работает последняя рабочая конфигурация (%1$s)</string>
     <string name="profiles_subscription_undecryptable">Не удалось расшифровать данные подписки — ключ шифрования недоступен или был заменён. Добавьте подписку заново.</string>
     <string name="profiles_encrypt_failed">Не удалось зашифровать данные подписки — ключ недоступен</string>
@@ -511,6 +527,7 @@
     <string name="conv_xray_transport">Это сочетание протокола и транспорта не поддерживается ядром: %1$s</string>
     <string name="conv_xray_field">Настройка не переносится и была пропущена: %1$s</string>
     <string name="conv_xray_rule">Правило нельзя сохранить точно; оно пропущено целиком: %1$s</string>
+    <string name="conv_blocked_rule">Цель правила недоступна. Трафик по этому правилу будет заблокирован (%1$s).</string>
     <string name="conv_xray_reference">Неразрешимая ссылка удалена: %1$s</string>
     <string name="conv_xray_cycle">Циклическая зависимость прокси удалена: %1$s</string>
     <string name="conv_xray_balancer">Стратегия балансировщика заменена приближением Mihomo: %1$s</string>
@@ -520,7 +537,7 @@
     <string name="conversion_report_nodes">Импортировано узлов: %1$d из %2$d</string>
     <string name="conversion_report_rules">Сохранено правил выбранной конфигурации: %1$d из %2$d</string>
     <string name="conversion_report_alternative_rules">Не объединено правил альтернативных конфигураций: %1$d</string>
-    <string name="conversion_report_duplicates">Объединено одинаковых подключений: %1$d</string>
+    <string name="conversion_report_duplicates">Повторяющихся подключений: %1$d</string>
     <string name="conversion_report_complete">Все поддерживаемые настройки сохранены</string>
     <string name="conversion_report_warning_count">Замечаний при конвертации: %1$d</string>
     <string name="profile_auto_update_note">Android может отложить фоновое обновление для экономии заряда.</string>
@@ -540,11 +557,68 @@
     <string name="diagnostic_share">Поделиться отчётом</string>
     <string name="diagnostic_export_failed">Не удалось экспортировать отчёт. Попробуйте ещё раз.</string>
     <string name="diagnostic_detail_omitted">[скрыто]</string>
-    <string name="diagnostic_export_source">Экспортировать исходник</string>
-    <string name="diagnostic_source_title">Экспортировать чувствительные данные?</string>
-    <string name="diagnostic_source_warning">Исходник может содержать ссылки подписок, учётные данные, токены доступа, адреса узлов и другие чувствительные настройки. Передавайте его только доверенному человеку.</string>
-    <string name="diagnostic_source_confirm">Экспортировать исходник</string>
-    <string name="diagnostic_source_cancel">Отмена</string>
+    <string name="diagnostic_export_source">Экспортировать обезличенный исходник</string>
+    <string name="diagnostic_source_omitted">Исходник скрыт: неподдерживаемый или неверный формат.</string>
     <string name="conversion_report_unavailable">Для этого импорта нет подробного отчёта. Отсутствие потерь не подтверждено.</string>
     <string name="settings_core_incompatible">Ядро несовместимо с этой версией клиента или не прошло изолированную проверку совместимости. Установленное ядро не заменено.</string>
+    <string name="root_notification_waiting_network">Ожидание сети…</string>
+    <string name="root_error_no_network">Нет активного подключения Wi-Fi или мобильной сети</string>
+    <string name="logs_export_privacy">При копировании и отправке журнал содержит сводку событий. Подробности сообщений скрыты для защиты данных.</string>
+    <string name="core_requirements_invalid">Профиль запрашивает неверный или неподдерживаемый контракт возможностей ядра. Подключение отклонено.</string>
+    <string name="core_capability_missing">Выбранное ядро не поддерживает точные возможности, необходимые этому профилю. Обновите ядро до совместимого или выберите другой профиль.</string>
+    <string name="core_discovery_invalid">Выбранное ядро вернуло неверный отчёт о возможностях. Безопасный запуск этого профиля невозможен.</string>
+    <string name="core_discovery_failed">Выбранное ядро не подтвердило возможности в установленных пределах безопасности. Профиль отклонён.</string>
+    <string name="core_executable_changed">Выбранное ядро изменилось во время проверки допуска. Повторите подключение.</string>
+    <string name="core_identity_mismatch">Не удалось связать запущенное ядро с проверенным исполняемым файлом. Подключение отклонено.</string>
+    <string name="core_profile_rejected">Проверенное ядро отклонило профиль с новыми возможностями при проверке. Проверьте настройки профиля; подключение не запущено.</string>
+    <string name="conv_native_contract_rejected">Контракт возможностей отклонён в %1$s. Проверьте требования к ядру, параметры наблюдения, costs, fallback и идентификаторы узлов.</string>
+    <string name="core_handoff_cancelled">Смена режима отменена. Активное подключение сохранялось до допуска целевой конфигурации.</string>
+    <string name="core_routes_invalid">Не удалось прочитать правила. Проверьте их в настройках маршрутизации.</string>
+    <string name="route_new">Добавить правило</string>
+    <string name="route_edit">Изменить правило</string>
+    <string name="route_direct_all">Прямые домены для всех профилей</string>
+    <string name="route_direct">Напрямую</string>
+    <string name="route_block">Заблокировать</string>
+    <string name="route_suffix">Домен и поддомены</string>
+    <string name="route_exact">Только этот домен</string>
+    <string name="route_app">Приложение</string>
+    <string name="route_all">Весь остальной трафик</string>
+    <string name="route_server">Сервер</string>
+    <string name="route_group">Группа или балансировщик</string>
+    <string name="route_chain">Цепочка серверов</string>
+    <string name="route_match">Трафик</string>
+    <string name="route_target">Куда направить</string>
+    <string name="route_hops">Добавьте хотя бы два разных сервера по порядку от входа до выхода. Серверы с заданным промежуточным узлом скрыты.</string>
+    <string name="route_pick_server">Выбрать сервер</string>
+    <string name="route_pick_group">Выбрать группу</string>
+    <string name="route_pick_app">Выбрать приложение</string>
+    <string name="route_add_hop">Добавить сервер</string>
+    <string name="route_move_up">Поднять выше</string>
+    <string name="route_move_down">Опустить ниже</string>
+    <string name="route_enabled">Включить правило</string>
+    <string name="route_search">Поиск по названию</string>
+    <string name="route_unavailable">Маршрут недоступен в профиле. Трафик по этому правилу будет заблокирован, пока вы не измените или не отключите правило.</string>
+    <string name="route_app_missing">Приложение недоступно. Правило не действует.</string>
+    <string name="route_app_excluded">Приложение идёт в обход туннеля. Проверьте исключения приложений.</string>
+    <string name="route_shared_uid">Android не различает трафик этих приложений. Правило также действует на %1$s.</string>
+    <string name="route_mode_hint">Чтобы правила работали, выберите режим «Умный».</string>
+    <string name="route_no_servers">В профиле нет подходящих серверов.</string>
+    <string name="route_no_groups">В профиле нет групп.</string>
+    <string name="route_empty_search">Совпадений нет</string>
+    <string name="route_profile_error">Не удалось загрузить профиль. Проверьте его конфигурацию.</string>
+    <string name="route_save_error">Не удалось сохранить правило. Проверьте выбранный профиль и повторите попытку.</string>
+    <string name="route_shadowed">Этот трафик уже обрабатывает правило выше.</string>
+    <string name="route_reset">Удалить нечитаемые правила этого профиля?</string>
+    <string name="route_duplicate">Скопировать правило</string>
+    <string name="route_delete">Удалить правило?</string>
+    <string name="route_no_rules">Для трафика действуют общие прямые домены и настройки профиля.</string>
+    <string name="route_android_hint">Нужно ядро с поддержкой маршрутизации по приложениям. Если Android не определит приложение, соединение будет заблокировано.</string>
+    <string name="route_http_proxy_hint">Пока действуют правила приложений, системный HTTP-прокси VPN отключён, чтобы сохранить выбор маршрута.</string>
+    <string name="route_hop_index">Сервер %1$d</string>
+    <string name="settings_core_version_unknown">Не удалось проверить версию ядра</string>
+    <string name="settings_core_running">Работает: %1$s</string>
+    <string name="settings_core_bundled">В приложении: %1$s</string>
+    <string name="settings_core_installed_root">Установлено для root: %1$s</string>
+    <string name="settings_core_check_failed">Не удалось проверить версии ядра или наличие обновления.</string>
+    <string name="settings_core_install_failed">Не удалось обновить ядро. Перед повтором проверьте установленную и работающую версии.</string>
 </resources>

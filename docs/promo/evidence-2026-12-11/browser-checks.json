@@ -1,0 +1,872 @@
+{
+  "checked_at": "2026-12-11T18:25:50.768Z",
+  "browser": "158.0.8127.2",
+  "viewports": [
+    {
+      "path": "/",
+      "width": 320,
+      "docWidth": 320,
+      "lang": "ru",
+      "title": "Mihomet — Android-клиент для Mihomo и конвертер подписок",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [
+        {
+          "autoplay": false,
+          "preload": "none",
+          "captions": 2
+        }
+      ],
+      "anchors": [],
+      "bodyText": "К содержимому\nMihomet\nКак начать\nEnglish\n\nANDROID-КЛИЕНТ · СТАБИЛЬНАЯ 1.3.10\n\nРазные подписки.\nПонятный импорт.\n\nXray, sing-box, Clash и ссылки — в одном Android-клиенте на Mihomo. Конвертер покажет, "
+    },
+    {
+      "path": "/en/",
+      "width": 320,
+      "docWidth": 320,
+      "lang": "en",
+      "title": "Mihomet — Android client for Mihomo with subscription conversion",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [
+        {
+          "autoplay": false,
+          "preload": "none",
+          "captions": 2
+        }
+      ],
+      "anchors": [],
+      "bodyText": "Skip to content\nMihomet\nGet started\nРусский\n\nANDROID CLIENT · STABLE 1.3.10\n\nDifferent subscriptions.\nA clearer import.\n\nXray, sing-box, Clash and share links in one Android client, powered by Mihomo."
+    },
+    {
+      "path": "/quick-start.html",
+      "width": 320,
+      "docWidth": 320,
+      "lang": "ru",
+      "title": "Первое подключение — Mihomet",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [],
+      "anchors": [],
+      "bodyText": "К содержимому\nMihomet\nГлавная\nEnglish\nMihomet: первое подключение\n\nEnglish · Скачать APK 1.3.10 · Новости проекта\n\nПроверено по опубликованному стабильному релизу 1.3.10, 11 декабря 2026 года. Инструк"
+    },
+    {
+      "path": "/en/quick-start.html",
+      "width": 320,
+      "docWidth": 320,
+      "lang": "en",
+      "title": "Your first connection — Mihomet",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [],
+      "anchors": [],
+      "bodyText": "Skip to content\nMihomet\nHome\nРусский\nMihomet: your first connection\n\nРусский · Download APK 1.3.10 · Project updates\n\nChecked against the published stable release 1.3.10 on December 11, 2026. This gui"
+    },
+    {
+      "path": "/",
+      "width": 360,
+      "docWidth": 360,
+      "lang": "ru",
+      "title": "Mihomet — Android-клиент для Mihomo и конвертер подписок",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [
+        {
+          "autoplay": false,
+          "preload": "none",
+          "captions": 2
+        }
+      ],
+      "anchors": [],
+      "bodyText": "К содержимому\nMihomet\nКак начать\nEnglish\n\nANDROID-КЛИЕНТ · СТАБИЛЬНАЯ 1.3.10\n\nРазные подписки.\nПонятный импорт.\n\nXray, sing-box, Clash и ссылки — в одном Android-клиенте на Mihomo. Конвертер покажет, "
+    },
+    {
+      "path": "/en/",
+      "width": 360,
+      "docWidth": 360,
+      "lang": "en",
+      "title": "Mihomet — Android client for Mihomo with subscription conversion",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [
+        {
+          "autoplay": false,
+          "preload": "none",
+          "captions": 2
+        }
+      ],
+      "anchors": [],
+      "bodyText": "Skip to content\nMihomet\nGet started\nРусский\n\nANDROID CLIENT · STABLE 1.3.10\n\nDifferent subscriptions.\nA clearer import.\n\nXray, sing-box, Clash and share links in one Android client, powered by Mihomo."
+    },
+    {
+      "path": "/quick-start.html",
+      "width": 360,
+      "docWidth": 360,
+      "lang": "ru",
+      "title": "Первое подключение — Mihomet",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [],
+      "anchors": [],
+      "bodyText": "К содержимому\nMihomet\nГлавная\nEnglish\nMihomet: первое подключение\n\nEnglish · Скачать APK 1.3.10 · Новости проекта\n\nПроверено по опубликованному стабильному релизу 1.3.10, 11 декабря 2026 года. Инструк"
+    },
+    {
+      "path": "/en/quick-start.html",
+      "width": 360,
+      "docWidth": 360,
+      "lang": "en",
+      "title": "Your first connection — Mihomet",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [],
+      "anchors": [],
+      "bodyText": "Skip to content\nMihomet\nHome\nРусский\nMihomet: your first connection\n\nРусский · Download APK 1.3.10 · Project updates\n\nChecked against the published stable release 1.3.10 on December 11, 2026. This gui"
+    },
+    {
+      "path": "/",
+      "width": 390,
+      "docWidth": 390,
+      "lang": "ru",
+      "title": "Mihomet — Android-клиент для Mihomo и конвертер подписок",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [
+        {
+          "autoplay": false,
+          "preload": "none",
+          "captions": 2
+        }
+      ],
+      "anchors": [],
+      "bodyText": "К содержимому\nMihomet\nКак начать\nEnglish\n\nANDROID-КЛИЕНТ · СТАБИЛЬНАЯ 1.3.10\n\nРазные подписки.\nПонятный импорт.\n\nXray, sing-box, Clash и ссылки — в одном Android-клиенте на Mihomo. Конвертер покажет, "
+    },
+    {
+      "path": "/en/",
+      "width": 390,
+      "docWidth": 390,
+      "lang": "en",
+      "title": "Mihomet — Android client for Mihomo with subscription conversion",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [
+        {
+          "autoplay": false,
+          "preload": "none",
+          "captions": 2
+        }
+      ],
+      "anchors": [],
+      "bodyText": "Skip to content\nMihomet\nGet started\nРусский\n\nANDROID CLIENT · STABLE 1.3.10\n\nDifferent subscriptions.\nA clearer import.\n\nXray, sing-box, Clash and share links in one Android client, powered by Mihomo."
+    },
+    {
+      "path": "/quick-start.html",
+      "width": 390,
+      "docWidth": 390,
+      "lang": "ru",
+      "title": "Первое подключение — Mihomet",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [],
+      "anchors": [],
+      "bodyText": "К содержимому\nMihomet\nГлавная\nEnglish\nMihomet: первое подключение\n\nEnglish · Скачать APK 1.3.10 · Новости проекта\n\nПроверено по опубликованному стабильному релизу 1.3.10, 11 декабря 2026 года. Инструк"
+    },
+    {
+      "path": "/en/quick-start.html",
+      "width": 390,
+      "docWidth": 390,
+      "lang": "en",
+      "title": "Your first connection — Mihomet",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [],
+      "anchors": [],
+      "bodyText": "Skip to content\nMihomet\nHome\nРусский\nMihomet: your first connection\n\nРусский · Download APK 1.3.10 · Project updates\n\nChecked against the published stable release 1.3.10 on December 11, 2026. This gui"
+    },
+    {
+      "path": "/",
+      "width": 768,
+      "docWidth": 768,
+      "lang": "ru",
+      "title": "Mihomet — Android-клиент для Mihomo и конвертер подписок",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [
+        {
+          "autoplay": false,
+          "preload": "none",
+          "captions": 2
+        }
+      ],
+      "anchors": [],
+      "bodyText": "К содержимому\nMihomet\nКак начать\nСкачать\nGitHub\nEnglish\n\nANDROID-КЛИЕНТ · СТАБИЛЬНАЯ 1.3.10\n\nРазные подписки.\nПонятный импорт.\n\nXray, sing-box, Clash и ссылки — в одном Android-клиенте на Mihomo. Конв"
+    },
+    {
+      "path": "/en/",
+      "width": 768,
+      "docWidth": 768,
+      "lang": "en",
+      "title": "Mihomet — Android client for Mihomo with subscription conversion",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [
+        {
+          "autoplay": false,
+          "preload": "none",
+          "captions": 2
+        }
+      ],
+      "anchors": [],
+      "bodyText": "Skip to content\nMihomet\nGet started\nDownloads\nGitHub\nРусский\n\nANDROID CLIENT · STABLE 1.3.10\n\nDifferent subscriptions.\nA clearer import.\n\nXray, sing-box, Clash and share links in one Android client, p"
+    },
+    {
+      "path": "/quick-start.html",
+      "width": 768,
+      "docWidth": 768,
+      "lang": "ru",
+      "title": "Первое подключение — Mihomet",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [],
+      "anchors": [],
+      "bodyText": "К содержимому\nMihomet\nГлавная\nEnglish\nMihomet: первое подключение\n\nEnglish · Скачать APK 1.3.10 · Новости проекта\n\nПроверено по опубликованному стабильному релизу 1.3.10, 11 декабря 2026 года. Инструк"
+    },
+    {
+      "path": "/en/quick-start.html",
+      "width": 768,
+      "docWidth": 768,
+      "lang": "en",
+      "title": "Your first connection — Mihomet",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [],
+      "anchors": [],
+      "bodyText": "Skip to content\nMihomet\nHome\nРусский\nMihomet: your first connection\n\nРусский · Download APK 1.3.10 · Project updates\n\nChecked against the published stable release 1.3.10 on December 11, 2026. This gui"
+    },
+    {
+      "path": "/",
+      "width": 1440,
+      "docWidth": 1440,
+      "lang": "ru",
+      "title": "Mihomet — Android-клиент для Mihomo и конвертер подписок",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [
+        {
+          "autoplay": false,
+          "preload": "none",
+          "captions": 2
+        }
+      ],
+      "anchors": [],
+      "bodyText": "К содержимому\nMihomet\nКак начать\nСкачать\nGitHub\nEnglish\n\nANDROID-КЛИЕНТ · СТАБИЛЬНАЯ 1.3.10\n\nРазные подписки.\nПонятный импорт.\n\nXray, sing-box, Clash и ссылки — в одном Android-клиенте на Mihomo. Конв"
+    },
+    {
+      "path": "/en/",
+      "width": 1440,
+      "docWidth": 1440,
+      "lang": "en",
+      "title": "Mihomet — Android client for Mihomo with subscription conversion",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [
+        {
+          "autoplay": false,
+          "preload": "none",
+          "captions": 2
+        }
+      ],
+      "anchors": [],
+      "bodyText": "Skip to content\nMihomet\nGet started\nDownloads\nGitHub\nРусский\n\nANDROID CLIENT · STABLE 1.3.10\n\nDifferent subscriptions.\nA clearer import.\n\nXray, sing-box, Clash and share links in one Android client, p"
+    },
+    {
+      "path": "/quick-start.html",
+      "width": 1440,
+      "docWidth": 1440,
+      "lang": "ru",
+      "title": "Первое подключение — Mihomet",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [],
+      "anchors": [],
+      "bodyText": "К содержимому\nMihomet\nГлавная\nEnglish\nMihomet: первое подключение\n\nEnglish · Скачать APK 1.3.10 · Новости проекта\n\nПроверено по опубликованному стабильному релизу 1.3.10, 11 декабря 2026 года. Инструк"
+    },
+    {
+      "path": "/en/quick-start.html",
+      "width": 1440,
+      "docWidth": 1440,
+      "lang": "en",
+      "title": "Your first connection — Mihomet",
+      "h1": 1,
+      "main": 1,
+      "brokenImages": [],
+      "unnamedLinks": [],
+      "overflow": [],
+      "scrollBehavior": "auto",
+      "reducedMotion": true,
+      "video": [],
+      "anchors": [],
+      "bodyText": "Skip to content\nMihomet\nHome\nРусский\nMihomet: your first connection\n\nРусский · Download APK 1.3.10 · Project updates\n\nChecked against the published stable release 1.3.10 on December 11, 2026. This gui"
+    }
+  ],
+  "keyboard": [
+    {
+      "path": "/",
+      "skip": "passed",
+      "focus_visible": "passed",
+      "language_switch": "passed",
+      "details": "Enter and Space passed",
+      "checksums_wrap": "passed"
+    },
+    {
+      "path": "/en/",
+      "skip": "passed",
+      "focus_visible": "passed",
+      "language_switch": "passed",
+      "details": "Enter and Space passed",
+      "checksums_wrap": "passed"
+    },
+    {
+      "path": "/quick-start.html",
+      "skip": "passed",
+      "focus_visible": "passed",
+      "language_switch": "passed",
+      "details": "not applicable",
+      "checksums_wrap": "passed"
+    },
+    {
+      "path": "/en/quick-start.html",
+      "skip": "passed",
+      "focus_visible": "passed",
+      "language_switch": "passed",
+      "details": "not applicable",
+      "checksums_wrap": "passed"
+    }
+  ],
+  "links": [
+    {
+      "path": "/",
+      "links": [
+        {
+          "href": "#main",
+          "text": "К содержимому"
+        },
+        {
+          "href": "./",
+          "text": "Mihomet"
+        },
+        {
+          "href": "#start",
+          "text": "Как начать"
+        },
+        {
+          "href": "#downloads",
+          "text": "Скачать"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet",
+          "text": "GitHub"
+        },
+        {
+          "href": "en/",
+          "text": "English"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+          "text": "1.3.10"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk",
+          "text": "Скачать для Android ↓"
+        },
+        {
+          "href": "#start",
+          "text": "Как начать"
+        },
+        {
+          "href": "#downloads",
+          "text": "APK для других устройств"
+        },
+        {
+          "href": "quick-start.html",
+          "text": "Подробная инструкция и решение частых проблем →"
+        },
+        {
+          "href": "site-assets/clipboard-import-v1.3.9.mp4",
+          "text": "Открыть видео MP4"
+        },
+        {
+          "href": "site-assets/clipboard-import-v1.3.9.mp4",
+          "text": "Открыть MP4 отдельно · 0,8 МБ"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+          "text": "заметки и ограничения релиза"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk",
+          "text": "ARM64arm64-v8a · 30,1 МББольшинство современных телефонов↓"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-armeabi-v7a.apk",
+          "text": "ARMv7armeabi-v7a · 30,4 МБСтарые 32-битные устройства↓"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-x86_64.apk",
+          "text": "x86_64x86_64 · 31,7 МБЭмуляторы и устройства Intel↓"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+          "text": "Открыть официальный релиз 1.3.10"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.ru.md",
+          "text": "ограничения версии 1.3.10"
+        },
+        {
+          "href": "quick-start.html#troubleshooting",
+          "text": "проверок по шагам"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/issues/new/choose",
+          "text": "Сообщить о проблеме на GitHub ↗"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet#-trust--threat-model-read-before-installing",
+          "text": "Модель угроз и проверка APK ↗"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=first_use.yml",
+          "text": "Оставить отзыв ↗"
+        },
+        {
+          "href": "https://t.me/Mihomet_VPN",
+          "text": "Следить за обновлениями ↗"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet",
+          "text": "Исходники"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/blob/main/SECURITY.md",
+          "text": "Безопасность"
+        },
+        {
+          "href": "en/",
+          "text": "English"
+        }
+      ]
+    },
+    {
+      "path": "/en/",
+      "links": [
+        {
+          "href": "#main",
+          "text": "Skip to content"
+        },
+        {
+          "href": "./",
+          "text": "Mihomet"
+        },
+        {
+          "href": "#start",
+          "text": "Get started"
+        },
+        {
+          "href": "#downloads",
+          "text": "Downloads"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet",
+          "text": "GitHub"
+        },
+        {
+          "href": "../",
+          "text": "Русский"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+          "text": "1.3.10"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk",
+          "text": "Download for Android ↓"
+        },
+        {
+          "href": "#start",
+          "text": "Get started"
+        },
+        {
+          "href": "#downloads",
+          "text": "APKs for other devices"
+        },
+        {
+          "href": "quick-start.html",
+          "text": "Detailed setup and troubleshooting →"
+        },
+        {
+          "href": "../site-assets/clipboard-import-v1.3.9.mp4",
+          "text": "Open the MP4 video"
+        },
+        {
+          "href": "../site-assets/clipboard-import-v1.3.9.mp4",
+          "text": "Open the MP4 separately · 0.8 MB"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+          "text": "release notes and limitations"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk",
+          "text": "ARM64arm64-v8a · 30.1 MBMost modern phones↓"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-armeabi-v7a.apk",
+          "text": "ARMv7armeabi-v7a · 30.4 MBOlder 32-bit devices↓"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-x86_64.apk",
+          "text": "x86_64x86_64 · 31.7 MBEmulators and Intel devices↓"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+          "text": "Open the official 1.3.10 release"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.md",
+          "text": "v1.3.10 limitations"
+        },
+        {
+          "href": "quick-start.html#troubleshooting",
+          "text": "step-by-step checks"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/issues/new/choose",
+          "text": "Report an issue on GitHub ↗"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet#-trust--threat-model-read-before-installing",
+          "text": "Threat model and APK verification ↗"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=first_use.yml",
+          "text": "Share feedback ↗"
+        },
+        {
+          "href": "https://t.me/Mihomet_VPN",
+          "text": "Follow updates ↗"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet",
+          "text": "Source"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/blob/main/SECURITY.md",
+          "text": "Security"
+        },
+        {
+          "href": "../",
+          "text": "Русский"
+        }
+      ]
+    },
+    {
+      "path": "/quick-start.html",
+      "links": [
+        {
+          "href": "#main",
+          "text": "К содержимому"
+        },
+        {
+          "href": "./",
+          "text": "Mihomet"
+        },
+        {
+          "href": "./",
+          "text": "Главная"
+        },
+        {
+          "href": "en/quick-start.html",
+          "text": "English"
+        },
+        {
+          "href": "en/quick-start.html",
+          "text": "English"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+          "text": "Скачать APK 1.3.10"
+        },
+        {
+          "href": "https://t.me/Mihomet_VPN",
+          "text": "Новости проекта"
+        },
+        {
+          "href": "#install",
+          "text": "Установка"
+        },
+        {
+          "href": "#import",
+          "text": "Импорт"
+        },
+        {
+          "href": "#connect",
+          "text": "Подключение"
+        },
+        {
+          "href": "#troubleshooting",
+          "text": "Проблемы"
+        },
+        {
+          "href": "#feedback",
+          "text": "Отзыв"
+        },
+        {
+          "href": "./#downloads",
+          "text": "загрузки на сайте"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+          "text": "релиз 1.3.10"
+        },
+        {
+          "href": "https://api.github.com/repos/mihomet/mihomet/releases/tags/v1.3.10",
+          "text": "официальном API релиза"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/blob/v1.3.10/README.ru.md#-trust--threat-model-прочти-перед-установкой",
+          "text": "модель угроз"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.ru.md",
+          "text": "ограничения в исходниках релиза"
+        },
+        {
+          "href": "./#import-demo",
+          "text": "Посмотреть импорт из буфера — 24 секунды"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=first_use.yml",
+          "text": "Оставьте короткий результат"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=subscription_conversion.yml",
+          "text": "форма проблемы импорта"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/security/policy",
+          "text": "SECURITY.md"
+        },
+        {
+          "href": "./",
+          "text": "Главная"
+        },
+        {
+          "href": "en/quick-start.html",
+          "text": "English"
+        },
+        {
+          "href": "https://t.me/Mihomet_VPN",
+          "text": "Telegram"
+        }
+      ]
+    },
+    {
+      "path": "/en/quick-start.html",
+      "links": [
+        {
+          "href": "#main",
+          "text": "Skip to content"
+        },
+        {
+          "href": "./",
+          "text": "Mihomet"
+        },
+        {
+          "href": "./",
+          "text": "Home"
+        },
+        {
+          "href": "../quick-start.html",
+          "text": "Русский"
+        },
+        {
+          "href": "../quick-start.html",
+          "text": "Русский"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+          "text": "Download APK 1.3.10"
+        },
+        {
+          "href": "https://t.me/Mihomet_VPN",
+          "text": "Project updates"
+        },
+        {
+          "href": "#install",
+          "text": "Install"
+        },
+        {
+          "href": "#import",
+          "text": "Import"
+        },
+        {
+          "href": "#connect",
+          "text": "Connect"
+        },
+        {
+          "href": "#troubleshooting",
+          "text": "Troubleshoot"
+        },
+        {
+          "href": "#feedback",
+          "text": "Feedback"
+        },
+        {
+          "href": "./#downloads",
+          "text": "website downloads"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/releases/tag/v1.3.10",
+          "text": "1.3.10 release"
+        },
+        {
+          "href": "https://api.github.com/repos/mihomet/mihomet/releases/tags/v1.3.10",
+          "text": "official release API"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/blob/v1.3.10/README.md#-trust--threat-model-read-before-installing",
+          "text": "threat model"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.md",
+          "text": "limitations in the release source"
+        },
+        {
+          "href": "./#import-demo",
+          "text": "Watch a 24-second clipboard import"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=first_use.yml",
+          "text": "Leave a short first-use result"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/issues/new?template=subscription_conversion.yml",
+          "text": "subscription/converter issue form"
+        },
+        {
+          "href": "https://github.com/mihomet/mihomet/security/policy",
+          "text": "SECURITY.md"
+        },
+        {
+          "href": "./",
+          "text": "Home"
+        },
+        {
+          "href": "../quick-start.html",
+          "text": "Русский"
+        },
+        {
+          "href": "https://t.me/Mihomet_VPN",
+          "text": "Telegram"
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "passed": true
+}

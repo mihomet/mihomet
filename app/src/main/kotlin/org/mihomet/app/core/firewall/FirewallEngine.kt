@@ -12,7 +12,8 @@ interface FirewallEngine {
         perAppMode: PerAppMode,
         appUids: Set<Int>,
         ipv6Enabled: Boolean,
-        preferredInterface: String? = null
+        preferredInterface: String? = null,
+        dnsPort: Int = CoreConstants.DEFAULT_DNS_PORT
     ): Result<Unit>
 
     fun teardown(ipv6Enabled: Boolean): Result<Unit>
@@ -175,25 +176,34 @@ internal object DefaultTableProbe {
      * interface, prefer a table whose default route points to that interface;
      * this avoids selecting a stale Wi-Fi table while mobile data is active.
      */
-    fun detect(preferredInterface: String? = null): String? {
+    fun detect(preferredInterface: String? = null): String? =
+        detectAny(listOfNotNull(preferredInterface))
+
+    fun detectAny(preferredInterfaces: List<String>): String? {
         // A table without a matching active interface may belong to a network
         // that has already gone away. Callers must fail closed instead of
         // picking the first stale policy table.
-        val safeInterface = preferredInterface?.takeIf(::isSafeInterface) ?: return null
+        val candidates = preferredInterfaces.filter(::isSafeInterface).distinct()
+        if (candidates.isEmpty()) return null
         val policyRules = runCatching {
             Shell.cmd("ip rule show").exec().out.joinToString("\n")
         }.getOrDefault("")
-        fromPolicyRules(policyRules) { table ->
-            val routes = runCatching {
-                Shell.cmd("ip route show table $table").exec().out.joinToString("\n")
-            }.getOrDefault("")
-            containsUsableDefaultRoute(routes, safeInterface)
-        }?.let { return it }
-
         val mainRoutes = runCatching {
             Shell.cmd("ip route show table main").exec().out.joinToString("\n")
         }.getOrDefault("")
-        return fromMainRoutes(mainRoutes, safeInterface)
+        val tableRoutesCache = mutableMapOf<String, String>()
+        for (safeInterface in candidates) {
+            fromPolicyRules(policyRules) { table ->
+                val routes = tableRoutesCache.getOrPut(table) {
+                    runCatching {
+                        Shell.cmd("ip route show table $table").exec().out.joinToString("\n")
+                    }.getOrDefault("")
+                }
+                containsUsableDefaultRoute(routes, safeInterface)
+            }?.let { return it }
+            fromMainRoutes(mainRoutes, safeInterface)?.let { return it }
+        }
+        return null
     }
 
     internal fun isSafeInterface(value: String): Boolean = safeTable.matches(value)

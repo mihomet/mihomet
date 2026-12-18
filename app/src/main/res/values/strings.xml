@@ -54,7 +54,7 @@
     <string name="nav_logs">Logs</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_yaml_editor">YAML Editor</string>
-    <string name="nav_site_rules">Site rules</string>
+    <string name="nav_site_rules">Routing rules</string>
 
     <!-- Dashboard -->
     <string name="dashboard_mode_root_tproxy">Root TProxy</string>
@@ -106,6 +106,9 @@
     <string name="sort_default">Default order</string>
     <string name="sort_by_ping">By latency</string>
     <string name="sort_by_name">By name</string>
+    <string name="proxies_status_switch_failed">Could not confirm the server switch. Try selecting the server again.</string>
+    <string name="proxies_status_close_failed">Server selected, but existing connections may still use the previous server. Reconnect.</string>
+    <string name="proxies_status_save_failed">Could not save the server selection.</string>
     <string name="proxies_status_test_done">%1$s test finished (best: %2$s ms)</string>
     <string name="proxies_status_unavailable">%1$s: servers unreachable</string>
     <string name="proxies_status_ping_done">%1$s ping finished</string>
@@ -125,7 +128,7 @@
     <string name="profile_patch_title">Override patch</string>
     <string name="profile_patch_hint">YAML fragment (deep-merged into the runtime config)</string>
     <string name="profile_patch_saved">Override patch saved</string>
-    <string name="profile_patch_invalid">Invalid YAML: %1$s</string>
+    <string name="profile_patch_invalid">Invalid YAML in the profile override.</string>
     <string name="profile_patch_not_map">The patch must be a YAML mapping (key: value), not a scalar or list</string>
     <string name="profiles_add_title">Add subscription</string>
     <string name="profiles_type_url">Link (URL)</string>
@@ -223,7 +226,7 @@
     <string name="settings_proxy_mode">Proxy mode</string>
     <string name="settings_app_exclusions">App exclusions</string>
     <string name="settings_app_exclusions_desc">Pick apps to bypass the proxy (banks, government services)</string>
-    <string name="settings_site_rules_desc">Domains that always connect directly, bypassing the proxy</string>
+    <string name="settings_site_rules_desc">Choose a server or a chain for a site or app</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_speed_notification">Speed in notification</string>
     <string name="settings_speed_notification_desc">Show the current data transfer speed</string>
@@ -256,6 +259,8 @@
     <string name="settings_ipv6">IPv6 support</string>
     <string name="settings_autostart">Autostart on boot</string>
     <string name="settings_autostart_desc">Start the proxy automatically after the device boots (in the last running mode)</string>
+    <string name="settings_root_persistent">Keep Root TProxy alive</string>
+    <string name="settings_root_persistent_desc">Root mode helper: foreground service, boot restart and battery-exemption settings. Some OEMs still require their own autostart permission.</string>
     <string name="settings_tun_stack">TUN stack</string>
     <string name="settings_tun_stack_desc">Current value: %1$s</string>
     <string name="settings_tun_mtu">TUN MTU</string>
@@ -350,7 +355,7 @@
     <string name="settings_update_up_to_date">You already have the latest core version (%1$s)</string>
     <string name="settings_check_error">Check error: %1$s</string>
     <string name="settings_downloading">Downloading and installing...</string>
-    <string name="settings_update_success">Core successfully updated to %1$s!</string>
+    <string name="settings_update_success">Root core %1$s installed. The running version is shown separately.</string>
     <string name="settings_update_error">Update error: %1$s</string>
 
     <!-- Routing / app exclusions -->
@@ -365,7 +370,8 @@
     <string name="routing_selected_count">Selected: %1$d of %2$d</string>
     <string name="routing_system_apps">System</string>
     <string name="routing_reset">Reset</string>
-    <string name="routing_user_rules_desc">Domains in this list always connect directly, bypassing the proxy — they win over subscription rules. Add a bare TLD (e.g. ru) to direct every site in that zone. Applies in Smart mode; All-sites mode ignores rules.</string>    <string name="routing_user_rules_add_hint">example.com or ru</string>
+    <string name="routing_user_rules_desc">Smart mode uses the first matching rule, then shared direct domains, then the profile rules. Reconnect to apply changes.</string>
+    <string name="routing_user_rules_add_hint">Domain or zone</string>
     <string name="routing_user_rules_add">Add</string>
     <string name="routing_user_rules_invalid">Invalid domain</string>
     <string name="routing_user_rules_empty">No direct domains yet</string>
@@ -409,9 +415,17 @@
 
     <!-- Home screen widget -->
     <string name="widget_status_on">On</string>
+    <string name="widget_status_connecting">Connecting…</string>
+    <string name="widget_status_disconnecting">Disconnecting…</string>
+    <string name="widget_status_connecting_short">Start…</string>
+    <string name="widget_status_disconnecting_short">Stop…</string>
+    <string name="widget_mode_root_short">Root</string>
     <string name="widget_status_off">Off</string>
+    <string name="widget_description">Connect or disconnect Mihomet and see the active VPN or Root TProxy mode.</string>
+    <string name="widget_connect">Connect</string>
+    <string name="widget_accessibility">%1$s, %2$s, %3$s. %4$s</string>
     <string name="widget_mode_vpn">VPN</string>
-    <string name="widget_mode_root">Root</string>
+    <string name="widget_mode_root">Root TProxy</string>
 
     <!-- VPN service notifications -->
     <string name="vpn_channel_name">Mihomet VPN Service</string>
@@ -433,7 +447,10 @@
     <string name="root_notification_starting">Starting Root TProxy...</string>
     <string name="root_running">Running (%1$s)</string>
     <string name="root_error">Error: %1$s</string>
-    <string name="root_error_timeout">Core did not respond within 15 seconds</string>
+    <string name="core_root_unavailable">Root access is unavailable. Grant root access to the app or switch to VPN mode.</string>
+    <string name="core_root_install_failed">Could not install the core for Root mode. Check storage space and write permissions.</string>
+    <string name="core_root_port_conflict">Choose valid, distinct ports for TProxy, DNS and the controller in Settings.</string>
+    <string name="root_error_timeout">The core controller or a required TCP or UDP TProxy listener is unavailable.</string>
     <string name="root_last_good_used">Profile is broken — running the last working configuration (%1$s)</string>
     <string name="profiles_subscription_undecryptable">Could not decrypt the subscription data — the encryption key is unavailable or was replaced. Please add the subscription again.</string>
     <string name="profiles_encrypt_failed">Could not encrypt subscription data — key unavailable</string>
@@ -508,6 +525,7 @@
     <string name="conv_xray_transport">Protocol/transport combination is not supported by this core: %1$s</string>
     <string name="conv_xray_field">Setting is not portable and was omitted: %1$s</string>
     <string name="conv_xray_rule">Rule could not be preserved and was skipped entirely: %1$s</string>
+    <string name="conv_blocked_rule">The rule target is unavailable. Matching traffic will be blocked (%1$s).</string>
     <string name="conv_xray_reference">Unresolved reference was removed: %1$s</string>
     <string name="conv_xray_cycle">Cyclic proxy dependency was removed: %1$s</string>
     <string name="conv_xray_balancer">Balancer strategy was approximated by Mihomo: %1$s</string>
@@ -517,7 +535,7 @@
     <string name="conversion_report_nodes">%1$d of %2$d nodes imported</string>
     <string name="conversion_report_rules">Rules preserved from selected config: %1$d of %2$d</string>
     <string name="conversion_report_alternative_rules">%1$d rules from alternative configurations were not merged</string>
-    <string name="conversion_report_duplicates">%1$d identical connections merged</string>
+    <string name="conversion_report_duplicates">%1$d repeated connections detected</string>
     <string name="conversion_report_complete">All supported settings were preserved</string>
     <string name="conversion_report_warning_count">Conversion notes: %1$d</string>
     <string name="profile_auto_update_note">Android may defer background updates to save battery.</string>
@@ -537,11 +555,68 @@
     <string name="diagnostic_share">Share report</string>
     <string name="diagnostic_export_failed">Could not export the report. Please try again.</string>
     <string name="diagnostic_detail_omitted">[omitted]</string>
-    <string name="diagnostic_export_source">Export source payload</string>
-    <string name="diagnostic_source_title">Export sensitive source?</string>
-    <string name="diagnostic_source_warning">The source may contain subscription URLs, credentials, access tokens, node addresses or other sensitive configuration. Share it only with someone you trust.</string>
-    <string name="diagnostic_source_confirm">Export source</string>
-    <string name="diagnostic_source_cancel">Cancel</string>
+    <string name="diagnostic_export_source">Export anonymized source</string>
+    <string name="diagnostic_source_omitted">Source omitted: unsupported or invalid format.</string>
     <string name="conversion_report_unavailable">A detailed report is unavailable for this import. Lossless conversion has not been verified.</string>
     <string name="settings_core_incompatible">The core is incompatible with this client or failed its isolated compatibility check. The installed core has not been replaced.</string>
+    <string name="root_notification_waiting_network">Waiting for network…</string>
+    <string name="root_error_no_network">No active Wi-Fi or mobile network is available</string>
+    <string name="logs_export_privacy">Copied and shared logs contain event summaries. Message details are omitted for privacy.</string>
+    <string name="core_requirements_invalid">The profile requests an invalid or unsupported core capability contract. The connection was refused.</string>
+    <string name="core_capability_missing">The selected core does not provide the exact capabilities required by this profile. Update to a compatible core or choose another profile.</string>
+    <string name="core_discovery_invalid">The selected core returned an invalid capability report. This profile cannot be started safely.</string>
+    <string name="core_discovery_failed">The selected core could not confirm its capabilities within the safety limits. This profile was refused.</string>
+    <string name="core_executable_changed">The selected core changed during admission. Retry the connection.</string>
+    <string name="core_identity_mismatch">The running core could not be matched to the verified executable. The connection was refused.</string>
+    <string name="core_profile_rejected">The verified core refused this feature profile during validation. Review the profile settings; the connection was not started.</string>
+    <string name="conv_native_contract_rejected">Native feature contract rejected at %1$s. Check capability requirements, observer settings, costs, fallback and subject identities.</string>
+    <string name="core_handoff_cancelled">Mode change cancelled. The active connection was kept until the target configuration was admitted.</string>
+    <string name="core_routes_invalid">Could not read your routing rules. Check them in Routing.</string>
+    <string name="route_new">Add rule</string>
+    <string name="route_edit">Edit rule</string>
+    <string name="route_direct_all">Direct domains for all profiles</string>
+    <string name="route_direct">Connect directly</string>
+    <string name="route_block">Block</string>
+    <string name="route_suffix">Domain and subdomains</string>
+    <string name="route_exact">Exact domain</string>
+    <string name="route_app">Application</string>
+    <string name="route_all">All remaining traffic</string>
+    <string name="route_server">Server</string>
+    <string name="route_group">Group or balancer</string>
+    <string name="route_chain">Server chain</string>
+    <string name="route_match">Traffic</string>
+    <string name="route_target">Send via</string>
+    <string name="route_hops">Add at least two different servers, from entry to exit. Servers with an existing upstream are excluded.</string>
+    <string name="route_pick_server">Choose a server</string>
+    <string name="route_pick_group">Choose a group</string>
+    <string name="route_pick_app">Choose an app</string>
+    <string name="route_add_hop">Add server</string>
+    <string name="route_move_up">Move up</string>
+    <string name="route_move_down">Move down</string>
+    <string name="route_enabled">Enable rule</string>
+    <string name="route_search">Search by name</string>
+    <string name="route_unavailable">The profile no longer has this route. Matching traffic will be blocked until you change or disable the rule.</string>
+    <string name="route_app_missing">The app is unavailable. This rule is inactive.</string>
+    <string name="route_app_excluded">This app bypasses the tunnel. Check App exclusions.</string>
+    <string name="route_shared_uid">Android gives these apps the same network identity. The rule also applies to %1$s.</string>
+    <string name="route_mode_hint">Switch to Smart mode to use routing rules.</string>
+    <string name="route_no_servers">No suitable servers in this profile.</string>
+    <string name="route_no_groups">No groups in this profile.</string>
+    <string name="route_empty_search">No matches</string>
+    <string name="route_profile_error">Could not load this profile. Check its configuration.</string>
+    <string name="route_save_error">Could not save the rule. Check the selected profile and try again.</string>
+    <string name="route_shadowed">An earlier rule already handles this traffic.</string>
+    <string name="route_reset">Delete unreadable rules for this profile?</string>
+    <string name="route_duplicate">Copy rule</string>
+    <string name="route_delete">Delete rule?</string>
+    <string name="route_no_rules">Traffic follows your shared domains and profile settings.</string>
+    <string name="route_android_hint">App rules require a compatible core. Connections are blocked if Android cannot identify the app.</string>
+    <string name="route_http_proxy_hint">The VPN system HTTP proxy is paused while app rules are active so that traffic follows your routes.</string>
+    <string name="route_hop_index">Server %1$d</string>
+    <string name="settings_core_version_unknown">Core version could not be verified</string>
+    <string name="settings_core_running">Running: %1$s</string>
+    <string name="settings_core_bundled">Bundled with app: %1$s</string>
+    <string name="settings_core_installed_root">Installed for root mode: %1$s</string>
+    <string name="settings_core_check_failed">Could not verify core versions or check for an update.</string>
+    <string name="settings_core_install_failed">Core update failed. Check the installed and running versions before retrying.</string>
 </resources>

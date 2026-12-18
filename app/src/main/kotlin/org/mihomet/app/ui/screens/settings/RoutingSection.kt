@@ -145,7 +145,7 @@ internal fun RoutingSection(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
-            // Site rules (always-direct domains) — dedicated screen
+            // Per-profile routes and shared direct domains
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

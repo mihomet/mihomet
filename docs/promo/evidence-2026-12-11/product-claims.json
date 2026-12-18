@@ -1,0 +1,195 @@
+{
+  "checked_at": "2026-12-11T18:34:31.035037+00:00",
+  "claim_policy": "Only released tag/API; no app/core working-tree statements used as release evidence. Tests in this promo task cover documents and media, not Android connectivity.",
+  "entries": [
+    {
+      "claim": "Android floor and version",
+      "ref": "v1.3.10",
+      "path": "app/build.gradle.kts",
+      "file_sha256": "72e0251573614509480542ba1cfe276f0792d13bdc2d68577bc0b60571526663",
+      "evidence": [
+        {
+          "line": 131,
+          "code": "        minSdk = 26"
+        },
+        {
+          "line": 133,
+          "code": "        versionCode = 26"
+        },
+        {
+          "line": 134,
+          "code": "        versionName = \"1.3.10\""
+        }
+      ]
+    },
+    {
+      "claim": "English visible actions",
+      "ref": "v1.3.10",
+      "path": "app/src/main/res/values/strings.xml",
+      "file_sha256": "c6a7be4dea3c9a8e757bc1236a3ae85ae9c3ee9581be7c0ed1a2b69e3e787928",
+      "evidence": [
+        {
+          "line": 119,
+          "code": "    <string name=\"profiles_import_clipboard\">Import from clipboard</string>"
+        },
+        {
+          "line": 218,
+          "code": "    <string name=\"settings_mode_vpn_title\">No Root (VPN)</string>"
+        },
+        {
+          "line": 220,
+          "code": "    <string name=\"settings_mode_root_title\">Root (TProxy)</string>"
+        },
+        {
+          "line": 542,
+          "code": "    <string name=\"diagnostic_export_source\">Export anonymized source</string>"
+        }
+      ]
+    },
+    {
+      "claim": "Russian visible actions",
+      "ref": "v1.3.10",
+      "path": "app/src/main/res/values-ru/strings.xml",
+      "file_sha256": "17ca39344e8a29cd682f6ecc9de1b4e412a639762cdb8878c81bd36955ea3f25",
+      "evidence": [
+        {
+          "line": 119,
+          "code": "    <string name=\"profiles_import_clipboard\">Импорт из буфера</string>"
+        },
+        {
+          "line": 220,
+          "code": "    <string name=\"settings_mode_vpn_title\">Без Root (VPN)</string>"
+        },
+        {
+          "line": 222,
+          "code": "    <string name=\"settings_mode_root_title\">Root (TProxy)</string>"
+        }
+      ]
+    },
+    {
+      "claim": "Core pin",
+      "ref": "v1.3.10",
+      "path": "gradle/mihomo-core.properties",
+      "file_sha256": "e530ef96cdeecd2e73a8f85be9785c0b1edfa9a0bb6dd5c8f15b6030e244d40a",
+      "evidence": [
+        {
+          "line": 18,
+          "code": "version=core-v1.19.34-mihomet.1"
+        }
+      ]
+    },
+    {
+      "claim": "Supported input dispatch",
+      "ref": "v1.3.10",
+      "path": "app/src/main/kotlin/org/mihomet/app/core/config/ConversionInput.kt",
+      "file_sha256": "6f5425d67d702277ec68f470d4b2a048cc4f3b0083414ca54d24e6082ba917d4",
+      "evidence": [
+        {
+          "line": 16,
+          "code": "    WIREGUARD(\"wireguard\"),"
+        },
+        {
+          "line": 53,
+          "code": "        if (WireGuardConfParser.isWireGuardConf(content)) {"
+        },
+        {
+          "line": 54,
+          "code": "            return ConversionInput(content, ConversionSourceFormat.WIREGUARD)"
+        },
+        {
+          "line": 57,
+          "code": "        val json = parseJsonCandidate(content)"
+        },
+        {
+          "line": 61,
+          "code": "        if (json != null && XrayJsonConverter.isXrayJson(json)) {"
+        },
+        {
+          "line": 80,
+          "code": "    private fun parseJsonCandidate(content: String): JsonElement? {"
+        },
+        {
+          "line": 81,
+          "code": "        // JSONC may start with a comment, so include '/' in addition to JSON's root delimiters."
+        }
+      ]
+    },
+    {
+      "claim": "Source selector membership",
+      "ref": "v1.3.10",
+      "path": "app/src/main/kotlin/org/mihomet/app/core/config/XrayBalancerBuilder.kt",
+      "file_sha256": "efc9522d97931bec2b42a8acd769c486c2be060e977c14c209ac6bd25970051b",
+      "evidence": [
+        {
+          "line": 20,
+          "code": "            val selectors = balancer.array(\"selector\").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }"
+        },
+        {
+          "line": 21,
+          "code": "            val members = scope.members.filterKeys { tag -> selectors.any(tag::startsWith) }.values.flatten().distinct()"
+        }
+      ]
+    },
+    {
+      "claim": "Feedback form requires app/Android/result and privacy check; mode/format optional",
+      "ref": "v1.3.10",
+      "path": ".github/ISSUE_TEMPLATE/first_use.yml",
+      "file_sha256": "24fbae874e9b26dacb8ea5c987f789812fab62cf6f5892a6595e8ba56608e361",
+      "evidence": [
+        {
+          "line": 16,
+          "code": "    id: version"
+        },
+        {
+          "line": 24,
+          "code": "    id: android"
+        },
+        {
+          "line": 32,
+          "code": "    id: result"
+        },
+        {
+          "line": 39,
+          "code": "    id: mode"
+        },
+        {
+          "line": 47,
+          "code": "    id: format"
+        },
+        {
+          "line": 58,
+          "code": "    id: privacy"
+        }
+      ]
+    },
+    {
+      "claim": "Report only stores counts/schema issue paths, no source configuration",
+      "ref": "v1.3.10",
+      "path": "app/src/main/kotlin/org/mihomet/app/core/config/ConversionReport.kt",
+      "file_sha256": "c29a00767d9a933a8e23b98bd14be5e35fcab16068f51041c6f661b20d7312e7",
+      "evidence": [
+        {
+          "line": 14,
+          "code": "/** Paths are generated schema paths, never source values, credentials or parser excerpts. */"
+        },
+        {
+          "line": 21,
+          "code": "    val sourceNodes: Int = 0,"
+        },
+        {
+          "line": 22,
+          "code": "    val importedNodes: Int = 0,"
+        },
+        {
+          "line": 24,
+          "code": "    val sourceRules: Int = 0,"
+        },
+        {
+          "line": 26,
+          "code": "    val issues: List<ConversionIssue> = emptyList(),"
+        }
+      ]
+    }
+  ],
+  "approved_logo_sha256": "c71b568461327f9c2f6be844c9cd3abfad32fc950e2a2d9082503613542afba5"
+}

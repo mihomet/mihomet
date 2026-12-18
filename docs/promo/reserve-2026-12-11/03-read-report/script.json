@@ -1,0 +1,30 @@
+{
+  "title": "Что на самом деле значит 2 из 2?",
+  "composition": "Reserve03",
+  "shots": [
+    {
+      "seconds": "0–3.6",
+      "on_screen": "2 из 2.\nЧто дальше? / Отчёт отвечает на вопрос об импорте.",
+      "visual": "Whole canonical logo spring, large headline, dark flower"
+    },
+    {
+      "seconds": "3–9.6",
+      "on_screen": "Узлы. Правила.\nЗамечания. / Число узлов; Правила выбранного конфига; Что не перенеслось / Счётчики описывают этот импорт.\nОни не проверяют VPN-соединение.",
+      "visual": "report editorial diagram, explicitly labeled"
+    },
+    {
+      "seconds": "9–15.6",
+      "on_screen": "Читай отчёт,\nа не только число. / В этом учебном примере: 2/2 узла.\nИсходных правил нет: 0/0.",
+      "visual": "report.png",
+      "disclosure": "Реальный отчёт 1.3.9 · вымышленные узлы"
+    },
+    {
+      "seconds": "15–20",
+      "on_screen": "Проверь свой\nрезультат импорта. / Telegram: Mihomet_VPN / Результат вашей подписки может отличаться.",
+      "visual": "One Telegram call to action; own-subscription note"
+    }
+  ],
+  "source_evidence": [
+    "ConversionReport.kt at v1.3.10; genuine 1.3.9 report and synthetic fixture provenance."
+  ]
+}

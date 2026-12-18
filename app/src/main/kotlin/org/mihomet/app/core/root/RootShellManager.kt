@@ -1,18 +1,22 @@
 package org.mihomet.app.core.root
 
 import com.topjohnwu.superuser.Shell
+import kotlinx.coroutines.withTimeoutOrNull
 import org.mihomet.app.core.CoreConstants
+import org.mihomet.app.data.api.MihomoApiClient
 
 object RootShellManager {
 
-    init {
-        Shell.enableVerboseLogging = false
-        Shell.setDefaultBuilder(
-            Shell.Builder.create()
-                .setFlags(Shell.FLAG_REDIRECT_STDERR)
-                .setTimeout(10)
-        )
-    }
+    // Field 22 follows the parenthesized comm (which may itself contain spaces or ')').
+    // Read it with shell builtins since older Android toybox builds do not include awk.
+    private fun startTicks(pid: String) =
+        "\$(read -r line < /proc/\$$pid/stat && set -- \${line##*) } && shift 19 && echo \"\$1\")"
+
+    private fun ownedPid(pid: String): String =
+        "{ if [ -s ${CoreConstants.ROOT_EXECUTABLE_ID_FILE} ]; then " +
+        "[ \"\$(stat -Lc %d:%i /proc/\$$pid/exe 2>/dev/null):${startTicks(pid)}\" = " +
+        "\"\$(cat ${CoreConstants.ROOT_EXECUTABLE_ID_FILE} 2>/dev/null)\" ]; else " +
+        "[ \"\$(readlink -f /proc/\$$pid/exe 2>/dev/null)\" = \"${CoreConstants.ROOT_BIN_PATH}\" ]; fi; }"
 
     fun isRootAvailable(): Boolean {
         return runCatching {
@@ -29,7 +33,7 @@ object RootShellManager {
                         "case \"\$PID\" in ''|*[!0-9]*) echo DEAD;; " +
                         "*) if kill -0 \"\$PID\" 2>/dev/null && " +
                         "[ -e /proc/\$PID/exe ] && " +
-                        "[ \"\$(readlink -f /proc/\$PID/exe 2>/dev/null)\" = \"${CoreConstants.ROOT_BIN_PATH}\" ]; " +
+                        ownedPid("PID") + "; " +
                         "then echo ALIVE; else echo DEAD; fi;; esac; " +
                         "else echo DEAD; fi"
             ).exec()
@@ -37,7 +41,81 @@ object RootShellManager {
         }.getOrDefault(false)
     }
 
-    fun startDaemon(configPath: String): Result<Int> = runCatching {
+    internal suspend fun awaitAdoptableController(
+        provider: org.mihomet.app.data.api.MihomoApiClientProvider,
+        readinessTimeoutMillis: Long,
+        onReady: (Map<String, Int>) -> Unit
+    ): Boolean {
+        val owner = daemonOwnershipMarker() ?: return false
+        val saved = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
+        if (!saved.isSuccess) return false
+        val yaml = saved.out.joinToString("\n")
+        val root = runCatching { org.mihomet.app.core.config.ConverterSupport.newYaml().load<Any>(yaml) as? Map<*, *> }.getOrNull() ?: return false
+        val binding = TProxyBinding.fromRuntime(root) ?: return false
+        val owners = org.mihomet.app.core.config.RouteCompiler.rootOwners(root) ?: return false
+        val controller = root["external-controller"] as? String ?: return false
+        val port = controller.removePrefix("${CoreConstants.DEFAULT_CONTROLLER_HOST}:").toIntOrNull() ?: return false
+        val secret = root["secret"] as? String ?: return false
+        if (port !in 1..65535 || secret.isBlank()) return false
+        val requirements = try {
+            org.mihomet.app.core.capabilities.CoreRequirements.forYaml(yaml)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return false
+        }
+        if (requirements.isNotEmpty()) {
+            val controller = MihomoApiClient(
+                host = CoreConstants.DEFAULT_CONTROLLER_HOST,
+                port = port,
+                secret = secret
+            )
+            val report = try {
+                withTimeoutOrNull(readinessTimeoutMillis) {
+                    controller.getCapabilityReport().getOrNull()
+                }
+            } finally {
+                controller.close()
+            }
+            try {
+                org.mihomet.app.core.capabilities.CoreCapabilities.requireForAdoption(requirements, report)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: org.mihomet.app.core.AppException) {
+                return false
+            }
+        }
+        if (!ownsTproxyListeners(owner, binding)) return false
+        provider.bindRuntime(port, secret)
+        val ready = withTimeoutOrNull(readinessTimeoutMillis) {
+            provider.awaitCurrent().hasLoadedProxyMap()
+        } ?: false
+        if (!ready || daemonOwnershipMarker() != owner) return false
+        onReady(owners)
+        return true
+    }
+
+    internal fun ownsTproxyListeners(owner: String, binding: TProxyBinding): Boolean {
+        val pid = owner.substringBefore(':').toIntOrNull()?.takeIf { it > 0 } ?: return false
+        val result = Shell.cmd(binding.socketCheck(pid)).exec()
+        return result.isSuccess && result.out.singleOrNull() == "READY" && daemonOwnershipMarker() == owner
+    }
+
+    internal fun daemonOwnershipMarker(): String? {
+        val result = Shell.cmd(buildDaemonOwnershipMarkerCommand()).exec()
+        return result.out.singleOrNull()?.trim()?.takeIf { result.isSuccess && it.matches(Regex("[0-9]+:[0-9]+:[0-9]+:[0-9]+")) }
+    }
+
+    internal fun buildDaemonOwnershipMarkerCommand(): String =
+        "if [ -f ${CoreConstants.ROOT_PID_FILE} ]; then " +
+            "PID=\$(cat ${CoreConstants.ROOT_PID_FILE}); " +
+            "case \"\$PID\" in ''|*[!0-9]*) ;; " +
+            "*) if kill -0 \"\$PID\" 2>/dev/null && [ -e /proc/\$PID/exe ] && " +
+            ownedPid("PID") + "; then " +
+            "echo \"\$PID:\$(stat -Lc %d:%i /proc/\$PID/exe 2>/dev/null):${startTicks("PID")}\"; fi;; esac; fi"
+
+    fun startDaemon(configPath: String, binaryPath: String = CoreConstants.ROOT_BIN_PATH, identity: String? = null): Result<Int> = runCatching {
+        require(binaryPath == CoreConstants.ROOT_BIN_PATH || binaryPath.matches(Regex(Regex.escape(CoreConstants.ROOT_EXECUTABLE_LEASE_PREFIX) + "[a-f0-9-]{36}")))
         // Stop any running instance first
         stopDaemon().getOrThrow()
 
@@ -63,14 +141,14 @@ object RootShellManager {
         ).exec()
 
         // 3. Launch the daemon via the command builder
-        val res = Shell.cmd(*buildStartDaemonCommands(configPath).toTypedArray()).exec()
+        val res = Shell.cmd(buildStartDaemonCommands(configPath, binaryPath, identity).joinToString(" && ") { "{ $it; }" }).exec()
 
         if (!res.isSuccess) {
-            throw RuntimeException("Failed to start Mihomo daemon: ${res.err.joinToString("\n")}")
+            throw IllegalStateException("Failed to start Mihomo daemon: ${res.err.joinToString("\n")}")
         }
 
         val pid = res.out.lastOrNull()?.trim()?.toIntOrNull()
-            ?: throw RuntimeException("Could not retrieve daemon PID")
+            ?: throw IllegalStateException("Could not retrieve daemon PID")
 
         pid
     }
@@ -146,19 +224,28 @@ object RootShellManager {
      * capture its PID. The PID is read back by the last command so [startDaemon]
      * can return it.
      */
-    fun buildStartDaemonCommands(configPath: String): List<String> = listOf(
+    fun buildStartDaemonCommands(configPath: String, binaryPath: String = CoreConstants.ROOT_BIN_PATH, identity: String? = null): List<String> = listOf(
         "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
         // Find busybox to run daemon with gid 3005 (net_admin) for Android network permissions
         "BUSYBOX=\$(which busybox 2>/dev/null || ls /data/adb/*/bin/busybox 2>/dev/null | head -n 1); " +
                 "if [ -n \"\$BUSYBOX\" ] && [ -x \"\$BUSYBOX\" ]; then EXEC_PREFIX=\"\$BUSYBOX setuidgid 0:3005\"; else EXEC_PREFIX=\"\"; fi; " +
-                "nohup \$EXEC_PREFIX ${CoreConstants.ROOT_BIN_PATH} -d ${CoreConstants.ROOT_RUN_DIR} -f \"$configPath\" > ${CoreConstants.ROOT_LOG_FILE} 2>&1 & echo \$! > ${CoreConstants.ROOT_PID_FILE}",
+                "nohup \$EXEC_PREFIX $binaryPath -d ${CoreConstants.ROOT_RUN_DIR} -f \"$configPath\" > ${CoreConstants.ROOT_LOG_FILE} 2>&1 & echo \$! > ${CoreConstants.ROOT_PID_FILE}",
+        if (identity == null) "true" else {
+            val inode = identity.substringBeforeLast(':')
+            require(inode.matches(Regex("[0-9]+:[0-9]+")))
+            "PID=\$(cat ${CoreConstants.ROOT_PID_FILE}); N=0; " +
+                "echo \"$inode:${startTicks("PID")}\" > ${CoreConstants.ROOT_EXECUTABLE_ID_FILE}; " +
+                "while [ \"\$(stat -Lc %d:%i /proc/\$PID/exe 2>/dev/null)\" != '$inode' ]; do " +
+                "N=\$((N+1)); [ \$N -le 50 ] || exit 1; sleep 0.02; done; " +
+                "echo \"$inode:${startTicks("PID")}\" > ${CoreConstants.ROOT_EXECUTABLE_ID_FILE}"
+        },
         "cat ${CoreConstants.ROOT_PID_FILE}"
-    )
+    ).filter { it != "true" }
 
     /**
      * Pure builder for the daemon stop commands: SIGTERM then SIGKILL via the
-     * pid file, best-effort cleanup of leftover core processes by our FULL
-     * binary path only, restore of Android Private DNS saved by [startDaemon],
+     * pid file with executable/start-time ownership rechecked before each signal,
+     * restore of Android Private DNS saved by [startDaemon],
      * and restore of the OEM DNS reject chains snapshotted by
      * [buildSaveOplusCommands] (appended after the Private DNS block so a crash
      * mid-stop still leaves the DNS marker last).
@@ -169,20 +256,15 @@ object RootShellManager {
                 "case \"\$PID\" in ''|*[!0-9]*) ;; " +
                 "*) if kill -0 \"\$PID\" 2>/dev/null && " +
                 "[ -e /proc/\$PID/exe ] && " +
-                "[ \"\$(readlink -f /proc/\$PID/exe 2>/dev/null)\" = \"${CoreConstants.ROOT_BIN_PATH}\" ]; then " +
+                ownedPid("PID") + "; then " +
                 "kill -15 \"\$PID\" 2>/dev/null; " +
                 "sleep 0.2; " +
-                "kill -9 \"\$PID\" 2>/dev/null; " +
+                "if " + ownedPid("PID") + "; then kill -9 \"\$PID\" 2>/dev/null; fi; " +
+                "sleep 0.1; " +
+                "if kill -0 \"\$PID\" 2>/dev/null && " + ownedPid("PID") + "; then exit 1; fi; " +
                 "fi;; esac; " +
-                "rm -f ${CoreConstants.ROOT_PID_FILE}; " +
+                "rm -f ${CoreConstants.ROOT_PID_FILE} ${CoreConstants.ROOT_EXECUTABLE_ID_FILE}; " +
                 "fi; ",
-        // F10: name-based `killall mihomo` / `killall libmihomo.so` murdered a
-        // FOREIGN mihomo belonging to another app/user. `pkill -f` matches the
-        // full command line, and the pattern is our exact binary path — a core
-        // installed anywhere else never matches. The pid-file kill above stays
-        // the primary mechanism; this is best-effort cleanup for crashed
-        // sessions (a missing pkill binary degrades to a no-op via `|| true`).
-        "pkill -f '${CoreConstants.ROOT_BIN_PATH}' 2>/dev/null || true; ",
         "if [ -f ${CoreConstants.ROOT_RUN_DIR}/.prev_dns ]; then " +
                 "RESTORE_DNS=\$(cat ${CoreConstants.ROOT_RUN_DIR}/.prev_dns 2>/dev/null); " +
                 "if [ -n \"\$RESTORE_DNS\" ]; then settings put global private_dns_mode \"\$RESTORE_DNS\"; fi; " +

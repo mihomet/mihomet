@@ -50,6 +50,48 @@ class ConfigGeneratorOverridePatchTest {
         return Yaml().load<Map<String, Any>>(output)
     }
 
+    private val listenerPatch = """
+        tproxy-port: 17890
+        listeners: [{name: unwanted, type: socks, listen: 0.0.0.0, port: '1080'}]
+        tun: {enable: true}
+    """.trimIndent()
+
+    @Test
+    fun `configured TProxy DNS or controller can use the default redirect port without a second bind`() {
+        for (custom in listOf(settings.copy(tproxyPort = 7892), settings.copy(dnsPort = 7892), settings.copy(controllerPort = 7892))) {
+            val yaml = ConfigGenerator.generateRuntimeConfig(sampleProfile, custom, overridePatch = "redir-port: 1111")
+            val parsed = Yaml().load<Map<String, Any>>(yaml)
+            assertNull(parsed["redir-port"])
+            assertEquals(custom.tproxyPort.toString(), (parsed["listeners"] as List<Map<String, Any>>).single()["port"])
+            assertEquals("127.0.0.1:${custom.dnsPort}", (parsed["dns"] as Map<*, *>)["listen"])
+            assertEquals("127.0.0.1:${custom.controllerPort}", parsed["external-controller"])
+        }
+    }
+
+    @Test
+    fun `patch cannot resurrect the implicit TProxy port alongside managed root listeners`() {
+        val root = settings.copy(tproxyPort = 18765, ipv6Enabled = true)
+        val yaml = ConfigGenerator.generateRuntimeConfig(sampleProfile, root, overridePatch = listenerPatch)
+        val parsed = Yaml().load<Map<String, Any>>(yaml)
+        assertNull(parsed["tproxy-port"])
+        assertNull(parsed["tun"])
+        val listeners = parsed["listeners"] as List<Map<String, Any>>
+        assertEquals(listOf("127.0.0.1", "::1"), listeners.map { it["listen"] })
+        assertTrue(listeners.all { it["type"] == "tproxy" && it["port"] == "18765" && it["udp"] == true })
+    }
+
+    @Test
+    fun `VPN and controller only probes cannot inherit a transparent listener`() {
+        for (probe in listOf(false, true)) {
+            val yaml = ConfigGenerator.generateRuntimeConfigWithOutcome(
+                sampleProfile, settings, tunFd = 42, overridePatch = listenerPatch, forProbe = probe
+            ).yaml
+            val parsed = Yaml().load<Map<String, Any>>(yaml)
+            for (key in listOf("listeners", "tproxy-port", "redir-port", "routing-mark")) assertNull(key, parsed[key])
+            if (probe) assertNull(parsed["tun"]) else assertEquals(42, (parsed["tun"] as Map<*, *>)["file-descriptor"])
+        }
+    }
+
     @Test
     fun `patch deep merges nested maps, replaces scalars and adds new keys`() {
         val patch = """

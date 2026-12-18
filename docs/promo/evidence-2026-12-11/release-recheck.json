@@ -1,0 +1,35 @@
+{
+  "checked_at": "2026-12-11T19:02:57.240847+00:00",
+  "source": "https://api.github.com/repos/mihomet/mihomet/releases/latest",
+  "latest_stable": "v1.3.10",
+  "published_at": "2026-12-09T20:49:10Z",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+    {
+      "name": "Mihomet-v1.3.10-arm64-v8a.apk",
+      "size": 30089164,
+      "digest": "sha256:c21e0d357dbed89c489bda74ccd74b84e81efb45f88be667782363f83be2ccaa",
+      "url": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-arm64-v8a.apk"
+    },
+    {
+      "name": "Mihomet-v1.3.10-armeabi-v7a.apk",
+      "size": 30391870,
+      "digest": "sha256:a77ace52e95d9a0daf0fcac3f39701b51f92fbc9c50e4a2fed2753acce45eded",
+      "url": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-armeabi-v7a.apk"
+    },
+    {
+      "name": "Mihomet-v1.3.10-x86_64.apk",
+      "size": 31678983,
+      "digest": "sha256:dc291cf1db852341f41ac531e0334284b90cb1967f4026d4decba4e444c5fd6d",
+      "url": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/Mihomet-v1.3.10-x86_64.apk"
+    },
+    {
+      "name": "version-info.json",
+      "size": 51,
+      "digest": "sha256:9ef4f054c85b5605430872d6e2fd1d0a3418e2b35d35401685804e5cfba4f578",
+      "url": "https://github.com/mihomet/mihomet/releases/download/v1.3.10/version-info.json"
+    }
+  ],
+  "result": "unchanged; all local site/editorial claims remain pinned to v1.3.10"
+}

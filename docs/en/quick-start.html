@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#101113">
+  <title>Your first connection — Mihomet</title>
+  <meta name="description" content="Install Mihomet 1.3.10, import your subscription, review conversion notes and check your first non-root connection.">
+  <link rel="canonical" href="https://mihomet.github.io/mihomet/en/quick-start.html">
+  <link rel="alternate" hreflang="ru" href="https://mihomet.github.io/mihomet/quick-start.html">
+  <link rel="alternate" hreflang="en" href="https://mihomet.github.io/mihomet/en/quick-start.html">
+  <link rel="icon" href="../site-assets/logo.png" type="image/png">
+  <link rel="stylesheet" href="../site-assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+  <header><a class="brand" href="./" translate="no" aria-label="Mihomet — Home"><img src="../site-assets/logo.png" alt="" width="44" height="44">Mihomet</a><nav aria-label="Guide navigation"><a href="./">Home</a><a class="language" href="../quick-start.html" lang="ru" hreflang="ru">Русский</a></nav></header>
+  <main class="guide" id="main" tabindex="-1">
+    <h1>Mihomet: your first connection</h1>
+<p><a href="../quick-start.html">Русский</a> · <a href="https://github.com/mihomet/mihomet/releases/tag/v1.3.10">Download APK 1.3.10</a> · <a href="https://t.me/Mihomet_VPN">Project updates</a></p>
+<p>Checked against the published stable release <strong>1.3.10 on December 11, 2026</strong>. This guide describes that APK. Changes in <code>main</code> and test builds do not automatically reach your installed version.</p>
+<p>Mihomet is an Android client for Mihomo with subscription conversion. <strong>Bring your own subscription or configuration</strong>: servers are not included. Android 8.0 or newer is required. Normal VPN mode does not need root.</p>
+
+    <nav class="guide-nav" aria-label="Guide steps"><a href="#install">Install</a><a href="#import">Import</a><a href="#connect">Connect</a><a href="#troubleshooting">Troubleshoot</a><a href="#feedback">Feedback</a></nav>
+    <section aria-labelledby="install" class="section"><h2 id="install">1. Install the APK</h2>
+<ol>
+<li>Open the <a href="./#downloads">website downloads</a> or the official <a href="https://github.com/mihomet/mihomet/releases/tag/v1.3.10">1.3.10 release</a>.</li>
+<li>Choose an APK for your device architecture:<ul>
+<li><strong>ARM64 / <code>arm64-v8a</code></strong> — most modern phones, 30.1 MB;</li>
+<li><strong>ARMv7 / <code>armeabi-v7a</code></strong> — older 32-bit devices, 30.4 MB;</li>
+<li><strong><code>x86_64</code></strong> — emulators and Intel devices, 31.7 MB. No 32-bit x86 APK is published.</li>
+</ul>
+</li>
+<li>Open the downloaded file. If Android asks, allow installation for the browser or file manager opening the APK. You can revoke that permission after installation.</li>
+</ol>
+<p>Install updates over your existing app. <strong>Do not uninstall the app or delete its data to work around a signature error.</strong> Check the APK source and installed build type first: debug builds and official releases may use different certificates.</p>
+<p>Each APK’s SHA-256 is available from the <a href="https://api.github.com/repos/mihomet/mihomet/releases/tags/v1.3.10">official release API</a> in the file’s <code>digest</code> field under <code>assets</code>. A checksum confirms file equality, not the absence of vulnerabilities. The project is experimental and AI-generated, without an independent security audit. Read the <a href="https://github.com/mihomet/mihomet/blob/v1.3.10/README.md#-trust--threat-model-read-before-installing">threat model</a>; use a separate device/profile and a test subscription to try it.</p>
+</section><section aria-labelledby="import" class="section"><h2 id="import">2. Import your subscription</h2>
+<ol>
+<li>Copy the <strong>subscription URL</strong> supplied by your service. It is not the address of your account webpage. It may grant access to your subscription, so do not share it publicly.</li>
+<li>Open <strong>Profiles → Import from clipboard</strong>. If profiles already exist, use the clipboard icon beside the heading.</li>
+<li>Confirm the import. Only change headers and HWID according to your service’s instructions; another person’s tokens will not work.</li>
+<li>Read the <strong>Conversion report</strong>: imported nodes, rules preserved from the selected configuration, and settings that did not transfer. If a report is unavailable, lossless conversion has not been verified.</li>
+<li>Select the imported profile. Importing does not turn on the VPN.</li>
+</ol>
+<p>Inputs include subscription URLs, URI/Base64 lists, Clash/Mihomo YAML, Xray JSON/JSONC and Happ arrays, sing-box JSON, and WireGuard/AmneziaWG files. For a file, open Add profile and choose the local import option. If your service offers native <strong>Clash/Mihomo</strong>, try it first: no conversion between different cores is needed.</p>
+<p><strong>Format support is not full compatibility.</strong> Advanced balancing strategies, some transports and TLS requirements may not transfer. In 1.3.10, Xray/Happ group membership follows the source <code>selector</code>; this does not promise exact reproduction of every Xray strategy. Review the report and the <a href="https://github.com/mihomet/mihomet/blob/v1.3.10/docs/compatibility-research.md">limitations in the release source</a>. The research document has dated sections; keep their stated versions and conditions in mind.</p>
+<p><a href="./#import-demo">Watch a 24-second clipboard import</a>: an actual 1.3.9 recording, two fictitious nodes and a 2/2 report, with no source rules — 0/0. This shows text import, not a provider subscription download or VPN connectivity. English captions are available. Your configuration may produce a different result.</p>
+</section><section aria-labelledby="connect" class="section"><h2 id="connect">3. Connect and check the result</h2>
+<ol>
+<li>In settings, choose <strong>No Root (VPN)</strong>. <strong>Root (TProxy)</strong> is a separate mode for rooted devices with compatible firmware. Normal VPN mode does not need root access.</li>
+<li>In <strong>Servers</strong>, choose a node or an automatic group from your subscription.</li>
+<li>On the <strong>dashboard</strong>, tap connect and accept Android’s system VPN prompt. If another VPN is active, first choose which client should use Android’s VPN connection.</li>
+<li>Open the website and app you need. Separately check any app exclusions you configured.</li>
+</ol>
+<p>Keep three results separate: <strong>profile imported → VPN started → intended connection works</strong>. A VPN icon or a successful ping does not prove that all intended traffic works. This guide does not guarantee speed, privacy or access to a particular service.</p>
+</section><section aria-labelledby="troubleshooting" class="section"><h2 id="troubleshooting">Troubleshooting</h2>
+<h3>The APK will not install</h3>
+<p>Check Android 8+, APK architecture, free space and signing-certificate compatibility for updates. If the ABI is unknown, check your manufacturer’s device information; deleting data is not a way to fix a signature mismatch.</p>
+<h3>The subscription returns a webpage or an authorization error</h3>
+<p>Use the subscription endpoint, not the account page. Check expiry, access and documented headers with your service. An error code and version are enough to start troubleshooting; the full URL does not belong in a public issue.</p>
+<h3>Fewer nodes or a missing automatic group</h3>
+<p>Review the report, duplicate counts and alternative configurations. Compare the format your service supplies. Built-in AUTO does not restore every original Xray strategy. Report expected and actual node/group counts and notes without credentials.</p>
+<h3>The VPN will not start or traffic does not work</h3>
+<p>Check the selected profile, Android’s permission and another active VPN. Then try another node and compare conversion notes, DNS and routing with your service’s requirements. Do not disable TLS verification as a general workaround.</p>
+<h3>Connections keep reconnecting</h3>
+<p>Record the Mihomet and Android versions, mode, Wi-Fi/mobile network and failure time. The 1.3.10 notes do not claim to fix every Telegram/TUN reconnection. A later source commit does not prove that the installed APK is fixed.</p>
+</section><section aria-labelledby="feedback" class="section"><h2 id="feedback">Send useful feedback</h2>
+<p><a href="https://github.com/mihomet/mihomet/issues/new?template=first_use.yml">Leave a short first-use result</a>: <strong>Mihomet version, Android version and what happened</strong>. Successes, stopping at a step and deciding to stop using the app are all useful. Mode and format are optional. A GitHub account is required and the issue is public. Logs and source configurations are not needed for a first-use report.</p>
+<p>For a detailed failure, use the <a href="https://github.com/mihomet/mihomet/issues/new?template=subscription_conversion.yml">subscription/converter issue form</a>. Include steps, expected/actual results and node/rule counts. Ordinary saved/shared reports omit the source configuration. The separate <strong>Export anonymized source</strong> action in 1.3.10 creates a structural diagnostic copy; review that file before sharing it too.</p>
+<p><strong>Do not publish subscription URLs, UUIDs, passwords, private keys, HWIDs or source configurations.</strong> Prefer a synthetic example using <code>example.com</code>, fictitious credentials and the same structure. Report vulnerabilities privately according to <a href="https://github.com/mihomet/mihomet/security/policy">SECURITY.md</a>.</p></section>
+  </main>
+  <footer><p>Mihomet · Android · GPL-3.0</p><p><a href="./">Home</a><a href="../quick-start.html" lang="ru" hreflang="ru">Русский</a><a href="https://t.me/Mihomet_VPN">Telegram</a></p></footer>
+</div>
+</body>
+</html>

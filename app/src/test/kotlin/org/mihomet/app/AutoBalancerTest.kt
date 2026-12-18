@@ -23,7 +23,7 @@ class AutoBalancerTest {
         - {name: NodeA, type: ss, server: a.example.com, port: 443, cipher: aes-128-gcm, password: pw}
         - {name: NodeB, type: ss, server: b.example.com, port: 443, cipher: aes-128-gcm, password: pw}
         - {name: NodeC, type: ss, server: c.example.com, port: 443, cipher: aes-128-gcm, password: pw}
-        rules: [MATCH,PROXY]
+        rules: ['MATCH,PROXY']
     """.trimIndent()
 
     private val panelSelect = """
@@ -32,7 +32,7 @@ class AutoBalancerTest {
         - {name: NodeB, type: ss, server: b.example.com, port: 443, cipher: aes-128-gcm, password: pw}
         proxy-groups:
         - {name: PanelMain, type: select, proxies: [NodeA, NodeB]}
-        rules: [MATCH,PanelMain]
+        rules: ['MATCH,PanelMain']
     """.trimIndent()
 
     private fun generate(profile: String, settings: AppSettings): Map<String, Any> {
@@ -166,4 +166,52 @@ class AutoBalancerTest {
             (panelMain["proxies"] as List<*>).first()
         )
     }
+    @Test
+    fun `panel selector named PROXY preserves its default when AUTO is offered`() {
+        val profile = panelSelect.replace("PanelMain", "PROXY")
+        val parsed = generate(profile, AppSettings(autoBalancerPreferDefault = false))
+        assertEquals(listOf("NodeA", "NodeB", "AUTO"), groups(parsed).first { it["name"] == "PROXY" }["proxies"])
+    }
+
+    @Test
+    fun `generated balancer avoids names used by subscription nodes and selectors`() {
+        for (profile in listOf(threeNodes.replace("NodeA", "AUTO"), panelSelect.replace("PanelMain", "AUTO"), threeNodes.replace("NodeA", "PROXY"))) {
+            val parsed = generate(profile, AppSettings())
+            val allNames = (parsed["proxies"] as List<*>).filterIsInstance<Map<*, *>>().map { it["name"] } + groups(parsed).map { it["name"] }
+            assertEquals("Runtime node and group names must stay unique", allNames.size, allNames.toSet().size)
+            assertTrue(org.mihomet.app.data.subs.ProfileValidation.isValid(Yaml().dump(parsed)))
+        }
+    }
+
+    @Test fun `AUTO follows the actual MATCH selector after unrelated helper selectors`() {
+        for (mainName in listOf("MainRoute", "Маршрут + [main]")) {
+            val source = panelSelect.replace("PanelMain", mainName).replace("name: $mainName,", "name: \"$mainName\",").replace("proxy-groups:\n",
+                "proxy-groups:\n- {name: AdFilter, type: select, proxies: [REJECT, DIRECT]}\n")
+            for (preferDefault in listOf(false, true)) {
+                val parsed = generate(source, AppSettings(autoBalancerPreferDefault = preferDefault))
+                val selectors = groups(parsed)
+                assertEquals(listOf("REJECT", "DIRECT"), selectors.single { it["name"] == "AdFilter" }["proxies"])
+                assertEquals(if (preferDefault) listOf("AUTO", "NodeA", "NodeB") else listOf("NodeA", "NodeB", "AUTO"),
+                    selectors.single { it["name"] == mainName }["proxies"])
+                assertEquals(listOf("MATCH,$mainName"), parsed["rules"])
+            }
+        }
+    }
+
+    @Test fun `an explicit native MATCH to a leaf keeps its intentional routing`() {
+        val source = panelSelect.replace("name: NodeA", "name: PROXY").replace("[NodeA, NodeB]", "[PROXY, NodeB]")
+            .replace("MATCH,PanelMain", "MATCH,PROXY")
+        val parsed = generate(source, AppSettings(autoBalancerPreferDefault = true))
+        assertEquals(listOf("MATCH,PROXY"), parsed["rules"])
+        assertTrue((parsed["proxies"] as List<*>).filterIsInstance<Map<*, *>>().any { it["name"] == "PROXY" })
+    }
+
+    @Test fun `missing MATCH uses an outer selector reaching nodes instead of a builtin helper`() {
+        val source = panelSelect.substringBefore("rules:").replace("proxy-groups:\n",
+            "proxy-groups:\n- {name: AdFilter, type: select, proxies: [REJECT, DIRECT]}\n")
+        val parsed = generate(source, AppSettings())
+        assertEquals(listOf("MATCH,PanelMain"), parsed["rules"])
+        assertEquals(listOf("REJECT", "DIRECT"), groups(parsed).single { it["name"] == "AdFilter" }["proxies"])
+    }
+
 }

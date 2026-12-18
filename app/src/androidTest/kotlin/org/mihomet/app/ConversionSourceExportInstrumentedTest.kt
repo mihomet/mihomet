@@ -77,21 +77,14 @@ class ConversionSourceExportInstrumentedTest {
     }
 
     @Test
-    fun cancelDoesNotLaunchCreateDocumentAndConfirmationSavesExactSourceReport() {
+    fun sourceExportWaitsForLocationAndWritesTheProvidedReport() {
         val payload = "PRIVATE_SOURCE_TOKEN=exact-source-value"
         val safeReport = "Conversion report\nFailure: INVALID_CONFIG"
-        val sourceReport = "$safeReport\n\nSource payload:\n$payload\n"
+        val sourceReport = "$safeReport\n\nSource payload (anonymized):\n{\"type\":\"vless\",\"server\":\"server-1.example.invalid\"}\n"
         val sourceBuilds = AtomicInteger(0)
         showExportActions(safeReport, sourceReport) { sourceBuilds.incrementAndGet() }
 
         compose.onNodeWithText(context.getString(R.string.diagnostic_export_source)).performClick()
-        compose.onNodeWithText(context.getString(R.string.diagnostic_source_cancel)).performClick()
-        compose.waitForIdle()
-        assertTrue("Cancel must not launch CreateDocument", resultRegistry.launches.isEmpty())
-        assertEquals("Source must not be built before confirmation", 0, sourceBuilds.get())
-
-        compose.onNodeWithText(context.getString(R.string.diagnostic_export_source)).performClick()
-        compose.onNodeWithText(context.getString(R.string.diagnostic_source_confirm)).performClick()
         compose.waitForIdle()
         assertEquals(1, resultRegistry.launches.size)
         assertTrue(resultRegistry.launches.single().contract is androidx.activity.result.contract.ActivityResultContracts.CreateDocument)
@@ -102,7 +95,6 @@ class ConversionSourceExportInstrumentedTest {
         }
         assertEquals("Cancelling file selection must not build the source", 0, sourceBuilds.get())
         compose.onNodeWithText(context.getString(R.string.diagnostic_export_source)).performClick()
-        compose.onNodeWithText(context.getString(R.string.diagnostic_source_confirm)).performClick()
         compose.waitForIdle()
         assertEquals(2, resultRegistry.launches.size)
 
@@ -110,19 +102,19 @@ class ConversionSourceExportInstrumentedTest {
         compose.waitUntil(5_000) { saved.exists() && saved.readText() == sourceReport }
         assertEquals(1, sourceBuilds.get())
         assertEquals(sourceReport, saved.readText())
-        assertTrue(saved.readText().contains(payload))
+        assertFalse(saved.readText().contains(payload))
         saved.delete()
     }
 
     @Test
-    fun restoredSourceExportRequiresConfirmationAgainEvenWhenSourceIsStillAvailable() {
+    fun restoredSourceExportFailsSafelyAndCanBeStartedAgain() {
         val safeReport = "Conversion report\nFailure: INVALID_CONFIG"
-        val sourceReport = "$safeReport\n\nSource payload:\nPRIVATE_SOURCE_TOKEN=restored-source\n"
+        val sourceReport = "$safeReport\n\nSource payload (anonymized):\n{\"type\":\"vless\",\"server\":\"server-1.example.invalid\"}\n"
         val sourceBuilds = AtomicInteger(0)
         val restorationTester = StateRestorationTester(compose)
         restorationTester.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides resultRegistryOwner) {
-                DiagnosticExportActions(text = safeReport, sensitiveText = { writer ->
+                DiagnosticExportActions(text = safeReport, sourceText = { writer ->
                     sourceBuilds.incrementAndGet()
                     writer.write(sourceReport)
                 })
@@ -130,10 +122,9 @@ class ConversionSourceExportInstrumentedTest {
         }
 
         compose.onNodeWithText(context.getString(R.string.diagnostic_export_source)).performClick()
-        compose.onNodeWithText(context.getString(R.string.diagnostic_source_confirm)).performClick()
         compose.waitForIdle()
         assertEquals(1, resultRegistry.launches.size)
-        assertEquals("Confirmation must not build the source before file selection", 0, sourceBuilds.get())
+        assertEquals("Source must not be built before file selection", 0, sourceBuilds.get())
 
         restorationTester.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
@@ -143,14 +134,13 @@ class ConversionSourceExportInstrumentedTest {
         val saved = completeSave(0)
         try {
             compose.onNodeWithText(context.getString(R.string.diagnostic_export_failed)).assertIsDisplayed()
-            assertEquals("Restoration must require fresh confirmation", "", saved.readText())
+            assertEquals("Restoration must fail safely", "", saved.readText())
             assertEquals("The lost builder must not be replaced after restoration", 0, sourceBuilds.get())
         } finally {
             saved.delete()
         }
 
         compose.onNodeWithText(context.getString(R.string.diagnostic_export_source)).performClick()
-        compose.onNodeWithText(context.getString(R.string.diagnostic_source_confirm)).performClick()
         compose.waitForIdle()
         assertEquals(2, resultRegistry.launches.size)
         val retry = completeSave(1)
@@ -165,12 +155,12 @@ class ConversionSourceExportInstrumentedTest {
     @Test
     fun restoredSourceExportCannotSubstituteAnotherProfilesSource() {
         val sourceBuilds = AtomicInteger(0)
-        var sourceReport = "Source payload:\nPRIVATE_SOURCE_TOKEN=profile-A\n"
+        var sourceReport = "Source payload (anonymized):\n{\"profile\":\"profile-1\"}\n"
         val restorationTester = StateRestorationTester(compose)
         restorationTester.setContent {
             val currentSource = sourceReport
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides resultRegistryOwner) {
-                DiagnosticExportActions(text = "Synthetic report", sensitiveText = { writer ->
+                DiagnosticExportActions(text = "Synthetic report", sourceText = { writer ->
                     sourceBuilds.incrementAndGet()
                     writer.write(currentSource)
                 })
@@ -178,12 +168,11 @@ class ConversionSourceExportInstrumentedTest {
         }
 
         compose.onNodeWithText(context.getString(R.string.diagnostic_export_source)).performClick()
-        compose.onNodeWithText(context.getString(R.string.diagnostic_source_confirm)).performClick()
         compose.waitForIdle()
         assertEquals(1, resultRegistry.launches.size)
         assertEquals(0, sourceBuilds.get())
 
-        compose.runOnIdle { sourceReport = "Source payload:\nPRIVATE_SOURCE_TOKEN=profile-B\n" }
+        compose.runOnIdle { sourceReport = "Source payload (anonymized):\n{\"profile\":\"profile-2\"}\n" }
         restorationTester.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
         assertEquals("Restoration must not relaunch CreateDocument", 1, resultRegistry.launches.size)
@@ -201,27 +190,26 @@ class ConversionSourceExportInstrumentedTest {
     @Test
     fun missingSourceAfterRestorationShowsErrorAndLeavesFileEmpty() {
         val safeReport = "Conversion report\nFailure: INVALID_CONFIG"
-        val sourceReport = "$safeReport\n\nSource payload:\nPRIVATE_SOURCE_TOKEN=lost-source\n"
+        val sourceReport = "$safeReport\n\nSource payload (anonymized):\n{\"type\":\"vless\",\"server\":\"server-1.example.invalid\"}\n"
         val sourceBuilds = AtomicInteger(0)
         var sourceAvailable = true
         val restorationTester = StateRestorationTester(compose)
         restorationTester.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides resultRegistryOwner) {
-                val sensitiveText: ((Writer) -> Unit)? = if (sourceAvailable) {
+                val sourceText: ((Writer) -> Unit)? = if (sourceAvailable) {
                     { writer ->
                         sourceBuilds.incrementAndGet()
                         writer.write(sourceReport)
                     }
                 } else null
-                DiagnosticExportActions(text = safeReport, sensitiveText = sensitiveText)
+                DiagnosticExportActions(text = safeReport, sourceText = sourceText)
             }
         }
 
         compose.onNodeWithText(context.getString(R.string.diagnostic_export_source)).performClick()
-        compose.onNodeWithText(context.getString(R.string.diagnostic_source_confirm)).performClick()
         compose.waitForIdle()
         assertEquals(1, resultRegistry.launches.size)
-        assertEquals("Confirmation must not build the source before file selection", 0, sourceBuilds.get())
+        assertEquals("Source must not be built before file selection", 0, sourceBuilds.get())
 
         compose.runOnIdle { sourceAvailable = false }
         restorationTester.emulateSavedInstanceStateRestore()
@@ -253,7 +241,7 @@ class ConversionSourceExportInstrumentedTest {
             ) {
                 MihometTheme(dynamicColor = false) {
                     Column(Modifier.width(320.dp).padding(16.dp)) {
-                        DiagnosticExportActions(text = "Synthetic report", sensitiveText = { it.write("Synthetic source") })
+                        DiagnosticExportActions(text = "Synthetic report", sourceText = { it.write("Synthetic source") })
                     }
                 }
             }
@@ -296,7 +284,7 @@ class ConversionSourceExportInstrumentedTest {
     private fun showExportActions(safeReport: String, sourceReport: String, sourceBuilt: () -> Unit = {}) {
         compose.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides resultRegistryOwner) {
-                DiagnosticExportActions(text = safeReport, sensitiveText = { writer ->
+                DiagnosticExportActions(text = safeReport, sourceText = { writer ->
                     sourceBuilt()
                     writer.write(sourceReport)
                 })

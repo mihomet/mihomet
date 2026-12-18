@@ -458,12 +458,9 @@ class SubscriptionRepository(
         }
     }
 
-    private suspend fun validForStorage(yaml: String): Boolean {
-        if (!ProfileValidation.isValid(yaml)) return false
+    private suspend fun validForStorage(yaml: String, overridePatch: String = ""): Boolean {
         val settings = settingsRepository.settingsFlow.first()
-        return runCatching {
-            ProfileValidation.isValid(ConfigGenerator.generateRuntimeConfig(yaml, settings))
-        }.getOrDefault(false)
+        return ProfileValidation.isValidRuntime(yaml, settings, overridePatch)
     }
 
     private fun enrichOutcome(outcome: ConversionOutcome): ConversionOutcome = outcome.copy(
@@ -489,7 +486,7 @@ class SubscriptionRepository(
         // + `rules: []` from a broken panel) — the core would route everything
         // to DIRECT while the UI shows "connected". On rejection the profile
         // file and all metadata below are left untouched.
-        if (!validForStorage(download.outcome.yaml)) {
+        if (!validForStorage(download.outcome.yaml, profile.overridePatch)) {
             throw AppException(
                 AppErrorCode.REFRESH_REJECTED_INVALID_CONFIG,
                 sourcePayload = download.sourcePayload,

@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.mihomet.app.core.ServiceState
 import org.mihomet.app.data.api.AppLogBuffer
 import org.mihomet.app.data.api.LogEntry
 import org.mihomet.app.data.api.MihomoApiClientProvider
@@ -17,16 +18,16 @@ import java.util.Date
 import java.util.Locale
 
 data class LogsUiState(
+    val totalCount: Long = 0,
     val logs: List<LogEntry> = emptyList(),
     val selectedLevel: String = "all",
-    val totalCount: Long = 0,
     val levelCounts: Map<String, Long> = emptyMap()
 )
 
 /**
  * Builds the machine-readable log export text:
  * a header (app name/version, export timestamp, entry count) followed by one
- * `[LEVEL] payload` line per buffered entry. Pure and locale-stable (Locale.US),
+ * `[LEVEL] safe summary` line per buffered entry. Pure and locale-stable (Locale.US),
  * so it can be unit-tested without Android dependencies.
  */
 fun buildLogExportText(
@@ -40,8 +41,9 @@ fun buildLogExportText(
         append(timestamp).append('\n')
         append("Entries: ").append(logs.size).append('\n')
         logs.forEach { entry ->
-            append('[').append(entry.type.uppercase(Locale.US)).append("] ")
-                .append(entry.payload).append('\n')
+            val level = entry.type.lowercase(Locale.ROOT).takeIf { it in setOf("info", "warning", "error", "debug", "silent") } ?: "info"
+            append('[').append(level.uppercase(Locale.US)).append("] ")
+                .append(diagnosticLogSummary(entry.payload)).append('\n')
         }
     }
 }
@@ -49,15 +51,20 @@ fun buildLogExportText(
 class LogsViewModel(
     private val apiClientProvider: MihomoApiClientProvider,
     private val appContext: Context,
-    private val settingsRepository: SettingsRepository
+    persistentLogging: Flow<Boolean>
 ) : ViewModel() {
+    constructor(apiClientProvider: MihomoApiClientProvider, appContext: Context, settingsRepository: SettingsRepository) :
+        this(apiClientProvider, appContext, settingsRepository.settingsFlow.map { it.persistentLogging }.distinctUntilChanged())
 
     private val _uiState = MutableStateFlow(LogsUiState())
     val uiState: StateFlow<LogsUiState> = _uiState.asStateFlow()
 
     init {
         viewModelScope.launch {
-            AppLogBuffer.snapshot.collect { snapshot ->
+            @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+            _uiState.subscriptionCount.map { it > 0 }.distinctUntilChanged().flatMapLatest { visible ->
+                if (visible) AppLogBuffer.snapshot else emptyFlow()
+            }.collect { snapshot ->
                 _uiState.update {
                     it.copy(logs = snapshot.entries, totalCount = snapshot.totalCount, levelCounts = snapshot.levelCounts)
                 }
@@ -65,10 +72,14 @@ class LogsViewModel(
         }
         viewModelScope.launch {
             @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-            settingsRepository.settingsFlow.map { it.persistentLogging }.distinctUntilChanged().flatMapLatest { persistent ->
-                if (persistent) emptyFlow()
-                else apiClientProvider.clientFlow.flatMapLatest { it.streamLogs() }
-            }.collect(AppLogBuffer::add)
+            combine(
+                persistentLogging,
+                ServiceState.isRunning,
+                _uiState.subscriptionCount
+            ) { persistent, running, observers -> !persistent && running && observers > 0 }
+                .distinctUntilChanged().flatMapLatest { active ->
+                    if (active) apiClientProvider.clientFlow.flatMapLatest { it.streamLogs() } else emptyFlow()
+                }.collect(AppLogBuffer::add)
         }
     }
 

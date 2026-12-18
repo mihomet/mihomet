@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.koin.android.ext.koin.androidContext
@@ -26,6 +27,7 @@ import org.mihomet.app.core.ServiceState
 import org.mihomet.app.data.preferences.SettingsRepository
 import org.mihomet.app.data.subs.SubscriptionRefreshWorker
 import org.mihomet.app.di.appModule
+import org.mihomet.app.service.MihometWidgetProvider
 
 class MihometApplication : Application() {
 
@@ -45,11 +47,20 @@ class MihometApplication : Application() {
     private val keyGateVerdict = MutableStateFlow<Boolean?>(null)
     private var analyticsTracker: AnalyticsTracker? = null
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        Log.d("MihometApplication", "attached elapsed=${android.os.SystemClock.elapsedRealtime()} pid=${android.os.Process.myPid()}")
+    }
+
     override fun onCreate() {
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        Log.d("MihometApplication", "onCreate begin elapsed=$startedAt pid=${android.os.Process.myPid()}")
         super.onCreate()
         ServiceState.initialize(this)
+        org.mihomet.app.core.RouteOwnerMonitor.start(this, appScope)
 
-        // Configure LibSu
+        // Configure LibSu once, before any service or firewall consumer can create its shell.
+        Shell.enableVerboseLogging = false
         Shell.setDefaultBuilder(
             Shell.Builder.create()
                 .setFlags(Shell.FLAG_REDIRECT_STDERR)
@@ -106,6 +117,13 @@ class MihometApplication : Application() {
             Log.w("MihometApplication", "Failed to schedule subscription refresh", it)
         }
 
+        // One application-owned collector serializes widget updates for every start/stop path.
+        appScope.launch {
+            combine(ServiceState.connectionPhase, ServiceState.runningService, settingsRepository.rootModeFlow) {
+                    _, _, rootMode -> rootMode
+            }.collect { rootMode -> MihometWidgetProvider.updateAll(this@MihometApplication, rootMode) }
+        }
+
         // Persistent background logging controller
         val clientProvider = koin.get<MihomoApiClientProvider>()
         appScope.launch {
@@ -117,6 +135,8 @@ class MihometApplication : Application() {
                 }
             }
         }
+        Log.d("MihometApplication", "onCreate ready elapsed=${android.os.SystemClock.elapsedRealtime()} " +
+            "duration=${android.os.SystemClock.elapsedRealtime() - startedAt} pid=${android.os.Process.myPid()}")
     }
 
     override fun onTerminate() {

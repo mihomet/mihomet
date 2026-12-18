@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-11",
+  "item": "05-apk-abi",
+  "sample_rate": 48000,
+  "channels": 2,
+  "duration_seconds": 20.0,
+  "music_source": "New original synthesis; no external songs, recordings or samples",
+  "design": "Four evolving extended chords, soft bass, sparse original six-note plucks with stereo echoes",
+  "effects_source": "Original synthesized filtered swishes and soft tonal taps",
+  "external_music": false,
+  "seed": 202612114,
+  "transpose_semitones": -5,
+  "stems": [
+    "music-original.wav",
+    "effects.wav",
+    "score.wav"
+  ],
+  "music_rms": 0.03337953925805385,
+  "effects_rms": 0.0047683302165662115,
+  "master_target": "-16 LUFS, true peak below -1 dBTP"
+}

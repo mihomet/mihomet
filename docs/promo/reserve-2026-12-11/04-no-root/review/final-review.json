@@ -1,0 +1,27 @@
+{
+  "checked_at": "2026-12-11T18:59:22.045614+00:00",
+  "passed": true,
+  "master_sha256": "ff3428c09832d9a3b7746ba9a0a67f28f6e2aa9fee8fa1d979e737418e2050fd",
+  "cover_sha256": "b892e1f56e1cd5b0c71da08dccce1e185af75e7ba60957755635fbe4292e9adc",
+  "reviewed_artifacts": [
+    "review/final-contact.jpg",
+    "review/final-transitions.jpg",
+    "review/final-ui.jpg",
+    "cover.jpg"
+  ],
+  "findings": [],
+  "checks": [
+    "Headlines, body copy, screenshot and provenance label have clear separation",
+    "Canonical whole logo and upper Mihomet wordmark preserved",
+    "All three transition masks inspected; no duplicate-text crossfade ghosting",
+    "Actual 1600 ms cover inspected at full resolution",
+    "Final encoded AAC passed full decode, loudness/peak and source-stem correlation checks",
+    "Both mode rows and explanatory text are visible in the corrected genuine screenshot crop",
+    "Repository-tag provenance and unknown capture date are visible; VPN permission and working traffic are distinguished"
+  ],
+  "limits": [
+    "No live VPN connection claimed",
+    "Automated audio measurements are not a subjective speaker/listening test",
+    "Current TikTok platform overlay preview must be checked at a future authorised scheduling step"
+  ]
+}

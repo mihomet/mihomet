@@ -2,6 +2,157 @@
 
 ## Unreleased
 
+## 1.4.0 (2026-12-18)
+
+### Connection speed and reliability
+- Start faster: cache the bundled core digest/version, skip redundant re-hashing
+  and YAML parsing, poll core readiness every 100 ms, and stop the settings screen
+  from contending for the core update lock while connecting.
+- Root TProxy: stop hijacking inbound return packets on mobile interfaces, redirect
+  IPv4 DNS (port 53) to the core resolver, use `redir-host` DNS in Root mode and
+  fall back from nftables to iptables when the kernel lacks NAT support.
+- Ignore volatile link-property changes (buffer sizes, lifetimes) so LTE/5G updates
+  no longer drop live connections; handle 464xlat stacked interfaces.
+- Telegram on mobile data: do not override destinations from the sniffer, fail IPv6
+  dials immediately when IPv6 is off so clients fall back to IPv4 at once, and use
+  two plain bootstrap/default resolvers.
+- Show the actually active server on the dashboard and server list after switching
+  while connected, including GLOBAL mode.
+
+### Routing and core compatibility
+- Add per-profile Smart-mode rules for domains, installed apps and remaining
+  traffic, with server, group, direct, block and ordered server-chain targets.
+  Rule and chain membership comes from the profile; there are no service-specific
+  location, tier-name or node-count assumptions. Missing targets block matching
+  traffic until the rule is edited or disabled.
+- Discover the capabilities of the executable actually selected for VPN, root,
+  updates and probes. Check required features after configuration generation;
+  refuse incompatible profiles with localized diagnostics before replacing a
+  working session. Bind admission, launch and rollback to owned binary identities.
+- Preserve supported Xray leastLoad costs, observatory settings, selectors and
+  original outbound identities with capable Mihomet cores. Unsupported conditions
+  remain explicit conversion losses; they are not silently removed.
+
+### Converter and connection fixes
+- Keep valid siblings in mixed REALITY subscriptions when another proof key is
+  malformed. Invalid explicitly selected provider entries fail without choosing a
+  different endpoint. Prefer the active Xray REALITY password on supported streams.
+- Preserve grouped routing conditions, chain dependencies and per-profile server
+  selection without exposing balancing-only members as standalone choices.
+- Serialize rapid server selections and distinguish rejected selections from a
+  successful switch whose old connections could not be closed or saved.
+- Reset DNS and observatory state on physical upstream changes; preserve network
+  changes that arrive during reconnects. Avoid selecting a VPN as its own upstream.
+- Align root listener ownership with the daemon and fail explicitly when root
+  access is unavailable. Keep probe, watchdog and service teardown ownership bounded.
+- Compare actual bundled and installed core versions, including numeric Mihomet
+  revisions. Apply a newer APK core to Root TProxy after admission and readiness;
+  preserve a newer downloaded image and restore the previous file on failed promotion.
+  Show bundled, installed and running core versions separately in settings.
+- Bound monitoring and diagnostics, close retired API engines, and retain useful
+  graph structure while anonymizing diagnostic source exports.
+
+### Core update
+- Qualify Mihomo `v1.19.35` with the Mihomet fork's UID ownership, Xray balancing,
+  scoped subjects, REALITY ML-DSA-65 and network-reset extensions.
+- Accept Android JSONObject URL escapes without weakening YAML duplicate-key,
+  type or required-capability validation.
+- Bundle the verified signed `core-v1.19.35-mihomet.2` release for all three ABIs
+  at Android API 26. The published binaries match the qualified candidate;
+  manifest signature, SHA-256, size, ELF page alignment and source provenance
+  were independently rechecked after the four stable/regression Android gates.
+- Keep manual and CI core revision selection consistent. Verify SDK 37's
+  scheme-specific APK signer output without accepting multiple signing identities.
+
+### Widgets and lifecycle
+
+- Keep VPN/ROOT start admission closed until owned teardown finishes; preserve rendered
+  widget mode/actions after process recreation and coalesce duplicate service commands.
+- Keep VPN interface binding idle before and after consent, reject unconsented startup,
+  and acknowledge rejected foreground commands within Android's lifecycle contract.
+- Retain owned VPN admission through revoked-command cleanup and retire its ownership
+  before a later destruction callback can affect a replacement session.
+- Complete cached ROOT STOP in a recreated process without reconfiguring an existing
+  libsu shell or restarting a stopped service.
+- Follow Android 12+ wallpaper colors in every widget surface and control instead
+  of using fixed brand colors; keep light/dark fallback colors on Android 8–11.
+- Let the launcher resolve the activity icon resource for widget artwork and the current adaptive launcher
+  icon for the startup splash, removing the outdated splash drawing.
+- Show animated connecting/disconnecting progress for both VPN and Root TProxy,
+  ignore repeated taps while busy, and avoid decrypting settings during widget actions.
+- Support a 1×1 tile, a horizontal strip, a portrait card, and standard/expanded
+  layouts; preserve readable text with large fonts and adapt across orientations.
+- Optically align the launcher and themed monochrome artwork with the Telegram
+  logo while keeping the full mark inside the circular adaptive-icon safe area.
+- Redesign the home-screen widget with a Material 3 Expressive surface, prominent
+  power control, mode chip, and separate light and dark palettes. Preserve compact
+  placed widgets and adapt the layout when the widget is resized.
+
+## 1.3.10 (2026-12-10)
+
+### Converter and UI
+- Keep Xray/Happ balancer members dynamic: selector prefixes from the source
+  configuration determine both names and the number of members; no service-specific
+  `TIER` names or counts are embedded in the client.
+- Use the same approved Mihomet mark as the Telegram avatar for the launcher,
+  monochrome icon, Quick Settings tile and home-screen widget.
+- Keep the widget's active mode visible for both VPN and Root TProxy sessions.
+
+### Root TProxy
+- Add an opt-in root-only persistence helper that enables boot restart and opens
+  Android's battery-optimization exemption settings for the user.
+- Keep Root TProxy in an immediate foreground notification with the existing
+  watchdog and sticky-service recovery. OEM autostart permissions may still be
+  required on restrictive firmware.
+
+### Verification
+- `compileDebugKotlin` and `testDebugUnitTest` pass on JDK 21.
+- Bundled core remains `v1.19.34-mihomet.1`; this release does not change the core pin.
+
+## 1.3.10-beta5 (2026-12-09)
+
+### Converter and diagnostics
+- Split subscription conversion into format-specific readers, protocol mappers,
+  reference validation and profile assembly while keeping one public entry point
+  and the existing conversion outcome/report contract.
+- Preserve named Xray/Happ profiles independently from the subscription balancer;
+  keep technical pool members inside the balancer and retain selectable paths.
+- Export an anonymized structural copy of the available subscription source,
+  including rejected URI entries and unsupported source fields, without using the
+  successfully converted profile as the diagnostic source.
+- Replace private tag suffixes and transport/plugin values in source exports.
+  Preserve independent and nested selector membership and cost matcher coverage
+  on synthetic identifiers.
+- Align source-export UI tests with the current file action and retain the
+  cancellation/recreation safeguards without persisting the raw source.
+- Keep the root selector active after selecting a nested server, so switching
+  back to the subscription balancer and other branches continues to work.
+
+## 1.3.10-beta4 (2026-12-08)
+
+### Fixed
+- Keep nodes owned by subscription `url-test`, `fallback`, and `load-balance`
+  groups inside their balancing card instead of showing them as separate servers.
+- Resolve the active server through the live nested proxy chain so the selected
+  node is not replaced by the subscription balancer name after startup.
+- Synchronize the selected node correctly when Global mode is enabled.
+
+### Tests
+- Add regression coverage for nested proxy selection and subscription balancer
+  leaf visibility.
+
+## 1.3.10-beta3 (2026-12-08)
+
+### Fixed
+- Show imported WireGuard configurations in the server list when their endpoint
+  is inside `peers`. Keep one card per outbound and retain every peer in the
+  profile; accept `PersistentKeepalive = off` as disabled keepalive.
+- Read boot-start flags without resolving unrelated Keystore secrets. Give root
+  autostart up to a minute for the initial network before changing DNS or
+  starting the daemon; a user stop cancels the wait.
+- Use separate, softly filled rounded cards for servers and subscriptions,
+  removing card outlines while keeping the existing selection and actions.
+
 ## 1.3.10-beta2 (2026-12-06, test build)
 
 ### Converter fixes

@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.data.preferences.AppSettings
 import org.yaml.snakeyaml.Yaml
@@ -71,7 +72,14 @@ class ConfigGeneratorOnDeviceSmokeTest {
     fun hostileProfileLosesListenersTunnelsAndControllerExposure() {
         val parsed = generate(hostileProfile)
 
-        assertNull("listeners must never survive into the runtime config", parsed["listeners"])
+        assertNull(parsed["tproxy-port"])
+        assertEquals(
+            listOf(mapOf(
+                "name" to "mihomet-tproxy-v4", "type" to "tproxy", "listen" to "127.0.0.1",
+                "port" to CoreConstants.DEFAULT_TPROXY_PORT.toString(), "udp" to true
+            )),
+            parsed["listeners"]
+        )
         assertNull("tunnels must never survive into the runtime config", parsed["tunnels"])
         assertNull("external-ui must never survive into the runtime config", parsed["external-ui"])
         assertNull("geox-url must never survive into the runtime config", parsed["geox-url"])

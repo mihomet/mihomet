@@ -52,8 +52,8 @@ class VpnServiceManifestInstrumentedTest {
         )
         if (Build.VERSION.SDK_INT >= 29) {
             assertEquals(
-                "VpnService foregroundServiceType must be systemExempted",
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
+                "VpnService must allow normal VPN and immediate unconsented command completion",
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED or ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE,
                 info.foregroundServiceType
             )
         }

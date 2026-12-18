@@ -50,7 +50,8 @@ class IptablesEngine : FirewallEngine {
         perAppMode: PerAppMode,
         appUids: Set<Int>,
         ipv6Enabled: Boolean,
-        preferredInterface: String?
+        preferredInterface: String?,
+        dnsPort: Int
     ): Result<Unit> = runCatching {
         // Resolve routing before changing firewall state. Never install rules that
         // pin core traffic to a guessed interface when the device has no route.
@@ -62,7 +63,7 @@ class IptablesEngine : FirewallEngine {
         // every mandatory command runs individually and aborts the setup on a
         // non-zero exit; the self-guarded optionals run as one best-effort
         // batch, preserving the command order.
-        val specs = buildSetupSpecs(tproxyPort, perAppMode, appUids, ipv6Enabled, defaultTable)
+        val specs = buildSetupSpecs(tproxyPort, perAppMode, appUids, ipv6Enabled, defaultTable, dnsPort)
         val optionalBatch = mutableListOf<String>()
         for (spec in specs) {
             if (spec.mandatory) {
@@ -151,8 +152,9 @@ class IptablesEngine : FirewallEngine {
             perAppMode: PerAppMode,
             appUids: Set<Int>,
             ipv6Enabled: Boolean,
-            defaultTable: String = DefaultTableProbe.FALLBACK
-        ): List<String> = buildSetupSpecs(tproxyPort, perAppMode, appUids, ipv6Enabled, defaultTable)
+            defaultTable: String = DefaultTableProbe.FALLBACK,
+            dnsPort: Int = CoreConstants.DEFAULT_DNS_PORT
+        ): List<String> = buildSetupSpecs(tproxyPort, perAppMode, appUids, ipv6Enabled, defaultTable, dnsPort)
             .map { it.cmd }
 
         /**
@@ -171,7 +173,8 @@ class IptablesEngine : FirewallEngine {
             perAppMode: PerAppMode,
             appUids: Set<Int>,
             ipv6Enabled: Boolean,
-            defaultTable: String = DefaultTableProbe.FALLBACK
+            defaultTable: String = DefaultTableProbe.FALLBACK,
+            dnsPort: Int = CoreConstants.DEFAULT_DNS_PORT
         ) : List<FirewallSetupCommand> {
             require(DefaultTableProbe.isSafeTable(defaultTable)) { "Invalid routing table" }
             return buildList {
@@ -206,11 +209,12 @@ class IptablesEngine : FirewallEngine {
                 add(m("ip -6 route add local ::/0 dev lo table ${CoreConstants.POLICY_ROUTING_TABLE}"))
             }
 
-            // --- IPv4 mangle chains ---
+            // --- IPv4 mangle & DNS nat chains ---
             addAll(bypassChain("iptables").map(::m))
             addAll(outputChain("iptables", CoreConstants.TPROXY_MARK_IPV4, perAppMode, appUids).map(::m))
             addAll(preroutingChain("iptables", tproxyPort, CoreConstants.TPROXY_MARK_IPV4).map(::m))
             addAll(attachJumps("iptables").map(::m))
+            addAll(dnsNatChain(dnsPort, perAppMode, appUids).map(::m))
 
             // --- IPv6 mangle chains ---
             // ip6tables and iptables maintain separate kernel rule sets: chains created
@@ -224,9 +228,10 @@ class IptablesEngine : FirewallEngine {
                 addAll(attachJumps("ip6tables").map(::m))
             }
 
-            // IPv6 Block when disabled (best-effort: kernel may lack ip6tables)
+            // IPv6 Block when disabled (best-effort: kernel may lack ip6tables; TCP RST gives fast Happy Eyeballs fallback)
             if (!ipv6Enabled) {
                 add(o("ip6tables -I OUTPUT 1 -m mark ! --mark ${CoreConstants.CORE_ROUTING_MARK} -j DROP 2>/dev/null || true"))
+                add(o("ip6tables -I OUTPUT 1 ! -d ::1 -m mark ! --mark ${CoreConstants.CORE_ROUTING_MARK} -p tcp -j REJECT --reject-with tcp-reset 2>/dev/null || true"))
             }
             }
         }
@@ -276,6 +281,11 @@ class IptablesEngine : FirewallEngine {
                     add("$tool -t mangle -X $chain 2>/dev/null || true")
                 }
             }
+            add("iptables -t nat -D OUTPUT -p udp --dport 53 -j MIHOMET_DNS 2>/dev/null || true")
+            add("iptables -t nat -D OUTPUT -p tcp --dport 53 -j MIHOMET_DNS 2>/dev/null || true")
+            add("iptables -t nat -F MIHOMET_DNS 2>/dev/null || true")
+            add("iptables -t nat -X MIHOMET_DNS 2>/dev/null || true")
+            add("ip6tables -D OUTPUT ! -d ::1 -m mark ! --mark ${CoreConstants.CORE_ROUTING_MARK} -p tcp -j REJECT --reject-with tcp-reset 2>/dev/null || true")
             add("ip6tables -D OUTPUT -m mark ! --mark ${CoreConstants.CORE_ROUTING_MARK} -j DROP 2>/dev/null || true")
             add("ip rule del fwmark ${CoreConstants.TPROXY_MARK_IPV4} table ${CoreConstants.POLICY_ROUTING_TABLE} pref ${CoreConstants.POLICY_RULE_PREF_LOCAL} 2>/dev/null || true")
             add("ip route del local default dev lo table ${CoreConstants.POLICY_ROUTING_TABLE} 2>/dev/null || true")
@@ -358,6 +368,12 @@ class IptablesEngine : FirewallEngine {
             add("$tool -t mangle -A MIHOMET_OUTPUT -m mark --mark ${CoreConstants.CORE_ROUTING_MARK} -j ACCEPT")
             add("$tool -t mangle -A MIHOMET_OUTPUT -m owner --uid-owner 0 --gid-owner 3005 -j ACCEPT")
             add("$tool -t mangle -A MIHOMET_OUTPUT -j MIHOMET_BYPASS")
+            if (tool == "iptables") {
+                // IPv4 port-53 DNS is redirected to Mihomo's dns.listen via nat OUTPUT (MIHOMET_DNS),
+                // because Mihomo's tproxy listener does not hijack port 53.
+                add("iptables -t mangle -A MIHOMET_OUTPUT -p udp --dport 53 -j ACCEPT")
+                add("iptables -t mangle -A MIHOMET_OUTPUT -p tcp --dport 53 -j ACCEPT")
+            }
 
             // An empty whitelist is semantically ALL (see the class doc above): no uid
             // rules are emitted and the trailing catch-all MARK rules stay reachable.
@@ -403,10 +419,41 @@ class IptablesEngine : FirewallEngine {
          */
         private fun preroutingChain(tool: String, tproxyPort: Int, tproxyMark: Int): List<String> = buildList {
             add("$tool -t mangle -N MIHOMET_PREROUTING 2>/dev/null || $tool -t mangle -F MIHOMET_PREROUTING")
+            // Inbound return traffic on rmnet_data*/wlan0 enters PREROUTING with mark=0; never TProxy it.
+            add("$tool -t mangle -A MIHOMET_PREROUTING ! -i lo -j ACCEPT")
             add("$tool -t mangle -A MIHOMET_PREROUTING -m mark --mark ${CoreConstants.CORE_ROUTING_MARK} -j ACCEPT")
             add("$tool -t mangle -A MIHOMET_PREROUTING -j MIHOMET_BYPASS")
-            add("$tool -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-port $tproxyPort --tproxy-mark $tproxyMark")
-            add("$tool -t mangle -A MIHOMET_PREROUTING -p udp -j TPROXY --on-port $tproxyPort --tproxy-mark $tproxyMark")
+            val listenerAddress = if (tool == "ip6tables") CoreConstants.LOOPBACK_IPV6 else CoreConstants.LOOPBACK_IPV4
+            add("$tool -t mangle -A MIHOMET_PREROUTING -p tcp -j TPROXY --on-ip $listenerAddress --on-port $tproxyPort --tproxy-mark $tproxyMark")
+            add("$tool -t mangle -A MIHOMET_PREROUTING -p udp -j TPROXY --on-ip $listenerAddress --on-port $tproxyPort --tproxy-mark $tproxyMark")
+        }
+
+        private fun dnsNatChain(dnsPort: Int, perAppMode: PerAppMode, appUids: Set<Int>): List<String> = buildList {
+            add("iptables -t nat -N MIHOMET_DNS 2>/dev/null || iptables -t nat -F MIHOMET_DNS")
+            add("iptables -t nat -A MIHOMET_DNS -m mark --mark ${CoreConstants.CORE_ROUTING_MARK} -j ACCEPT")
+            add("iptables -t nat -A MIHOMET_DNS -m owner --uid-owner 0 --gid-owner 3005 -j ACCEPT")
+            add("iptables -t nat -A MIHOMET_DNS -d 127.0.0.0/8 -j ACCEPT")
+            val whitelistWithUids = perAppMode == PerAppMode.WHITELIST && appUids.isNotEmpty()
+            when {
+                perAppMode == PerAppMode.BLACKLIST -> {
+                    for (uid in appUids) {
+                        add("iptables -t nat -A MIHOMET_DNS -m owner --uid-owner $uid -j ACCEPT")
+                    }
+                }
+                whitelistWithUids -> {
+                    for (uid in appUids) {
+                        add("iptables -t nat -A MIHOMET_DNS -p udp --dport 53 -m owner --uid-owner $uid -j REDIRECT --to-ports $dnsPort")
+                        add("iptables -t nat -A MIHOMET_DNS -p tcp --dport 53 -m owner --uid-owner $uid -j REDIRECT --to-ports $dnsPort")
+                    }
+                    add("iptables -t nat -A MIHOMET_DNS -j ACCEPT")
+                }
+            }
+            if (!whitelistWithUids) {
+                add("iptables -t nat -A MIHOMET_DNS -p udp --dport 53 -j REDIRECT --to-ports $dnsPort")
+                add("iptables -t nat -A MIHOMET_DNS -p tcp --dport 53 -j REDIRECT --to-ports $dnsPort")
+            }
+            add("iptables -t nat -I OUTPUT 1 -p udp --dport 53 -j MIHOMET_DNS")
+            add("iptables -t nat -I OUTPUT 1 -p tcp --dport 53 -j MIHOMET_DNS")
         }
 
         /** Attach the user chains to the built-in OUTPUT / PREROUTING hooks. */

@@ -1,0 +1,30 @@
+{
+  "title": "Ссылка подписки или личный кабинет?",
+  "composition": "Reserve01",
+  "shots": [
+    {
+      "seconds": "0–3.6",
+      "on_screen": "Ссылка есть.\nНо какая? / Кабинет и подписка — разные адреса.",
+      "visual": "Whole canonical logo spring, large headline, dark flower"
+    },
+    {
+      "seconds": "3–9.6",
+      "on_screen": "Нужен URL\nподписки. / Страница аккаунта; URL подписки сервиса / Копируй адрес, который сервис\nвыдаёт для импорта в клиент.",
+      "visual": "url editorial diagram, explicitly labeled"
+    },
+    {
+      "seconds": "9–15.6",
+      "on_screen": "Подписки →\nИмпорт из буфера / Подтверди импорт.\nЗатем проверь отчёт.",
+      "visual": "profiles-empty.png",
+      "disclosure": "Реальный экран 1.3.9 · учебный пример"
+    },
+    {
+      "seconds": "15–20",
+      "on_screen": "Начни с инструкции. / Telegram: Mihomet_VPN / Нужна своя подписка.",
+      "visual": "One Telegram call to action; own-subscription note"
+    }
+  ],
+  "source_evidence": [
+    "Stable v1.3.10 UI strings profiles_import_clipboard and SubscriptionRepository flow; existing synthetic 1.3.9 capture."
+  ]
+}

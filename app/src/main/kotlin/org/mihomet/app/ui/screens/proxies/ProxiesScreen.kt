@@ -1,17 +1,14 @@
 package org.mihomet.app.ui.screens.proxies
 
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.*
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -32,6 +29,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.koin.androidx.compose.koinViewModel
 import org.mihomet.app.R
 import org.mihomet.app.core.network.ConnectionTestResult
@@ -51,9 +55,8 @@ import org.mihomet.app.ui.design2.D2Segmented
 import org.mihomet.app.ui.theme.*
 
 /**
- * Servers screen with a display title, round tonal actions and connected rows.
- * Selection uses primaryContainer; inactive cards use surfaceContainerHighest
- * and an outlineVariant border.
+ * Servers screen with separate rounded cards and round tonal actions.
+ * Selection uses primaryContainer; inactive cards use a soft, borderless surface.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,13 +96,15 @@ fun ProxiesScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(state.statusMessageRes) {
-        state.statusMessageRes?.let { resId ->
-            val args = state.statusMessageArgs
-            viewModel.clearStatusMessage()
-            snackbarHostState.showSnackbar(
-                context.getString(resId, *args.toTypedArray())
-            )
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle, context) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.uiState.map { it.switchWarning ?: it.statusMessage }.distinctUntilChanged().collectLatest { message ->
+                if (message != null) {
+                    snackbarHostState.showSnackbar(context.getString(message.resId, *message.args.toTypedArray()))
+                    viewModel.clearStatusMessage(message)
+                }
+            }
         }
     }
 
@@ -234,17 +239,18 @@ fun ProxiesScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 104.dp)
                 ) {
-                    itemsIndexed(sortedServers, key = { _, node -> node.name }) { index, node ->
-                        val isSelected = node.name == state.selectedNodeName
+                    val activeGroupSelection = state.groups.firstOrNull { it.name == state.selectedGroupName }?.selectedNode
+                    items(sortedServers, key = { node -> node.name }) { node ->
+                        val isSelected = node.name == state.selectedNodeName ||
+                            (node.isAutoSelect && activeGroupSelection == node.name)
 
                         ExpressiveServerNodeCard(
                             node = node,
                             isSelected = isSelected,
                             isTesting = state.testingNodeNames.contains(node.name),
-                            index = index, total = sortedServers.size,
                             onSelect = {
                                 AppHaptics.perform(context, HapticType.CLICK, view)
                                 viewModel.selectServer(state.selectedGroupName, node)
@@ -302,19 +308,17 @@ fun ProxiesScreen(
 }
 
 /**
- * Server node panel: outlined neutral inactive surface, primaryContainer
- * selection, squircle flag, protocol tags and latency capsule.
+ * Separate rounded server card with a soft surface, flag, protocol and latency.
  */
 @Composable
 fun ExpressiveServerNodeCard(
     node: ServerNodeItem, isSelected: Boolean, isTesting: Boolean = false,
-    onSelect: () -> Unit, onPingClick: () -> Unit, index: Int = 0, total: Int = 1
+    onSelect: () -> Unit, onPingClick: () -> Unit
 ) {
     Surface(
         selected = isSelected, onClick = onSelect,
-        shape = ExpressiveShapes.groupedShape(index, total),
-        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = ExpressiveShapes.Large,
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()
     ) {
         ListItem(
@@ -329,7 +333,7 @@ fun ExpressiveServerNodeCard(
                 }
             },
             leadingContent = {
-                Surface(shape = ExpressiveShapes.Medium, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                Surface(shape = ExpressiveShapes.Medium, color = MaterialTheme.colorScheme.surfaceContainer) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         if (node.isAutoSelect) Icon(Icons.Default.Bolt, null, tint = MaterialTheme.colorScheme.primary)
                         else Text(getNodeFlagEmoji(node.name), fontSize = 24.sp)
@@ -342,7 +346,8 @@ fun ExpressiveServerNodeCard(
                     RadioButton(selected = isSelected, onClick = null, modifier = Modifier.size(32.dp))
                 }
             },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier = Modifier.padding(vertical = 4.dp)
         )
     }
 }

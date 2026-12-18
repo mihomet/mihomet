@@ -137,7 +137,7 @@ fun LogsScreen(
                     contentDescription = stringResource(R.string.cd_copy),
                     onClick = {
                         AppHaptics.perform(context, HapticType.CLICK, view)
-                        val text = filteredLogs.joinToString("\n") { "[${it.value.type.uppercase()}] ${it.value.payload}" }
+                        val text = buildLogExportText(filteredLogs.map { it.value }, java.util.Date(), org.mihomet.app.BuildConfig.VERSION_NAME)
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("Mihomet Logs", text))
                     }
@@ -165,6 +165,13 @@ fun LogsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp)
+            )
+
+            Text(
+                stringResource(R.string.logs_export_privacy),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
             )
 
             // ── Level filter ────────────────────────────────────────────────

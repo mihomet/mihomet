@@ -44,6 +44,11 @@ jobs:
           key: mihomo-core-${{ hashFiles('gradle/mihomo-core.properties') }}
           restore-keys: mihomo-core-
 
+      - name: Check Android lane inventory and runner controls
+        run: |
+          python3 -B scripts/ci/android_inventory.py
+          python3 -B -m unittest discover -s scripts/ci -p 'test_android.py' -v
+
       - name: Compile
         run: ./gradlew compileDebugKotlin --stacktrace
 
@@ -117,16 +122,17 @@ jobs:
             app/build/reports/detekt/detekt.html
             app/build/reports/detekt/detekt.xml
 
-  # Audit P1.3: on-device suites (Room migrations incl. the Keystore-backed
-  # encryption path, manifest/deep-link contract, ConfigGenerator runtime
-  # whitelist). The VpnService connect flow is deliberately NOT automated.
+  # Fixture-dependent tests must never be discovered by an unfiltered connected run.
+  # The exact inventory and opt-in host/recreation gates are documented in docs/verification/ci-android.md.
   connected:
-    name: Instrumented tests (API ${{ matrix.api-level }})
+    name: Android ${{ matrix.lane }} (API ${{ matrix.api-level }}, pinned core)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         api-level: [26, 35]
+        lane: [platform, client, native]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -137,7 +143,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # GitHub runners ship /dev/kvm; make it world-accessible for the emulator.
+      - name: Check exact Android method inventory
+        run: python3 -B scripts/ci/android_inventory.py --output build/ci-android/inventory.json
+
       - name: Enable KVM group perms
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -160,21 +168,54 @@ jobs:
           key: mihomo-core-${{ hashFiles('gradle/mihomo-core.properties') }}
           restore-keys: mihomo-core-
 
-      - name: Run instrumented tests
+      - name: Build exact debug and instrumentation inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            "$JAVA_HOME/bin/keytool" -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'platforms;android-37.0' 'build-tools;37.0.0'
+          ANDROID_USER_HOME="$HOME/.android" ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2' --stacktrace
+
+      - name: Build the lane's separate-UID helper with the same debug key
+        if: matrix.lane != 'platform'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ '${{ matrix.lane }}' == client ]]; then
+            BUILDER=scripts/client-quality/build-helper.py
+          else
+            BUILDER=scripts/core-android-integration/helper/build-helper.py
+          fi
+          python3 -B "$BUILDER" --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME" --output build/ci-android/helper
+
+      - name: Run only prepared methods on a fresh disposable emulator
         uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
-          force-avd-creation: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          # The navigation regression test advances real Compose transitions.
+          avd-name: mihomet-ci-${{ matrix.api-level }}-${{ matrix.lane }}
+          force-avd-creation: true
+          emulator-options: -no-window -no-snapshot -memory 3072 -cores 2 -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: ./gradlew connectedDebugAndroidTest --stacktrace
+          script: >-
+            python3 -B scripts/ci/android.py --lane '${{ matrix.lane }}' --api '${{ matrix.api-level }}'
+            --serial "${ANDROID_SERIAL:-emulator-5554}" --avd-name 'mihomet-ci-${{ matrix.api-level }}-${{ matrix.lane }}'
+            --sdk "$ANDROID_HOME" --apk app/build/outputs/apk/debug/app-x86_64-debug.apk
+            --test-apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            --helper-dir build/ci-android/helper --output build/ci-android/run
 
-      - name: Upload instrumented test reports
-        if: failure()
+      - name: Retain exact inventory, APK identities and raw PASS/FAIL logs
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: instrumented-test-reports-api-${{ matrix.api-level }}
-          path: app/build/reports/androidTests/
+          name: android-${{ matrix.lane }}-api-${{ matrix.api-level }}
+          path: build/ci-android/
+          if-no-files-found: error

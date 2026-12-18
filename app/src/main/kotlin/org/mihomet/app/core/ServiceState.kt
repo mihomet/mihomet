@@ -14,6 +14,13 @@ enum class RunningService {
     ROOT
 }
 
+enum class ConnectionPhase {
+    DISCONNECTED, CONNECTING, CONNECTED, DISCONNECTING;
+
+    val isTransitioning: Boolean
+        get() = this == CONNECTING || this == DISCONNECTING
+}
+
 object ServiceState {
     private val stateLock = Any()
 
@@ -25,6 +32,30 @@ object ServiceState {
 
     private val _runningService = MutableStateFlow(RunningService.NONE)
     val runningService = _runningService.asStateFlow()
+
+    private var sessionGeneration = 0L
+    internal data class ReadySession(val service: RunningService, val generation: Long)
+
+    private val _routeOwners = MutableStateFlow<Pair<ReadySession, Map<String, Int>>?>(null)
+    internal val routeOwners = _routeOwners.asStateFlow()
+
+    private fun bindRouteOwners(owners: Map<String, Int>) {
+        _routeOwners.value = if (owners.isEmpty()) null else checkNotNull(readySession()) to owners
+    }
+
+    internal fun readySession(): ReadySession? = synchronized(stateLock) {
+        if (_connectionPhase.value == ConnectionPhase.CONNECTED) ReadySession(_runningService.value, sessionGeneration) else null
+    }
+
+    internal fun setStoppingIfReady(expected: ReadySession): Boolean = synchronized(stateLock) {
+        if (readySession() != expected) return false
+        setStopping(expected.service)
+        true
+    }
+
+    private var transitionService = RunningService.NONE
+    private val _connectionPhase = MutableStateFlow(ConnectionPhase.DISCONNECTED)
+    val connectionPhase = _connectionPhase.asStateFlow()
 
     private val _isRunning = MutableStateFlow(false)
     val isRunning = _isRunning.asStateFlow()
@@ -38,6 +69,63 @@ object ServiceState {
         val appContext = context.applicationContext
         preferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         contentResolver = appContext.contentResolver
+    }
+
+    val connectionService: RunningService
+        get() = synchronized(stateLock) {
+            _runningService.value.takeIf { it != RunningService.NONE } ?: transitionService
+        }
+
+    /** Admission is shared by service handlers; a foreign owner must finish stopping first. */
+    fun setStarting(service: RunningService): Boolean {
+        require(service != RunningService.NONE)
+        synchronized(stateLock) {
+            if (_runningService.value != RunningService.NONE && _runningService.value != service) return false
+            if (transitionService != RunningService.NONE && transitionService != service) return false
+            if (_connectionPhase.value == ConnectionPhase.DISCONNECTING) return false
+            if (_runningService.value == service && _connectionPhase.value == ConnectionPhase.CONNECTED) return false
+            transitionService = service
+            _connectionPhase.value = ConnectionPhase.CONNECTING
+            return true
+        }
+    }
+
+    /** Keep ownership and session time while a watchdog waits for readiness again. */
+    fun setReconnecting(service: RunningService) {
+        require(service != RunningService.NONE)
+        synchronized(stateLock) {
+            if (_runningService.value != service || _connectionPhase.value == ConnectionPhase.DISCONNECTING) return
+            transitionService = service
+            _isRunning.value = false
+            _connectionPhase.value = ConnectionPhase.CONNECTING
+        }
+    }
+
+    fun setStopping(service: RunningService) {
+        require(service != RunningService.NONE)
+        synchronized(stateLock) {
+            if (_runningService.value != RunningService.NONE && _runningService.value != service) return
+            if (transitionService != RunningService.NONE && transitionService != service) return
+            transitionService = service
+            _connectionPhase.value = ConnectionPhase.DISCONNECTING
+        }
+    }
+
+    /** Adopt a surviving ROOT daemon only while no start or stop owns the process. */
+    internal fun adoptRootIfDisconnected(owners: Map<String, Int> = emptyMap()): Boolean = synchronized(stateLock) {
+        if (_connectionPhase.value != ConnectionPhase.DISCONNECTED || connectionService != RunningService.NONE) return false
+        setRunning(RunningService.ROOT)
+        bindRouteOwners(owners)
+        true
+    }
+
+    /** Readiness cannot revive an already cancelled or replaced session. */
+    fun setReady(service: RunningService, owners: Map<String, Int>? = null): Boolean = synchronized(stateLock) {
+        if (service == RunningService.NONE || connectionService != service ||
+            _connectionPhase.value == ConnectionPhase.DISCONNECTING) return false
+        setRunning(service)
+        if (owners != null) bindRouteOwners(owners)
+        true
     }
 
     fun setRunning(service: RunningService) {
@@ -65,9 +153,15 @@ object ServiceState {
                 nowElapsed = nowElapsed
             )
 
+            if (_runningService.value != service || _connectionStartTime.value == null) {
+                _routeOwners.value = null
+                sessionGeneration++
+            }
             _runningService.value = service
             _isRunning.value = true
             _connectionStartTime.value = startTime
+            transitionService = RunningService.NONE
+            _connectionPhase.value = ConnectionPhase.CONNECTED
 
             val edit = prefs?.edit()
                 ?.putString(KEY_SERVICE, service.name)
@@ -84,16 +178,20 @@ object ServiceState {
     fun stopService(service: RunningService) {
         android.util.Log.d("MihometVpn", "ServiceState.stopService(service=$service, current=${_runningService.value})")
         synchronized(stateLock) {
-            if (_runningService.value == service || service == RunningService.NONE) {
+            if (_runningService.value == service || transitionService == service || service == RunningService.NONE) {
                 clearRunningState()
             }
         }
     }
 
     private fun clearRunningState() {
+        _routeOwners.value = null
+        sessionGeneration++
         _runningService.value = RunningService.NONE
         _isRunning.value = false
         _connectionStartTime.value = null
+        transitionService = RunningService.NONE
+        _connectionPhase.value = ConnectionPhase.DISCONNECTED
         preferences?.edit()
             ?.remove(KEY_SERVICE)
             ?.remove(KEY_START_ELAPSED)

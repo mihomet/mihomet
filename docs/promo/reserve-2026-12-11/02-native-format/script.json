@@ -1,0 +1,30 @@
+{
+  "title": "Какой формат выбрать у сервиса?",
+  "composition": "Reserve02",
+  "shots": [
+    {
+      "seconds": "0–3.6",
+      "on_screen": "JSON\nили YAML? / Сначала посмотри, что выдаёт сервис.",
+      "visual": "Whole canonical logo spring, large headline, dark flower"
+    },
+    {
+      "seconds": "3–9.6",
+      "on_screen": "Есть Mihomo?\nНачни с него. / Clash / Mihomo YAML; Xray / Happ JSON; sing-box JSON / Нативный формат не требует\nпереноса между разными ядрами.",
+      "visual": "formats editorial diagram, explicitly labeled"
+    },
+    {
+      "seconds": "9–15.6",
+      "on_screen": "Другой формат?\nПроверь перенос. / Отчёт показывает результат.\nВозможности ядер различаются.",
+      "visual": "report.png",
+      "disclosure": "Отчёт 1.3.9 · учебный Xray-пример 2/2 · 0/0"
+    },
+    {
+      "seconds": "15–20",
+      "on_screen": "Выбери формат\nосознанно. / Telegram: Mihomet_VPN / Не каждый параметр переносится.",
+      "visual": "One Telegram call to action; own-subscription note"
+    }
+  ],
+  "source_evidence": [
+    "v1.3.10 UniversalConfigConverter, ClashYamlConverter and tagged compatibility notes."
+  ]
+}

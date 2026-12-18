@@ -1,0 +1,17 @@
+{
+  "phase": "draft",
+  "status": "reviewed",
+  "artifact": "review/draft.mp4",
+  "sha256": "06c90e517a027a36851c49211bf3bacbb6e2c2c3c433931b152fccdafdb95601",
+  "checks": [
+    "contact sheet scene holds and ending inspected",
+    "all three transition masks inspected",
+    "whole canonical logo entry checked",
+    "no text collisions or out-of-frame headlines",
+    "actual screenshot and editorial schemes labelled",
+    "no VPN connectivity inferred from fixture"
+  ],
+  "limitations": [
+    "Full-resolution master and sound validation still pending."
+  ]
+}

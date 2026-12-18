@@ -8,21 +8,24 @@ import java.util.UUID
 
 /** Starts only the staged candidate; it never invokes the live daemon or firewall manager. */
 internal object RootCoreProbe {
-    suspend fun verify(localDir: File, port: Int, secret: String, expectedVersion: String) {
+    suspend fun verify(localDir: File, port: Int, secret: String, expectedVersion: String, binaryPath: String = CoreConstants.ROOT_RUN_NEW_BIN, report: org.mihomet.app.core.capabilities.CoreCapabilities.Report? = null) {
         val directory = CoreConstants.ROOT_COMPATIBILITY_PROBE_PREFIX + UUID.randomUUID()
         val client = MihomoApiClient(CoreConstants.DEFAULT_CONTROLLER_HOST, port, secret)
         try {
             check(Shell.cmd(prepareCommand(localDir, directory)).exec().isSuccess) {
                 "Could not prepare the isolated core compatibility probe"
             }
-            check(Shell.cmd(startCommand(directory)).exec().isSuccess) {
+            check(Shell.cmd(startCommand(directory, binaryPath)).exec().isSuccess) {
                 "Could not start the isolated candidate core"
             }
             CoreCompatibilityProbe.verify(client, expectedVersion)
+            if (report != null && client.getCapabilityReport().getOrNull() != report) {
+                org.mihomet.app.core.capabilities.CoreCapabilities.refuse(org.mihomet.app.core.AppErrorCode.CORE_IDENTITY_MISMATCH)
+            }
         } finally {
             client.close()
             // Never install a candidate whose probe could not be stopped safely.
-            check(Shell.cmd(cleanupCommand(directory)).exec().isSuccess) {
+            check(Shell.cmd(cleanupCommand(directory, binaryPath)).exec().isSuccess) {
                 "Could not stop the candidate core compatibility probe"
             }
         }
@@ -48,9 +51,9 @@ internal object RootCoreProbe {
             "< /dev/null > ${quote("$directory/probe.log")} 2>&1 &"
     }
 
-    internal fun cleanupCommand(directory: String): String {
+    internal fun cleanupCommand(directory: String, binaryPath: String = CoreConstants.ROOT_RUN_NEW_BIN): String {
         val pidFile = quote("$directory/probe.pid")
-        val isCandidate = "[ \"\$(readlink -f /proc/\$PROBE_PID/exe 2>/dev/null)\" = ${quote(CoreConstants.ROOT_RUN_NEW_BIN)} ]"
+        val isCandidate = "[ \"\$(readlink -f /proc/\$PROBE_PID/exe 2>/dev/null)\" = ${quote(binaryPath)} ]"
         return "if [ -f $pidFile ]; then PROBE_PID=\$(cat $pidFile); " +
             "case \"\$PROBE_PID\" in ''|*[!0-9]*) exit 1;; esac; " +
             "if $isCandidate; then kill -15 \"\$PROBE_PID\" 2>/dev/null; sleep 0.2; " +

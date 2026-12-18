@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-11",
+  "item": "06-safe-feedback",
+  "sample_rate": 48000,
+  "channels": 2,
+  "duration_seconds": 20.0,
+  "music_source": "New original synthesis; no external songs, recordings or samples",
+  "design": "Four evolving extended chords, soft bass, sparse original six-note plucks with stereo echoes",
+  "effects_source": "Original synthesized filtered swishes and soft tonal taps",
+  "external_music": false,
+  "seed": 202612115,
+  "transpose_semitones": 3,
+  "stems": [
+    "music-original.wav",
+    "effects.wav",
+    "score.wav"
+  ],
+  "music_rms": 0.033317160023854854,
+  "effects_rms": 0.004826168918736217,
+  "master_target": "-16 LUFS, true peak below -1 dBTP"
+}

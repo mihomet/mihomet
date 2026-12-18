@@ -1,0 +1,13 @@
+<resources>
+    <!-- Resolve wallpaper-derived tones in the launcher, including after palette changes. -->
+    <color name="widget_background">@android:color/system_neutral1_900</color>
+    <color name="widget_mode_background">@android:color/system_neutral2_800</color>
+    <color name="widget_status_on">@android:color/system_accent1_200</color>
+    <color name="widget_status_off">@android:color/system_neutral1_50</color>
+    <color name="widget_mode_text">@android:color/system_neutral2_200</color>
+    <color name="widget_power_off">@android:color/system_accent2_700</color>
+    <color name="widget_power_off_content">@android:color/system_accent2_100</color>
+    <color name="widget_power_on">@android:color/system_accent1_200</color>
+    <color name="widget_power_on_content">@android:color/system_accent1_900</color>
+    <color name="widget_outline">@android:color/system_neutral2_700</color>
+</resources>

@@ -4,17 +4,37 @@ import kotlinx.serialization.json.*
 
 /** A field rule is AND across fields, OR within each field's values. Never widen a partial rule. */
 internal object XrayRouting {
-    private val known = setOf("type", "outboundTag", "balancerTag", "ruleTag", "domainMatcher", "domain", "ip", "port", "sourcePort", "source", "network", "user")
+    private val conditions = setOf("domain", "ip", "port", "sourcePort", "source", "network", "user")
+    private val metadata = setOf("type", "outboundTag", "balancerTag", "ruleTag")
+    private val unsupportedLists = listOf("inboundTag", "protocol")
+
+    private fun JsonElement.isEmptyArray() = this is JsonArray && isEmpty()
+
+    /** Report only fixed schema names, in a stable order even when both fields block one rule. */
+    fun unsupportedPath(rule: JsonObject, path: String): String {
+        val fields = unsupportedLists.filter { rule[it]?.isEmptyArray() == false }
+        return when (fields.size) {
+            0 -> path
+            1 -> "$path.${fields.single()}"
+            else -> fields.joinToString(",", "$path.{", "}")
+        }
+    }
 
     fun convert(rule: JsonObject, target: String): String? {
         if ((rule["type"] as? JsonPrimitive)?.contentOrNull.let { it != null && it != "field" }) return null
         // domainMatcher changes how domain conditions are interpreted; importing
         // them without an equivalent Mihomo matcher would broaden the rule.
         if ("domainMatcher" in rule) return null
-        if (rule.keys.any { it !in known }) return null
         val clauses = mutableListOf<String>()
+        var ignoredEmptyList = false
         for ((field, value) in rule) {
-            if (field !in setOf("domain", "ip", "port", "sourcePort", "source", "network", "user")) continue
+            // Xray adds no matcher for [], but [""] still installs a matcher that never succeeds.
+            if (field in unsupportedLists && value.isEmptyArray()) {
+                ignoredEmptyList = true
+                continue
+            }
+            if (field in metadata) continue
+            if (field !in conditions) return null
             val values = if (field in setOf("port", "sourcePort") && value is JsonPrimitive && value.intOrNull != null) {
                 listOf(value.content)
             } else strings(value)?.ifEmpty { return null } ?: return null
@@ -22,7 +42,7 @@ internal object XrayRouting {
                 .map { term(field, it.trim()) ?: return null }
             clauses.add(if (terms.size == 1) terms.first() else "OR,(${terms.joinToString(",") { "($it)" }})")
         }
-        if (clauses.isEmpty()) return "MATCH,$target"
+        if (clauses.isEmpty()) return if (ignoredEmptyList) null else "MATCH,$target"
         return if (clauses.size == 1) "${clauses.first()},$target"
         else "AND,(${clauses.joinToString(",") { "($it)" }}),$target"
     }

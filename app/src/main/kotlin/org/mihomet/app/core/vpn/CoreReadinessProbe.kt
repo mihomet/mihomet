@@ -25,7 +25,7 @@ class CoreReadinessProbe(private val apiClientProvider: MihomoApiClientProvider)
         const val PROBE_TIMEOUT_MS = 2_000L
 
         /** Interval between core REST API readiness probes. */
-        const val INTERVAL_MS = 500L
+        const val INTERVAL_MS = 100L
     }
 
     /**

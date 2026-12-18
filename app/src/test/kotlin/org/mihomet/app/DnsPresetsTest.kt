@@ -53,6 +53,6 @@ class DnsPresetsTest {
 
     @Test
     fun `test default nameserver is reachable plain russian resolver`() {
-        assertEquals(listOf("77.88.8.8"), DnsPresets.DEFAULT_NAMESERVER)
+        assertEquals(listOf("77.88.8.8", "77.88.8.1"), DnsPresets.DEFAULT_NAMESERVER)
     }
 }

@@ -5,6 +5,9 @@ import org.junit.Test
 import org.mihomet.app.ui.screens.proxies.ProxyGroupUiModel
 import org.mihomet.app.ui.screens.proxies.serverSelectionPath
 import org.mihomet.app.ui.screens.proxies.automaticGroupsToReset
+import org.mihomet.app.ui.screens.proxies.automaticGroupLeafNames
+import org.mihomet.app.ui.screens.proxies.proxyGroupContains
+import org.mihomet.app.ui.screens.proxies.hiddenAutomaticGroupLeaves
 
 class ServerSelectionPathTest {
     @Test fun `hidden nested selectors remain selectable`() {
@@ -36,10 +39,19 @@ class ServerSelectionPathTest {
         val groups = listOf(
             ProxyGroupUiModel("main", "select", nodeNames = listOf("loop", "tier")),
             ProxyGroupUiModel("loop", "select", nodeNames = listOf("main")),
-            ProxyGroupUiModel("tier", "fallback", nodeNames = listOf("one"))
+            ProxyGroupUiModel("tier", "select", nodeNames = listOf("one"))
         )
         assertEquals(listOf("main" to "tier", "tier" to "one"), serverSelectionPath(groups, "main", "one"))
         assertNull(serverSelectionPath(groups, "main", "missing"))
+    }
+
+    @Test fun `automatic group leaves cannot be manually pinned`() {
+        val groups = listOf(
+            ProxyGroupUiModel("main", "select", nodeNames = listOf("pool")),
+            ProxyGroupUiModel("pool", "url-test", nodeNames = listOf("one", "two"))
+        )
+        assertEquals(listOf("main" to "pool"), serverSelectionPath(groups, "main", "pool"))
+        assertNull(serverSelectionPath(groups, "main", "one"))
     }
 
     @Test fun `load balance pool is selectable but its algorithm is not rewritten`() {
@@ -65,5 +77,15 @@ class ServerSelectionPathTest {
         )
         assertEquals(listOf("child", "Service auto"), automaticGroupsToReset(groups, "Service auto"))
         assertTrue(automaticGroupsToReset(groups, "not in subscription").isEmpty())
+    }
+
+    @Test fun `automatic group leaves are hidden unless the root also offers them directly`() {
+        val groups = listOf(
+            ProxyGroupUiModel("PROXY", "select", nodeNames = listOf("SUBSCRIPTION-AUTO", "tier-2", "standalone")),
+            ProxyGroupUiModel("SUBSCRIPTION-AUTO", "url-test", nodeNames = listOf("tier-1", "tier-2"))
+        )
+        assertEquals(setOf("tier-1", "tier-2"), automaticGroupLeafNames(groups, "SUBSCRIPTION-AUTO"))
+        assertEquals(setOf("tier-1"), hiddenAutomaticGroupLeaves(groups, "PROXY"))
+        assertTrue(proxyGroupContains(groups, "PROXY", "tier-2"))
     }
 }

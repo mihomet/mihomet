@@ -15,6 +15,7 @@ import org.mihomet.app.core.appExceptionOrNull
 import org.mihomet.app.core.sourcePayloadOrNull
 import org.mihomet.app.core.stringRes
 import org.mihomet.app.core.withConversionContext
+import org.mihomet.app.core.config.ConfigGenerator
 import org.mihomet.app.core.config.ConversionOutcome
 import org.mihomet.app.core.config.ConversionReport
 import org.mihomet.app.data.analytics.AnalyticsTracker
@@ -573,6 +574,7 @@ class ProfilesViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             profileDao.deleteProfile(profile)
             File(profile.filePath).delete()
+            org.mihomet.app.data.preferences.ProfileRoutes(context).clear(profile.id)
         }
     }
 
@@ -602,13 +604,13 @@ class ProfilesViewModel(
 
     suspend fun saveProfileContent(profileId: Long, newContent: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            // Validate YAML syntax
-            val yaml = Yaml()
-            yaml.load<Any>(newContent)
-
             val entity = profileDao.getProfileById(profileId)
                 ?: throw IllegalArgumentException("Profile not found")
-            File(entity.filePath).writeText(newContent)
+            org.mihomet.app.core.capabilities.CoreRequirements.forYaml(newContent)
+            if (!org.mihomet.app.data.subs.ProfileValidation.isValid(newContent)) throw AppException(AppErrorCode.PROFILE_YAML_INVALID)
+            val settings = settingsRepository.settingsFlow.first()
+            ConfigGenerator.generateRuntimeConfig(newContent, settings, overridePatch = entity.overridePatch)
+            SubscriptionRepository.atomicWriteText(File(entity.filePath), newContent)
             profileDao.updateProfile(entity.copy(lastUpdated = System.currentTimeMillis()))
         }
     }
@@ -627,11 +629,13 @@ class ProfilesViewModel(
         // valid (it clears the override); otherwise the fragment must be a mapping.
         if (trimmed.isNotEmpty()) {
             val parsed = try {
-                Yaml().load<Any>(trimmed)
-            } catch (e: Exception) {
-                val reason = e.message?.lineSequence()?.firstOrNull()?.take(160) ?: ""
-                val error = IllegalArgumentException(context.getString(R.string.profile_patch_invalid, reason))
-                errorMessageFlow.value = error.message ?: context.getString(R.string.profiles_unknown_error)
+                ConfigGenerator.parseOverride(trimmed)
+            } catch (e: AppException) {
+                errorMessageFlow.value = localizeError(e)
+                return Result.failure(e)
+            } catch (_: Exception) {
+                val error = IllegalArgumentException(context.getString(R.string.profile_patch_invalid))
+                errorMessageFlow.value = error.message
                 return Result.failure(error)
             }
             if (parsed != null && parsed !is Map<*, *>) {
@@ -645,6 +649,8 @@ class ProfilesViewModel(
             try {
                 val entity = profileDao.getProfileById(profileId)
                     ?: throw IllegalArgumentException("Profile not found")
+                val settings = settingsRepository.settingsFlow.first()
+                ConfigGenerator.generateRuntimeConfig(File(entity.filePath).readText(), settings, overridePatch = trimmed)
                 profileDao.updateProfile(
                     entity.copy(overridePatch = trimmed, lastUpdated = System.currentTimeMillis())
                 )

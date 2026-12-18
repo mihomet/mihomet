@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.core.context.GlobalContext
 import org.mihomet.app.core.AppErrorCode
 import org.mihomet.app.core.AppException
 import org.mihomet.app.core.config.UniversalConfigConverter
@@ -28,6 +29,7 @@ import java.security.Security
 class SecureStorageInstrumentedTest {
     @Test fun unavailableKeystoreNeverPersistsNewPlaintextAndPreservesExistingValues() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        GlobalContext.get().get<SettingsRepository>().settingsFlow.first()
         val db = androidx.room.Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         val secretKey = stringPreferencesKey("controller_secret")
         val previous = context.dataStore.data.first()[secretKey]

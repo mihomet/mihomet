@@ -13,7 +13,8 @@ class NftablesEngine : FirewallEngine {
         perAppMode: PerAppMode,
         appUids: Set<Int>,
         ipv6Enabled: Boolean,
-        preferredInterface: String?
+        preferredInterface: String?,
+        dnsPort: Int
     ): Result<Unit> = runCatching {
         // Resolve routing before changing firewall state. Never install rules that
         // pin core traffic to a guessed interface when the device has no route.
@@ -41,7 +42,7 @@ class NftablesEngine : FirewallEngine {
         }
 
         // 2. Apply nftables rules atomically via here-doc
-        val nftScript = buildNftScript(tproxyPort, perAppMode, appUids, ipv6Enabled)
+        val nftScript = buildNftScript(tproxyPort, perAppMode, appUids, ipv6Enabled, dnsPort)
         val applyCmd = "cat << 'EOF' | nft -f -\n$nftScript\nEOF"
         val result = Shell.cmd(applyCmd).exec()
 
@@ -178,7 +179,8 @@ class NftablesEngine : FirewallEngine {
             tproxyPort: Int,
             perAppMode: PerAppMode,
             appUids: Set<Int>,
-            ipv6Enabled: Boolean
+            ipv6Enabled: Boolean,
+            dnsPort: Int = CoreConstants.DEFAULT_DNS_PORT
         ): String {
             val perAppRule = when (perAppMode) {
                 PerAppMode.ALL -> ""
@@ -219,7 +221,7 @@ class NftablesEngine : FirewallEngine {
                 ""
             }
             val ipv6TproxyRule = if (ipv6Enabled) {
-                "        meta nfproto ipv6 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV6} tproxy to :$tproxyPort accept"
+                "        meta nfproto ipv6 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV6} tproxy ip6 to [${CoreConstants.LOOPBACK_IPV6}]:$tproxyPort accept"
             } else {
                 ""
             }
@@ -260,6 +262,8 @@ class NftablesEngine : FirewallEngine {
                 if (ipv6BlockRule.isNotBlank()) {
                     appendLine(ipv6BlockRule)
                 }
+                appendLine("        meta nfproto ipv4 udp dport 53 accept")
+                appendLine("        meta nfproto ipv4 tcp dport 53 accept")
                 if (perAppRule.isNotBlank()) {
                     appendLine(perAppRule)
                 }
@@ -272,12 +276,26 @@ class NftablesEngine : FirewallEngine {
                 // 3. PREROUTING mangle hook (tproxy)
                 appendLine("    chain prerouting {")
                 appendLine("        type filter hook prerouting priority mangle; policy accept;")
+                appendLine("        iifname != \"lo\" accept")
                 appendLine("        meta mark ${CoreConstants.CORE_ROUTING_MARK} accept")
                 appendLine("        jump bypass")
-                appendLine("        meta nfproto ipv4 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV4} tproxy to :$tproxyPort accept")
+                appendLine("        meta nfproto ipv4 meta l4proto { tcp, udp } meta mark set ${CoreConstants.TPROXY_MARK_IPV4} tproxy ip to ${CoreConstants.LOOPBACK_IPV4}:$tproxyPort accept")
                 if (ipv6TproxyRule.isNotBlank()) {
                     appendLine(ipv6TproxyRule)
                 }
+                appendLine("    }")
+                appendLine()
+                // 4. DNS NAT redirect to Mihomo dns.listen
+                appendLine("    chain dns_output {")
+                appendLine("        type nat hook output priority -100; policy accept;")
+                appendLine("        meta mark ${CoreConstants.CORE_ROUTING_MARK} accept")
+                appendLine("        meta skuid 0 meta skgid 3005 accept")
+                appendLine("        ip daddr 127.0.0.0/8 accept")
+                if (perAppRule.isNotBlank()) {
+                    appendLine(perAppRule)
+                }
+                appendLine("        meta nfproto ipv4 udp dport 53 redirect to :$dnsPort")
+                appendLine("        meta nfproto ipv4 tcp dport 53 redirect to :$dnsPort")
                 appendLine("    }")
                 appendLine("}")
             }

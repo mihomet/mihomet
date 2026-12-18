@@ -45,16 +45,16 @@ val appModule = module {
     single { AppUpdateManager(androidContext()) }
 
     // API Client (recreated only when controller port/secret changes)
-    single { MihomoApiClientProvider(get()) }
+    single { MihomoApiClientProvider(get<SettingsRepository>()) }
     single { AnalyticsTracker(androidContext()) }
 
     // ViewModels
     viewModel { DashboardViewModel(get(), get(), get(), get()) }
     viewModel { ProxiesViewModel(get(), get(), get(), get(), androidContext()) }
     viewModel { ProfilesViewModel(androidContext(), get(), get(), get(), get()) }
-    viewModel { RoutingViewModel(androidContext(), get()) }
+    viewModel { RoutingViewModel(androidContext(), get(), get()) }
     viewModel { ConnectionsViewModel(get()) }
-    viewModel { LogsViewModel(get(), androidContext(), get()) }
+    viewModel { LogsViewModel(get(), androidContext(), settingsRepository = get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get()) }
     viewModel { AppUpdateViewModel(get()) }
 }

@@ -1,12 +1,15 @@
 package org.mihomet.app.core.vpn
 
 import android.os.SystemClock
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.mihomet.app.core.RunningService
+import org.mihomet.app.core.ServiceState
 import java.io.File
 
 /**
@@ -46,7 +49,7 @@ class CoreWatchdog(
         /** Text for the final "restarts exhausted" notification. */
         fun giveUpNotificationText(exitCode: Int): String
 
-        /** Re-runs the core start ([MihometVpnService.startVpnInternal]) with the mutex held. */
+        /** Releases the dead generation and starts its replacement, retaining admission under the mutex. */
         suspend fun restartCore()
 
         /** Returns true only when this process and its controller/TUN are usable. */
@@ -80,9 +83,13 @@ class CoreWatchdog(
     @Volatile
     private var coreRestartAttempts = 0
 
+    private var restartJob: Job? = null
+
+    fun cancelRestart() { restartJob?.cancel() }
+
     /** Starts watching [process]; call exactly once per spawned generation. */
     fun watch(process: Process, logFile: File) {
-        scope.launch {
+        restartJob = scope.launch {
             try {
                 val exitCode = process.waitFor()
                 android.util.Log.d("MihometVpn", "Mihomo process exited with code $exitCode")
@@ -118,6 +125,11 @@ class CoreWatchdog(
                         val attempt = coreRestartAttempts
                         val tailLogs = runCatching { logFile.readLines().takeLast(10).joinToString("\n") }.getOrNull()
                         android.util.Log.w("MihometVpn", "Core exited with $exitCode, restarting (attempt $attempt/$MAX_CORE_RESTARTS): $tailLogs")
+                        startMutex.withLock {
+                            if (hooks.currentProcess() === process && !hooks.isStopping()) {
+                                ServiceState.setReconnecting(RunningService.VPN)
+                            }
+                        }
                         hooks.updateNotification(hooks.restartNotificationText())
                         // The dead generation's resources (TUN fd, wake lock,
                         // callbacks) are deliberately NOT cleaned up here: the
@@ -134,7 +146,6 @@ class CoreWatchdog(
                             // START that acquired the mutex meanwhile spawned a
                             // new generation whose resources must stay intact.
                             if (!hooks.isStopping() && hooks.currentProcess() === process) {
-                                hooks.cleanupVpnResources()
                                 hooks.restartCore()
                             }
                         }

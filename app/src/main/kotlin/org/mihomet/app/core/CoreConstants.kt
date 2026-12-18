@@ -7,8 +7,12 @@ import java.security.SecureRandom
  */
 object CoreConstants {
 
+    // Loopback addresses shared by generated listeners, controller and firewall routing.
+    const val LOOPBACK_IPV4 = "127.0.0.1"
+    const val LOOPBACK_IPV6 = "::1"
+
     // External controller / API
-    const val DEFAULT_CONTROLLER_HOST = "127.0.0.1"
+    const val DEFAULT_CONTROLLER_HOST = LOOPBACK_IPV4
     const val DEFAULT_MIXED_PORT = 7890
     const val DEFAULT_TPROXY_PORT = 7893
     const val DEFAULT_REDIR_PORT = 7892
@@ -128,9 +132,16 @@ object CoreConstants {
         }
     }
 
+    // Android system tools used when the root shell has no PATH.
+    const val SYSTEM_ENV = "/system/bin/env"
+    const val SYSTEM_TIMEOUT = "/system/bin/timeout"
+
     // Root-mode filesystem layout
     const val ROOT_BASE_DIR = "/data/adb/mihomet"
     const val ROOT_BIN_DIR = "$ROOT_BASE_DIR/bin"
+    const val ROOT_EXECUTABLE_LEASE_PREFIX = "$ROOT_BIN_DIR/owned-"
+    const val ROOT_EXECUTABLE_ID_FILE = "$ROOT_BASE_DIR/run/daemon.identity"
+
     const val ROOT_BIN_PATH = "$ROOT_BIN_DIR/mihomo"
     const val ROOT_RUN_DIR = "$ROOT_BASE_DIR/run"
     const val ROOT_COMPATIBILITY_PROBE_PREFIX = "$ROOT_RUN_DIR/compatibility-"
@@ -138,9 +149,7 @@ object CoreConstants {
     const val ROOT_LOG_FILE = "$ROOT_RUN_DIR/mihomo.log"
     const val ROOT_CONFIG_PATH = "$ROOT_RUN_DIR/config.yaml"
 
-    // Version marker written by downloadAndUpdateCore (the release tag of the
-    // core it installed). bootstrapRootBinary uses it to avoid rolling back a
-    // user-updated core to the bundled binary on the next start.
+    // Retained for older clients. New clients query the actual image under the install lock.
     const val ROOT_CORE_VERSION_FILE = "$ROOT_RUN_DIR/installed_core_version"
 
     // Runtime core updater (audit P0 §1.2). The ONLY permitted source is our own

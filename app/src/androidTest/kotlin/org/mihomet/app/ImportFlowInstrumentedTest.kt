@@ -139,7 +139,7 @@ class ImportFlowInstrumentedTest {
             InstrumentationRegistry.getInstrumentation().uiAutomation
                 .performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK),
         )
-        compose.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
     }
 
     @Test

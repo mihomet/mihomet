@@ -1,0 +1,210 @@
+[
+  {
+    "id": "01-subscription-url",
+    "title": "Ссылка подписки или личный кабинет?",
+    "hook": "Ссылка есть.\nНо какая?",
+    "subtitle": "Кабинет и подписка — разные адреса.",
+    "scene_title": "Нужен URL\nподписки.",
+    "kind": "url",
+    "entries": [
+      "Страница аккаунта",
+      "URL подписки сервиса"
+    ],
+    "detail": "Копируй адрес, который сервис\nвыдаёт для импорта в клиент.",
+    "screen": "profiles-empty.png",
+    "screen_title": "Подписки →\nИмпорт из буфера",
+    "screen_detail": "Подтверди импорт.\nЗатем проверь отчёт.",
+    "screen_label": "Реальный экран 1.3.9 · учебный пример",
+    "cta": "Начни с инструкции.",
+    "action": "Telegram: Mihomet_VPN",
+    "tagline": "Нужна своя подписка.",
+    "tg": "Ссылка на личный кабинет и URL подписки — разные вещи. В Mihomet нужен адрес, который ваш сервис выдаёт для импорта в клиент: «Подписки» → «Импорт из буфера», подтверждение и отчёт. Если вместо узлов пришла HTML-страница, проверьте endpoint у сервиса; не публикуйте полный URL.\n\nИнструкция: https://github.com/mihomet/mihomet/blob/v1.3.10/docs/quick-start.ru.md\nНужна своя подписка или конфигурация.",
+    "caption": "Для импорта в Mihomet нужен URL подписки от сервиса, а не адрес личного кабинета. Шаги — в Telegram Mihomet_VPN; нужна своя подписка.\n#Mihomet #Android #Подписки",
+    "proof": [
+      "Stable v1.3.10 UI strings profiles_import_clipboard and SubscriptionRepository flow; existing synthetic 1.3.9 capture."
+    ],
+    "difference": "Объясняет выбор входного URL, а не форматы и не соединение.",
+    "composition": "Reserve01",
+    "seed": 202612110,
+    "duration_seconds": 20
+  },
+  {
+    "id": "02-native-format",
+    "title": "Какой формат выбрать у сервиса?",
+    "hook": "JSON\nили YAML?",
+    "subtitle": "Сначала посмотри, что выдаёт сервис.",
+    "scene_title": "Есть Mihomo?\nНачни с него.",
+    "kind": "formats",
+    "entries": [
+      "Clash / Mihomo YAML",
+      "Xray / Happ JSON",
+      "sing-box JSON"
+    ],
+    "detail": "Нативный формат не требует\nпереноса между разными ядрами.",
+    "screen": "report.png",
+    "screen_title": "Другой формат?\nПроверь перенос.",
+    "screen_detail": "Отчёт показывает результат.\nВозможности ядер различаются.",
+    "screen_label": "Отчёт 1.3.9 · учебный Xray-пример 2/2 · 0/0",
+    "cta": "Выбери формат\nосознанно.",
+    "action": "Telegram: Mihomet_VPN",
+    "tagline": "Не каждый параметр переносится.",
+    "tg": "Если сервис предлагает Clash/Mihomo YAML, попробуйте его первым: перенос между разными ядрами не нужен. Xray/Happ JSON, sing-box JSON и URI-списки тоже можно импортировать, но набор сохранённых параметров зависит от конфигурации и ядра. Поддержка формата не означает совместимость каждой настройки.\n\nПосле импорта проверьте отчёт: узлы, правила и замечания. Разбор: https://github.com/mihomet/mihomet/blob/v1.3.10/docs/quick-start.ru.md\nСерверы в комплект не входят.",
+    "caption": "Если сервис выдаёт Clash/Mihomo, начни с нативного формата; после другого формата проверь отчёт. Разбор — Telegram Mihomet_VPN; нужна своя подписка.\n#Mihomet #Mihomo #Конвертер",
+    "proof": [
+      "v1.3.10 UniversalConfigConverter, ClashYamlConverter and tagged compatibility notes."
+    ],
+    "difference": "Выбор исходного формата; не обещает эквивалентность Xray и Mihomo.",
+    "composition": "Reserve02",
+    "seed": 202612111,
+    "duration_seconds": 20
+  },
+  {
+    "id": "03-read-report",
+    "title": "Что на самом деле значит 2 из 2?",
+    "hook": "2 из 2.\nЧто дальше?",
+    "subtitle": "Отчёт отвечает на вопрос об импорте.",
+    "scene_title": "Узлы. Правила.\nЗамечания.",
+    "kind": "report",
+    "entries": [
+      "Число узлов",
+      "Правила выбранного конфига",
+      "Что не перенеслось"
+    ],
+    "detail": "Счётчики описывают этот импорт.\nОни не проверяют VPN-соединение.",
+    "screen": "report.png",
+    "screen_title": "Читай отчёт,\nа не только число.",
+    "screen_detail": "В этом учебном примере: 2/2 узла.\nИсходных правил нет: 0/0.",
+    "screen_label": "Реальный отчёт 1.3.9 · вымышленные узлы",
+    "cta": "Проверь свой\nрезультат импорта.",
+    "action": "Telegram: Mihomet_VPN",
+    "tagline": "Результат вашей подписки может отличаться.",
+    "tg": "«2 из 2» в отчёте означает, что импортированы два узла из конкретного входа. Число правил относится к выбранной конфигурации; 0/0 может означать, что правил не было. Ни эти счётчики, ни отсутствие замечаний не подтверждают рабочее VPN-соединение.\n\nПроверьте узлы, правила и предупреждения, а затем нужный сайт или приложение. В ролике — реальный отчёт 1.3.9 с двумя учебными узлами и без исходных правил.\nИнструкция: https://github.com/mihomet/mihomet/blob/v1.3.10/docs/quick-start.ru.md\nНужна своя подписка или конфигурация.",
+    "caption": "Счётчики в отчёте Mihomet описывают импорт, а работу соединения проверяют отдельно. Учебный пример 1.3.9; разбор — Telegram Mihomet_VPN; нужна своя подписка.\n#Mihomet #Конвертер #Android",
+    "proof": [
+      "ConversionReport.kt at v1.3.10; genuine 1.3.9 report and synthetic fixture provenance."
+    ],
+    "difference": "Толкование счётчиков без обещаний всех поддержанных настроек или подключения.",
+    "composition": "Reserve03",
+    "seed": 202612112,
+    "duration_seconds": 20
+  },
+  {
+    "id": "04-no-root",
+    "title": "Нужно ли выдавать root?",
+    "hook": "Root?\nНе обязателен.",
+    "subtitle": "Для обычного запуска есть VPN-режим.",
+    "scene_title": "Два режима.\nРазные условия.",
+    "kind": "modes",
+    "entries": [
+      "Без Root (VPN)",
+      "Root (TProxy)"
+    ],
+    "detail": "Обычный VPN — запрос Android.\nTProxy — root и совместимая прошивка.",
+    "screen": "modes.png",
+    "screen_title": "Для первого запуска —\nБез Root (VPN).",
+    "screen_detail": "Запрос Android разрешает VPN.\nПроверь соединение отдельно.",
+    "screen_label": "Экран из репозитория v1.3.10 · дата снимка не указана",
+    "cta": "Начни\nбез root.",
+    "action": "Telegram: Mihomet_VPN",
+    "tagline": "Нужны свои серверы или подписка.",
+    "tg": "Выдавать Mihomet root для обычного подключения не нужно. В настройках есть «Без Root (VPN)»: он использует системное разрешение Android. Root (TProxy) — отдельный режим для устройств с root-доступом и совместимой прошивкой.\n\nСамо разрешение VPN ещё не доказывает рабочий трафик. Выберите профиль и сервер, затем проверьте нужный сайт или приложение.\nШаги: https://github.com/mihomet/mihomet/blob/v1.3.10/docs/quick-start.ru.md\nНужна своя подписка.",
+    "caption": "Для обычного подключения Mihomet выбери «Без Root (VPN)»; TProxy — отдельный root-режим. Инструкция — Telegram Mihomet_VPN; нужна своя подписка.\n#Mihomet #Android #Mihomo",
+    "proof": [
+      "settings_mode_vpn_title/settings_mode_root_title in the stable v1.3.10 source; source-tag screenshot."
+    ],
+    "difference": "Режим работы; не рекламирует скорость/батарею или новое ядро.",
+    "composition": "Reserve04",
+    "seed": 202612113,
+    "duration_seconds": 20
+  },
+  {
+    "id": "05-apk-abi",
+    "title": "Какой APK скачать?",
+    "hook": "Три APK.\nКакой твой?",
+    "subtitle": "Выбирай архитектуру, а не наугад.",
+    "scene_title": "Для большинства\nтелефонов — ARM64.",
+    "kind": "abi",
+    "entries": [
+      "ARM64 · arm64-v8a",
+      "ARMv7 · armeabi-v7a",
+      "Intel · x86_64"
+    ],
+    "detail": "Архитектуру неизвестного устройства\nуточни у производителя.",
+    "screen": null,
+    "screen_title": "При обновлении\nсохрани данные.",
+    "screen_detail": "Ошибка подписи? Проверь источник.\nНе удаляй рабочую установку.",
+    "screen_label": "Схема выбора · APK релиза 1.3.10",
+    "cta": "Открой\nофициальный релиз.",
+    "action": "Telegram: Mihomet_VPN",
+    "tagline": "Android 8+ · своя подписка",
+    "tg": "В официальном релизе Mihomet 1.3.10 три APK: arm64-v8a для большинства современных телефонов, armeabi-v7a для старых 32-битных устройств и x86_64 для соответствующих Intel-устройств/эмуляторов. Если ABI неизвестен, уточните характеристики устройства.\n\nСкачивание: https://github.com/mihomet/mihomet/releases/tag/v1.3.10\nОбновление устанавливайте поверх приложения. При ошибке подписи сначала проверьте источник APK — не удаляйте приложение и данные ради обновления.\nНужна своя подписка или конфигурация.",
+    "caption": "Выбери APK Mihomet под архитектуру устройства и сохрани данные при обновлении. Официальный релиз и инструкция — Telegram Mihomet_VPN; нужна своя подписка.\n#Mihomet #Android #APK",
+    "proof": [
+      "Live GitHub release v1.3.10 assets, three ABIs, sizes and digests; official signing/source guidance."
+    ],
+    "difference": "Загрузка и обновление, без демонстрации новой функции приложения.",
+    "composition": "Reserve05",
+    "seed": 202612114,
+    "duration_seconds": 20
+  },
+  {
+    "id": "06-safe-feedback",
+    "title": "Отзыв без ссылки подписки",
+    "hook": "Нужен отзыв.\nНе твои ключи.",
+    "subtitle": "Три коротких факта уже полезны.",
+    "scene_title": "Версия. Android.\nРезультат.",
+    "kind": "feedback",
+    "entries": [
+      "Mihomet 1.3.10",
+      "Android 15",
+      "Импорт: есть · подключение: нет"
+    ],
+    "detail": "Это вымышленный пример отзыва.\nМожно сообщить и об успехе.",
+    "screen": "profile-menu.png",
+    "screen_title": "Открой отчёт.\nПроверь файл.",
+    "screen_detail": "Обычный отчёт — без исходника.\nСнимки проверь перед отправкой.",
+    "screen_label": "Реальный экран 1.3.9 · учебный профиль",
+    "cta": "Расскажи,\nчто получилось.",
+    "action": "Telegram: Mihomet_VPN",
+    "tagline": "GitHub-форма публичная · нужен аккаунт",
+    "tg": "Для первого отзыва достаточно версии Mihomet, версии Android и результата: установил, импортировал, подключился или остановился на конкретном шаге. Успех и отказ от дальнейшего использования одинаково полезны. Журнал и исходный конфиг для такого отзыва не нужны.\n\nФорма публичная, нужен аккаунт GitHub: https://github.com/mihomet/mihomet/issues/new?template=first_use.yml\nНе прикладывайте URL подписки, UUID, пароли, ключи и HWID. Отчёты и снимки всё равно проверьте перед отправкой.\nНужна своя подписка или конфигурация.",
+    "caption": "В отзыве о Mihomet достаточно версии, Android и результата; URL подписки и ключи не нужны. Форма — через Telegram Mihomet_VPN; нужна своя подписка.\n#Mihomet #Android #ОбратнаяСвязь",
+    "proof": [
+      "Published first_use.yml form requirements at v1.3.10 and ConversionReport privacy contract."
+    ],
+    "difference": "Безопасная обратная связь, без имитации настоящего обращения.",
+    "composition": "Reserve06",
+    "seed": 202612115,
+    "duration_seconds": 20
+  },
+  {
+    "id": "07-three-checks",
+    "title": "Импортировалось — значит работает?",
+    "hook": "Импорт есть.\nА трафик?",
+    "subtitle": "Проверь три отдельных результата.",
+    "scene_title": "Профиль → VPN\n→ нужный сервис",
+    "kind": "checks",
+    "entries": [
+      "Профиль импортирован",
+      "VPN запущен",
+      "Нужный сайт работает"
+    ],
+    "detail": "Каждый шаг проверяется отдельно.\nPing и значок VPN не заменяют тест.",
+    "screen": "report.png",
+    "screen_title": "Этот экран —\nпро импорт.",
+    "screen_detail": "После выбора профиля и сервера\nпроверь нужное приложение.",
+    "screen_label": "Отчёт 1.3.9 · учебные узлы · VPN не включался",
+    "cta": "Проверь\nпо шагам.",
+    "action": "Telegram: Mihomet_VPN",
+    "tagline": "Серверы не входят · нужна своя подписка",
+    "tg": "Импорт профиля, запуск VPN и работа нужного соединения — три разных результата. Сначала посмотрите отчёт конвертации, выберите профиль и сервер, затем подтвердите VPN Android и откройте нужный сайт или приложение. Если настроили исключения, проверьте их отдельно.\n\nPing показывает результат конкретной проверки узла, а значок VPN — состояние Android. Они не подтверждают работу всех сервисов.\nПорядок проверки: https://github.com/mihomet/mihomet/blob/v1.3.10/docs/quick-start.ru.md\nНужна своя подписка.",
+    "caption": "Импорт, запуск VPN и работа нужного сайта — три разных проверки в Mihomet. Порядок — Telegram Mihomet_VPN; нужна своя подписка.\n#Mihomet #Android #Mihomo",
+    "proof": [
+      "Stable conversion report semantics; quick-start connection flow; no runtime connectivity claim made."
+    ],
+    "difference": "Диагностика результата, а не обучение импорту или интерпретации счётчика.",
+    "composition": "Reserve07",
+    "seed": 202612116,
+    "duration_seconds": 20
+  }
+]

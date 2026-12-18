@@ -82,7 +82,14 @@ class ConfigGeneratorWhitelistStrictTest {
     fun `hostile profile loses listeners tunnels external-ui and geo overrides`() {
         val parsed = generate(hostileProfile)
 
-        assertNull("listeners must never survive into the runtime config", parsed["listeners"])
+        val owned = mapOf(
+            "name" to "mihomet-tproxy-v4", "type" to "tproxy", "listen" to "127.0.0.1",
+            "port" to AppSettings().tproxyPort.toString(), "udp" to true
+        )
+        assertEquals("only the app's TProxy listener is permitted", listOf(owned), parsed["listeners"])
+        assertNull(generate(hostileProfile, tunFd = 42)["listeners"])
+        val probe = ConfigGenerator.generateProbeConfig(hostileProfile, AppSettings())
+        assertNull(Yaml().load<Map<String, Any>>(probe)["listeners"])
         assertNull("tunnels must never survive into the runtime config", parsed["tunnels"])
         assertNull("external-ui must never survive into the runtime config", parsed["external-ui"])
         assertNull("geox-url must never survive into the runtime config", parsed["geox-url"])
@@ -218,7 +225,7 @@ class ConfigGeneratorWhitelistStrictTest {
             setOf(
                 "proxies", "proxy-groups", "proxy-providers",
                 "rules", "rule-providers", "sub-rules",
-                "dns", "sniffer", "tun", "hosts"
+                "dns", "sniffer", "tun", "hosts", "required-capabilities", "xray-observatories"
             ),
             ConfigGenerator.ALLOWED_PROFILE_KEYS
         )

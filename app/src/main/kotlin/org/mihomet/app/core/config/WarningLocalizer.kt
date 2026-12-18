@@ -27,11 +27,13 @@ object WarningLocalizer {
             ConversionIssueCode.UNSUPPORTED_TRANSPORT -> R.string.conv_xray_transport
             ConversionIssueCode.UNSUPPORTED_FIELD -> R.string.conv_xray_field
             ConversionIssueCode.UNSUPPORTED_RULE -> R.string.conv_xray_rule
+            ConversionIssueCode.BLOCKED_RULE -> R.string.conv_blocked_rule
             ConversionIssueCode.UNRESOLVED_REFERENCE -> R.string.conv_xray_reference
             ConversionIssueCode.REFERENCE_CYCLE -> R.string.conv_xray_cycle
             ConversionIssueCode.BALANCER_APPROXIMATION -> R.string.conv_xray_balancer
             ConversionIssueCode.MUX_UNSUPPORTED -> R.string.conv_xray_mux
             ConversionIssueCode.ALTERNATIVE_RULES_NOT_MERGED -> R.string.conv_xray_alternative_rules
+            ConversionIssueCode.NATIVE_CONTRACT_REJECTED -> R.string.conv_native_contract_rejected
         } to listOf(warning.issue.path)
 
         is ConversionWarning.UnrecognizedNode ->

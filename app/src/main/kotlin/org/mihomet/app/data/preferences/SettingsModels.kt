@@ -122,6 +122,8 @@ data class AppSettings(
     // service ([lastMode]) when this is enabled. Default off — starting a VPN
     // tunnel without the user watching is opt-in.
     val autoStartOnBoot: Boolean = false,
+    // Root-only persistence helper: pairs boot restart with the battery exemption prompt.
+    val rootPersistentMode: Boolean = false,
     // "vpn" | "root" | "" — persisted by the services after a successful start
     // (proxy signal for the boot receiver, see [LastRunMode]).
     val lastMode: String = "",

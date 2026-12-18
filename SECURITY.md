@@ -99,13 +99,16 @@ Source export and optional analytics shipped in v1.3.9; the subscription and
 secret-write hardening above is included starting with 1.3.10-beta1.
 
 - Ordinary conversion-report saves and shares omit original source payloads.
-  Exporting a report with the original input requires a separate confirmation and
-  file selection. Such exports may contain credentials and should be shared only
-  with trusted recipients. The app retains this source in memory for the current
-  import/manual-refresh warning or error report, when input is available. Closing
-  or replacing that report discards this extra diagnostic copy; saved profile
-  reports and background refreshes do not retain it for later source export.
-  The converted profile YAML is still saved normally.
+  Starting with 1.3.10-beta5, the separate source export writes an anonymized
+  structural copy, retaining unsupported entries and fields while replacing
+  credentials, endpoints and private values. Unsupported or invalid source
+  formats are omitted rather than copied verbatim. The raw source remains in
+  memory for the current import/manual-refresh report when input is available.
+  Closing or replacing that report discards this extra diagnostic copy; saved
+  profile reports and background refreshes do not retain it for later source
+  export. The converted profile YAML is still saved normally. Earlier releases,
+  including v1.3.9, export the original input after a separate confirmation; those
+  files can contain credentials and require trusted recipients.
 - A remote source export contains one retained text response body, after Happ
   decryption when successful; key/decryption errors retain the encrypted body.
   Request/response headers and the full fallback-response history are excluded.

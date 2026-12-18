@@ -25,6 +25,7 @@ fun ConversionReportSheet(diagnostic: ConversionDiagnostic, onDismiss: () -> Uni
     val report = diagnostic.report
     val descriptions = diagnostic.safeWarnings.map { WarningLocalizer.localize(it, context) }
     val omitted = stringResource(R.string.diagnostic_detail_omitted)
+    val sourceOmitted = stringResource(R.string.diagnostic_source_omitted)
     val failure = diagnostic.failureCode?.let { stringResource(it.stringRes(), omitted, omitted, omitted) }
     val export = remember(diagnostic, descriptions, failure) {
         buildConversionDiagnosticText(diagnostic, BuildConfig.VERSION_NAME, listOfNotNull(failure) + descriptions)
@@ -59,14 +60,15 @@ fun ConversionReportSheet(diagnostic: ConversionDiagnostic, onDismiss: () -> Uni
             item {
                 DiagnosticExportActions(
                     text = export,
-                    sensitiveText = diagnostic.sourcePayload?.let {
+                    sourceText = diagnostic.sourcePayload?.let {
                         { writer ->
                             appendConversionDiagnostic(
                                 writer,
                                 diagnostic,
                                 BuildConfig.VERSION_NAME,
                                 listOfNotNull(failure) + descriptions,
-                                includeSource = true
+                                includeSource = true,
+                                sourceOmittedText = sourceOmitted
                             )
                         }
                     }

@@ -1,0 +1,59 @@
+{
+  "outbounds": [
+    {
+      "tag": "shared/observed",
+      "protocol": "socks",
+      "settings": {
+        "servers": [
+          {
+            "address": "127.0.0.1",
+            "port": 11111
+          }
+        ]
+      }
+    },
+    {
+      "tag": "shared/manual",
+      "protocol": "socks",
+      "settings": {
+        "servers": [
+          {
+            "address": "127.0.0.1",
+            "port": 22222
+          }
+        ]
+      }
+    },
+    {
+      "tag": "outside/fallback",
+      "protocol": "freedom"
+    }
+  ],
+  "observatory": {
+    "subjectSelector": [
+      "shared/observed"
+    ],
+    "probeURL": "http://127.0.0.1:1/check",
+    "probeInterval": "1h"
+  },
+  "routing": {
+    "balancers": [
+      {
+        "tag": "choose",
+        "selector": [
+          "shared/"
+        ],
+        "fallbackTag": "outside/fallback",
+        "strategy": {
+          "type": "leastLoad"
+        }
+      }
+    ],
+    "rules": [
+      {
+        "network": "tcp,udp",
+        "balancerTag": "choose"
+      }
+    ]
+  }
+}

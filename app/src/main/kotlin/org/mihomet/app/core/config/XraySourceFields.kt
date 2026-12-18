@@ -1,8 +1,6 @@
 package org.mihomet.app.core.config
 
 import kotlinx.serialization.json.*
-import org.mihomet.app.core.config.XrayJsonConverter.obj
-import org.mihomet.app.core.config.XrayJsonConverter.text
 
 /** Audit original fields before normalization can erase malformed shapes or unsupported options. */
 internal object XraySourceFields {

@@ -1,0 +1,2 @@
+Для обычного подключения Mihomet выбери «Без Root (VPN)»; TProxy — отдельный root-режим. Инструкция — Telegram Mihomet_VPN; нужна своя подписка.
+#Mihomet #Android #Mihomo

@@ -26,7 +26,8 @@ class CoreProcessLauncher(
         val process: Process,
         val workDir: File,
         val configFile: File,
-        val logFile: File
+        val logFile: File,
+        val pidFile: File
     )
 
     /**
@@ -34,7 +35,12 @@ class CoreProcessLauncher(
      * live process with its file handles. [tunFd] is the established TUN
      * interface whose descriptor the core attaches as fd 3.
      */
-    fun launch(runtimeYaml: String, workDir: File, tunFd: ParcelFileDescriptor): Launch {
+    internal fun launch(
+        runtimeYaml: String, workDir: File, tunFd: ParcelFileDescriptor,
+        executable: org.mihomet.app.core.capabilities.OwnedCoreExecutable,
+        connectionOwner: ConnectionOwnerServer? = null
+    ): Launch {
+        executable.verify()
         val vpnWorkDir = workDir.apply { mkdirs() }
         coreManager.ensureGeoDatabases(vpnWorkDir)
         val vpnConfigFile = File(vpnWorkDir, "config.yaml").apply {
@@ -56,11 +62,14 @@ class CoreProcessLauncher(
             }
         }
 
-        val binaryPath = coreManager.getBundledLibraryPath()
+        val pidFile = File(vpnWorkDir, "core.pid").apply { delete() }
+        val binaryPath = executable.path
+        val ownerArgs = connectionOwner?.let { listOf("-android-uid-socket", it.name) }.orEmpty()
         val pb = ProcessBuilder(
             "/system/bin/sh",
             "-c",
-            "exec \"$binaryPath\" -d \"${vpnWorkDir.absolutePath}\" -f \"${vpnConfigFile.absolutePath}\" ${CoreConstants.TUN_FD_SHELL_REDIRECT}"
+            "echo \$\$ > \"${pidFile.absolutePath}\" && exec \"$binaryPath\" -d \"${vpnWorkDir.absolutePath}\" -f \"${vpnConfigFile.absolutePath}\" \"\$@\" ${CoreConstants.TUN_FD_SHELL_REDIRECT}",
+            "mihomet", *ownerArgs.toTypedArray()
         ).redirectInput(ProcessBuilder.Redirect.INHERIT)
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(vpnLogFile))
@@ -87,6 +96,6 @@ class CoreProcessLauncher(
                 }
             }
         }
-        return Launch(proc, vpnWorkDir, vpnConfigFile, vpnLogFile)
+        return Launch(proc, vpnWorkDir, vpnConfigFile, vpnLogFile, pidFile)
     }
 }

@@ -1,0 +1,26 @@
+{
+  "checked_at": "2026-12-11T19:04:22.301315+00:00",
+  "passed": true,
+  "master_sha256": "26c5204349c1df29d37cd3e8d7a8764cf9a3af5d543e6a2d26f85a901bf35ce7",
+  "cover_sha256": "9db74aabd70620eb37a14620a8723bfad61d3383f162a94cf5ab642dda049601",
+  "reviewed_artifacts": [
+    "review/final-contact.jpg",
+    "review/final-transitions.jpg",
+    "review/final-ui.jpg",
+    "cover.jpg"
+  ],
+  "findings": [],
+  "checks": [
+    "The sample feedback is explicitly fictional; version/Android/result are separated from actual capture provenance",
+    "The genuine 1.3.9 synthetic profile menu shows Conversion report; no source URL or credentials are visible",
+    "Report copy does not imply every screenshot is automatically safe; asks to review it before sending",
+    "The GitHub form is labelled public/account-required and there is one Telegram CTA",
+    "Headlines, screenshot, label, canonical whole logo, upper wordmark and all transition masks have no collisions",
+    "Actual 1600 ms cover inspected; final AAC passed full decode, loudness/peak and stem correlation"
+  ],
+  "limits": [
+    "No feedback was sent or published",
+    "Automated audio measurements are not a subjective speaker/listening test",
+    "Current TikTok platform overlay preview must be checked at a future authorised scheduling step"
+  ]
+}

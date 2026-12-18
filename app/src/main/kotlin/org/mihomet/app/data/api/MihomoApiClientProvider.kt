@@ -7,6 +7,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,8 +33,9 @@ import java.util.concurrent.atomic.AtomicReference
  * provider's whole lifetime ([android.app.Application.onTerminate]).
  */
 class MihomoApiClientProvider(
-    settingsRepository: SettingsRepository
+    settingsFlow: Flow<AppSettings>
 ) {
+    constructor(settingsRepository: SettingsRepository) : this(settingsRepository.settingsFlow)
 
     private data class ClientKey(val port: Int, val secret: String)
 
@@ -54,6 +56,9 @@ class MihomoApiClientProvider(
 
     private val lastKey = AtomicReference(ClientKey(CoreConstants.DEFAULT_CONTROLLER_PORT, ""))
     private val keyLock = Any()
+    private var runtimeKey: ClientKey? = null
+    private var latestSettingsKey = ClientKey(CoreConstants.DEFAULT_CONTROLLER_PORT, "")
+    private val retiredClients = mutableSetOf<MihomoApiClient>()
 
     /** Handle for the settings collector + scheduled closes; cancelled by [dispose]. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -64,7 +69,7 @@ class MihomoApiClientProvider(
 
     init {
         scope.launch {
-            settingsRepository.settingsFlow.collect { settings ->
+            settingsFlow.collect { settings ->
                 onSettingsChanged(settings)
                 firstSettingsSnapshot.complete(Unit)
             }
@@ -85,8 +90,26 @@ class MihomoApiClientProvider(
         return current()
     }
 
+    internal fun bindRuntime(port: Int, secret: String) {
+        require(secret.isNotBlank())
+        synchronized(keyLock) {
+            runtimeKey = ClientKey(port, secret)
+            swapClient(requireNotNull(runtimeKey))
+        }
+    }
+
+    internal fun clearRuntime() {
+        synchronized(keyLock) { runtimeKey = null; swapClient(latestSettingsKey) }
+    }
+
     private fun onSettingsChanged(settings: AppSettings) {
-        val newKey = ClientKey(settings.controllerPort, settings.controllerSecret)
+        synchronized(keyLock) {
+            latestSettingsKey = ClientKey(settings.controllerPort, settings.controllerSecret)
+            swapClient(runtimeKey ?: latestSettingsKey)
+        }
+    }
+
+    private fun swapClient(newKey: ClientKey) {
         synchronized(keyLock) {
             if (disposed) return
             if (newKey != lastKey.get()) {
@@ -97,13 +120,16 @@ class MihomoApiClientProvider(
                     port = newKey.port,
                     secret = newKey.secret
                 )
+                retiredClients.add(oldClient)
                 _clientFlow.value = newClient
                 // Release the previous engine after the grace period (see class
                 // KDoc): callers that captured the old reference get a window to
                 // finish; the close itself is idempotent and failure-tolerant.
                 scope.launch {
                     delay(CLIENT_CLOSE_GRACE_MS)
-                    runCatching { oldClient.close() }
+                    synchronized(keyLock) {
+                        if (retiredClients.remove(oldClient)) runCatching { oldClient.close() }
+                    }
                 }
             }
         }
@@ -111,16 +137,18 @@ class MihomoApiClientProvider(
 
     /**
      * Stops the settings collector and pending grace closes, then closes the
-     * current client. The provider must not be used afterwards. Wired from
+     * current and retired clients. The provider must not be used afterwards. Wired from
      * [android.app.Application.onTerminate] — the last-resort lifecycle hook
      * (not called on real devices in normal operation, but the correct place
      * to release process-singleton resources).
      */
     fun dispose() {
-        synchronized(keyLock) {
+        val clients = synchronized(keyLock) {
+            if (disposed) return
             disposed = true
+            (retiredClients + _clientFlow.value).also { retiredClients.clear() }
         }
         scope.cancel()
-        runCatching { _clientFlow.value.close() }
+        clients.forEach { runCatching { it.close() } }
     }
 }

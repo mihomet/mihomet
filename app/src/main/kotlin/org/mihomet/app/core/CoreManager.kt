@@ -2,6 +2,7 @@ package org.mihomet.app.core
 
 import android.content.Context
 import android.os.Build
+import com.topjohnwu.superuser.NoShellException
 import com.topjohnwu.superuser.Shell
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -12,8 +13,6 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
@@ -21,10 +20,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.mihomet.app.core.config.ConfigGenerator
+import org.mihomet.app.core.capabilities.OwnedRootExecutable
+import org.mihomet.app.core.capabilities.CapabilityDiscovery
 import org.mihomet.app.BuildConfig
 import org.mihomet.app.core.update.CoreUpdateVerifier
 import org.mihomet.app.core.update.CoreCompatibilityProbe
 import org.mihomet.app.core.update.RootCoreProbe
+import org.mihomet.app.core.update.CoreVersions
 import org.mihomet.app.data.api.MihomoApiClient
 import org.mihomet.app.data.preferences.AppSettings
 import java.io.File
@@ -43,41 +45,6 @@ data class GitHubAsset(
     val size: Long = 0L
 )
 
-/** Matches a version token like "v1.19.33-mihomet.1" in the core's `-v` output. */
-private val CORE_VERSION_REGEX = Regex("""v[0-9][A-Za-z0-9._+\-]*""")
-
-/**
- * Pure decision helper for [CoreManager.bootstrapRootBinary]: whether the bundled
- * core binary should be copied over the already-installed root-mode binary.
- *
- * The caller only invokes this when an installed binary exists (size > 0), but the
- * `installedSize <= 0` guard keeps first-bootstrap semantics ("copy") even if the
- * contract is ever violated.
- *
- * Decision table:
- *  - installed metadata missing (`installedVersion == null`)  → legacy: copy when sizes differ
- *  - installed version == bundled version                     → same core: copy when sizes differ
- *  - installed version != bundled version (user-updated core) → keep (never roll back an update)
- *  - bundled version unknown (`bundledVersion == null`)       → legacy: copy when sizes differ
- */
-internal fun shouldCopyBundledCore(
-    installedVersion: String?,
-    bundledVersion: String?,
-    installedSize: Long,
-    bundledSize: Long
-): Boolean {
-    // No usable installed binary (first bootstrap / corrupted install): copy.
-    if (installedSize <= 0L) return true
-    // Version metadata present on both sides and different: the installed core was
-    // updated through the in-app updater — keep it instead of rolling back to the
-    // (differently sized) bundled binary on every app restart.
-    if (installedVersion != null && bundledVersion != null && installedVersion != bundledVersion) {
-        return false
-    }
-    // Same version (or the version is unknown on one side): legacy size-based check.
-    return installedSize != bundledSize
-}
-
 class CoreManager(private val context: Context) {
 
     private companion object {
@@ -90,6 +57,18 @@ class CoreManager(private val context: Context) {
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true })
         }
+    }
+
+    internal suspend fun <T> withBundledExecutable(block: suspend (org.mihomet.app.core.capabilities.OwnedCoreExecutable) -> T): T =
+        coreUpdateMutex.withLock {
+            org.mihomet.app.core.capabilities.OwnedCoreExecutable.open(getBundledLibraryPath()).use { block(it) }
+        }
+
+    internal suspend fun <T> withRootExecutable(
+        selected: String = CoreConstants.ROOT_BIN_PATH,
+        block: suspend (OwnedRootExecutable) -> T
+    ): T = coreUpdateMutex.withLock {
+        OwnedRootExecutable.open(selected).use { block(it) }
     }
 
     fun getBundledLibraryPath(): String {
@@ -112,95 +91,34 @@ class CoreManager(private val context: Context) {
         }
     }
 
-    /**
-     * Version of the bundled core binary as reported by the binary itself
-     * (mihomo `-v`, e.g. "v1.19.33-mihomet.1"), or null when it cannot be
-     * determined. Used to compare the installed root core against the bundled one.
-     */
-    private fun getBundledCoreVersion(): String? = runCatching {
-        val process = ProcessBuilder(getBundledLibraryPath(), "-v")
-            .redirectErrorStream(true)
-            .start()
-        if (!process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            return@runCatching null
+    private fun requireRoot() {
+        val shell = try {
+            Shell.getShell()
+        } catch (error: NoShellException) {
+            throw AppException(AppErrorCode.CORE_ROOT_UNAVAILABLE, cause = error)
         }
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        CORE_VERSION_REGEX.find(output)?.value
-    }.getOrNull()
-
-    /**
-     * Version of the core currently installed at [CoreConstants.ROOT_BIN_PATH],
-     * as recorded by [downloadAndUpdateCore] in [CoreConstants.ROOT_CORE_VERSION_FILE].
-     * Null when no metadata exists (the core was never updated through the app).
-     */
-    private fun readInstalledCoreVersion(): String? {
-        return runCatching {
-            val res = Shell.cmd("cat ${CoreConstants.ROOT_CORE_VERSION_FILE} 2>/dev/null").exec()
-            res.out.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-        }.getOrNull()
+        if (!shell.isRoot) throw AppException(AppErrorCode.CORE_ROOT_UNAVAILABLE)
     }
 
-    suspend fun bootstrapRootBinary(): Result<String> = coreUpdateMutex.withLock {
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val bundledPath = getBundledLibraryPath()
-                val installedSize = Shell.cmd("stat -c %s ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null").exec()
-                    .out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
-                val bundledSize = Shell.cmd("stat -c %s \"$bundledPath\" 2>/dev/null").exec()
-                    .out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+    /** No root prompt when settings are merely displaying the bundled VPN image. */
+    internal suspend fun coreVersions(includeRoot: Boolean = false): CoreVersions = withContext(Dispatchers.IO) {
+        coreUpdateMutex.withLock {
+            if (includeRoot) requireRoot()
+            RootCoreImages(File(getBundledLibraryPath())).versions(includeRoot)
+        }
+    }
 
-                val copyNeeded = if (installedSize <= 0L) {
-                    // First bootstrap (or a broken install): the bundled binary is the
-                    // only guaranteed-working core.
-                    true
-                } else {
-                    // Version-aware check (audit P2 §8): an in-app-updated core must
-                    // survive app restarts instead of being rolled back by the old
-                    // size-only comparison.
-                    val installedVersion = readInstalledCoreVersion()
-                    // Only pay the cost of querying the bundled version when version
-                    // metadata exists; without metadata the decision is size-based.
-                    val bundledVersion = if (installedVersion != null) getBundledCoreVersion() else null
-                    val copy = shouldCopyBundledCore(installedVersion, bundledVersion, installedSize, bundledSize)
-                    if (!copy) {
-                        android.util.Log.i(
-                            "CoreManager",
-                            "Keeping updated core at ${CoreConstants.ROOT_BIN_PATH} " +
-                                    "(installed=$installedVersion, bundled=${bundledVersion ?: "unknown"})"
-                        )
-                    }
-                    copy
-                }
-
-                if (copyNeeded) {
-                    val setupCmds = listOf(
-                        "mkdir -p ${CoreConstants.ROOT_BIN_DIR}",
-                        "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
-                        "cp \"$bundledPath\" ${CoreConstants.ROOT_BIN_PATH}",
-                        "chmod 755 ${CoreConstants.ROOT_BIN_PATH}",
-                        "chcon u:object_r:system_file:s0 ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null || true"
-                    )
-                    val res = Shell.cmd(*setupCmds.toTypedArray()).exec()
-                    if (!res.isSuccess) {
-                        throw RuntimeException("Failed to bootstrap root binary: ${res.err.joinToString("\n")}")
-                    }
-                }
-
-                // Also ensure geo databases are deployed for root mode
+    internal suspend fun <T> withRootStartExecutable(
+        block: suspend (OwnedRootExecutable, suspend () -> Unit) -> T
+    ): T = withContext(Dispatchers.IO) {
+        coreUpdateMutex.withLock {
+            requireRoot()
+            RootCoreImages(File(getBundledLibraryPath())).withBootstrap { executable, install ->
                 ensureGeoDatabases(context.filesDir)
-                val appGeoip = File(context.filesDir, "geoip.metadb")
-                val appGeosite = File(context.filesDir, "geosite.dat")
-                if (appGeoip.exists() && appGeosite.exists()) {
-                    Shell.cmd(
-                        "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
-                        "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ]; then cp \"${appGeoip.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb; fi",
-                        "if [ ! -f ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ] || [ ! -s ${CoreConstants.ROOT_RUN_DIR}/geosite.dat ]; then cp \"${appGeosite.absolutePath}\" ${CoreConstants.ROOT_RUN_DIR}/geosite.dat; fi",
-                        "chmod 644 ${CoreConstants.ROOT_RUN_DIR}/geoip.metadb ${CoreConstants.ROOT_RUN_DIR}/geosite.dat 2>/dev/null || true"
-                    ).exec()
+                if (!Shell.cmd(rootGeoDatabasesCommand(context.filesDir)).exec().isSuccess) {
+                    throw AppException(AppErrorCode.CORE_ROOT_INSTALL_FAILED)
                 }
-
-                CoreConstants.ROOT_BIN_PATH
+                block(executable, install)
             }
         }
     }
@@ -224,8 +142,8 @@ class CoreManager(private val context: Context) {
             httpClient.get(CoreConstants.CORE_RELEASES_API_LATEST) {
                 header("User-Agent", "Mihomet-Android/1.0")
                 header("Accept", "application/vnd.github.v3+json")
-            }.body()
-        }
+            }.body<GitHubRelease>()
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     private suspend fun downloadBytes(url: String): ByteArray {
@@ -254,8 +172,6 @@ class CoreManager(private val context: Context) {
         coreUpdateMutex.withLock {
             runCatching {
                 val tag = release.tag_name.trim()
-                val abi = CoreUpdateVerifier.deviceArtifactKey(Build.SUPPORTED_ABIS.firstOrNull())
-                    ?: throw IllegalStateException("Unsupported device ABI: ${Build.SUPPORTED_ABIS.firstOrNull()}")
 
                 // --- 1. manifest + signature assets must exist ---
                 val manifestAsset = release.assets.find { it.name == CoreConstants.CORE_MANIFEST_ASSET }
@@ -266,6 +182,9 @@ class CoreManager(private val context: Context) {
                     ?: throw IllegalStateException(
                         "Core update refused: ${CoreConstants.CORE_MANIFEST_SIGNATURE_ASSET} is missing from release $tag"
                     )
+
+                val abi = CoreUpdateVerifier.deviceArtifactKey(Build.SUPPORTED_ABIS.firstOrNull())
+                    ?: throw IllegalStateException("Unsupported device ABI: ${Build.SUPPORTED_ABIS.firstOrNull()}")
 
                 onProgress(0.1f)
                 val manifestBytes = downloadBytes(manifestAsset.browser_download_url)
@@ -289,6 +208,9 @@ class CoreManager(private val context: Context) {
                 CoreUpdateVerifier.checkAppCompatibility(manifest, BuildConfig.VERSION_NAME).getOrElse {
                     throw AppException(AppErrorCode.CORE_UPDATE_INCOMPATIBLE, cause = it)
                 }
+                requireRoot()
+                val version = RootCoreImages(File(getBundledLibraryPath())).versions(includeRoot = true)
+                    .requireInstallable(manifest.version)
                 val artifact = CoreUpdateVerifier.selectArtifact(manifest, abi).getOrElse {
                     throw IllegalStateException("Core update refused: ${it.message}")
                 }
@@ -309,7 +231,7 @@ class CoreManager(private val context: Context) {
                 }
 
                 // Stage the verified binary in the app cache (never executed from here —
-                // app data is noexec; the root shell runs it from run/mihomo.new below).
+                // the root shell probes and installs a single private copy under bin/).
                 val tempBinFile = File(context.cacheDir, "mihomo_update.so")
                 try {
                     tempBinFile.writeBytes(binaryBytes)
@@ -329,48 +251,39 @@ class CoreManager(private val context: Context) {
 
                     // The candidate must parse this client's config and serve its real API,
                     // with a local 204 request proving forwarding, before replacement is allowed.
-                    runCatching { verifyStagedCore(manifest.version) }.getOrElse { error ->
-                        if (error is CancellationException) throw error
-                        throw AppException(AppErrorCode.CORE_UPDATE_INCOMPATIBLE, cause = error)
-                    }
-                    onProgress(0.9f)
-
-                    // Capture session ownership before renaming changes the daemon's /proc/<pid>/exe.
-                    val rootConnectionStartTime = ServiceState.connectionStartTime.value?.takeIf {
-                        ServiceState.runningService.value == RunningService.ROOT &&
-                            org.mihomet.app.core.root.RootShellManager.isDaemonRunning()
-                    }
-                    // --- 6. atomic replace with backup + rollback on failure ---
-                    currentCoroutineContext().ensureActive()
-                    installVerifiedBinary()
-
-                    // Record the installed core version so bootstrapRootBinary does not
-                    // roll the update back on the next start (sanitized for the shell).
-                    val installedVersion = tag.filter {
-                        it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' || it == '+'
-                    }
-                    if (installedVersion.isNotEmpty()) {
-                        Shell.cmd(
-                            "mkdir -p ${CoreConstants.ROOT_RUN_DIR}",
-                            "echo '$installedVersion' > ${CoreConstants.ROOT_CORE_VERSION_FILE}"
-                        ).exec()
+                    var rootConnectionStartTime: Long? = null
+                    OwnedRootExecutable.open(CoreConstants.ROOT_RUN_NEW_BIN).use { executable ->
+                        executable.installUpdate(artifact.sha256, version) {
+                            if (CapabilityDiscovery.version(listOf("su", "-c", OwnedRootExecutable.probeCommand(executable.path, 3, "-v"))) != version) {
+                                throw AppException(AppErrorCode.CORE_IDENTITY_MISMATCH)
+                            }
+                            runCatching { verifyStagedCore(manifest.version, executable) }.getOrElse { error ->
+                                if (error is CancellationException || error is AppException) throw error
+                                throw AppException(AppErrorCode.CORE_UPDATE_INCOMPATIBLE, cause = error)
+                            }
+                            onProgress(0.9f)
+                            rootConnectionStartTime = ServiceState.connectionStartTime.value?.takeIf {
+                                ServiceState.runningService.value == RunningService.ROOT &&
+                                    org.mihomet.app.core.root.RootShellManager.isDaemonRunning()
+                            }
+                        }
                     }
 
                     onProgress(1.0f)
-                    if (rootConnectionStartTime != null) {
-                        org.mihomet.app.core.root.RootTProxyService.restartAfterCoreUpdate(rootConnectionStartTime)
+                    rootConnectionStartTime?.let {
+                        org.mihomet.app.core.root.RootTProxyService.restartAfterCoreUpdate(it, artifact.sha256)
                     }
+                    Unit
                 } finally {
                     tempBinFile.delete()
-                    // The staged copy was consumed by the atomic rename; remove any
-                    // leftover from a failed attempt so run/ never keeps stale binaries.
+                    // Always remove the original upload, including after a refused probe.
                     Shell.cmd("rm -f ${CoreConstants.ROOT_RUN_NEW_BIN}").exec()
                 }
             }.onFailure { if (it is CancellationException) throw it }
         }
     }
 
-    private suspend fun verifyStagedCore(expectedVersion: String) {
+    private suspend fun verifyStagedCore(expectedVersion: String, executable: OwnedRootExecutable) {
         val directory = File(context.cacheDir, "core_compatibility_${java.util.UUID.randomUUID()}")
         check(directory.mkdirs()) { "Could not create compatibility probe directory" }
         try {
@@ -383,44 +296,17 @@ class CoreManager(private val context: Context) {
                     AppSettings(controllerPort = port, controllerSecret = secret)
                 )
             )
-            RootCoreProbe.verify(directory, port, secret, expectedVersion)
+            if (org.mihomet.app.core.root.RootShellManager.isDaemonRunning()) {
+                val active = Shell.cmd("cat ${CoreConstants.ROOT_CONFIG_PATH}").exec()
+                check(active.isSuccess) { "Cannot read the owned root configuration" }
+                val yaml = active.out.joinToString("\n")
+                executable.admit(yaml)
+                executable.checkConfig(yaml, context.cacheDir)
+            }
+            executable.admit(File(directory, "config.yaml").readText())
+            RootCoreProbe.verify(directory, port, secret, expectedVersion, executable.path, executable.report)
         } finally {
             directory.deleteRecursively()
-        }
-    }
-
-    /**
-     * Atomic replace of [CoreConstants.ROOT_BIN_PATH] with the already-validated
-     * [CoreConstants.ROOT_RUN_NEW_BIN]: the previous binary is backed up first,
-     * the new one moves into place via rename(2) (same filesystem → atomic, never
-     * a truncated file), and any failure restores the backup.
-     */
-    private fun installVerifiedBinary() {
-        fun shellOk(vararg cmds: String): Boolean =
-            Shell.cmd(cmds.joinToString(" && ")).exec().isSuccess
-
-        val backupCmds = arrayOf(
-            "if [ -s ${CoreConstants.ROOT_BIN_PATH} ]; then cp -f ${CoreConstants.ROOT_BIN_PATH} ${CoreConstants.ROOT_BIN_BACKUP_PATH}; fi"
-        )
-        if (!shellOk(*backupCmds)) {
-            throw RuntimeException("Core update failed: could not back up the previous binary")
-        }
-
-        val installCmds = arrayOf(
-            "mv -f ${CoreConstants.ROOT_RUN_NEW_BIN} ${CoreConstants.ROOT_BIN_PATH}",
-            "chmod 755 ${CoreConstants.ROOT_BIN_PATH}",
-            "(chcon u:object_r:system_file:s0 ${CoreConstants.ROOT_BIN_PATH} 2>/dev/null || true)"
-        )
-        if (!shellOk(*installCmds)) {
-            android.util.Log.w("CoreManager", "Install failed — restoring the previous binary")
-            val restored = shellOk(
-                "if [ -s ${CoreConstants.ROOT_BIN_BACKUP_PATH} ]; then cp -f ${CoreConstants.ROOT_BIN_BACKUP_PATH} ${CoreConstants.ROOT_BIN_PATH}; fi",
-                "chmod 755 ${CoreConstants.ROOT_BIN_PATH}"
-            )
-            if (!restored) {
-                android.util.Log.e("CoreManager", "Rollback failed — restore manually from ${CoreConstants.ROOT_BIN_BACKUP_PATH}")
-            }
-            throw RuntimeException("Core update failed: install step failed, previous binary restored")
         }
     }
 
@@ -429,70 +315,77 @@ class CoreManager(private val context: Context) {
         block: suspend (apiClient: MihomoApiClient) -> T
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
-            val binaryPath = getBundledLibraryPath()
-            val probeDir = File(context.cacheDir, "core_probe_${java.util.UUID.randomUUID()}").apply { mkdirs() }
-            try {
-
-                // Audit P1 §2.2: per-run random secret + ephemeral free port. The probe
-                // core is a fully functional mihomo instance — a static secret baked into
-                // the APK (or a fixed port) would let any local app reach its controller
-                // API and would race with other listeners.
-                val probePort = CoreConstants.findFreePort()
-                val probeSecret = CoreConstants.generateRandomHexSecret()
-                val probeConfig = ConfigGenerator.generateProbeConfig(
-                    profileYamlContent = rawYaml,
-                    settings = AppSettings(
-                        controllerPort = probePort,
-                        controllerSecret = probeSecret
-                    )
-                )
-
-                ensureGeoDatabases(probeDir)
-
-                val testConfigFile = File(probeDir, "config.yaml").apply { writeText(probeConfig) }
-                val testLogFile = File(probeDir, "probe.log")
-
-                val pb = ProcessBuilder(
-                    binaryPath,
-                    "-d", probeDir.absolutePath,
-                    "-f", testConfigFile.absolutePath
-                ).redirectErrorStream(true)
-                 .redirectOutput(testLogFile)
-
-                pb.environment()["HOME"] = probeDir.absolutePath
-                pb.environment()["TMPDIR"] = context.cacheDir.absolutePath
-
-                val probeApiClient = MihomoApiClient(
-                    host = "127.0.0.1",
-                    port = probePort,
-                    secret = probeSecret
-                )
-
+            withBundledExecutable { executable ->
+                val probeDir = File(context.cacheDir, "core_probe_${java.util.UUID.randomUUID()}").apply { mkdirs() }
                 try {
-                    val process = pb.start()
-                    try {
-                        val ready = withTimeoutOrNull(CoreConstants.COMPATIBILITY_READY_TIMEOUT_MS) {
-                            while (process.isAlive) {
-                                if (probeApiClient.hasLoadedProxyMap()) return@withTimeoutOrNull true
-                                delay(80)
-                            }
-                            false
-                        } == true
-                        if (!ready) {
-                            throw IllegalStateException("Core probe failed to initialize in time")
-                        }
 
-                        block(probeApiClient)
+                    // Audit P1 §2.2: per-run random secret + ephemeral free port. The probe
+                    // core is a fully functional mihomo instance — a static secret baked into
+                    // the APK (or a fixed port) would let any local app reach its controller
+                    // API and would race with other listeners.
+                    val probePort = CoreConstants.findFreePort()
+                    val probeSecret = CoreConstants.generateRandomHexSecret()
+                    val probeConfig = ConfigGenerator.generateProbeConfig(
+                        profileYamlContent = rawYaml,
+                        settings = AppSettings(
+                            controllerPort = probePort,
+                            controllerSecret = probeSecret
+                        )
+                    )
+
+                    executable.admit(probeConfig)
+                    ensureGeoDatabases(probeDir)
+                    executable.checkConfig(probeConfig, probeDir)
+
+                    val testConfigFile = File(probeDir, "config.yaml").apply { writeText(probeConfig) }
+                    val testLogFile = File(probeDir, "probe.log")
+
+                    val pidFile = File(probeDir, "probe.pid")
+                    val pb = ProcessBuilder(
+                        "/system/bin/sh", "-c",
+                        "echo \$\$ > \"${pidFile.absolutePath}\" && exec \"${executable.path}\" -d \"${probeDir.absolutePath}\" -f \"${testConfigFile.absolutePath}\""
+                    ).redirectErrorStream(true)
+                     .redirectOutput(testLogFile)
+
+                    pb.environment()["HOME"] = probeDir.absolutePath
+                    pb.environment()["TMPDIR"] = context.cacheDir.absolutePath
+
+                    val probeApiClient = MihomoApiClient(
+                        host = "127.0.0.1",
+                        port = probePort,
+                        secret = probeSecret
+                    )
+
+                    try {
+                        val process = pb.start()
+                        try {
+                            val ready = withTimeoutOrNull(CoreConstants.COMPATIBILITY_READY_TIMEOUT_MS) {
+                                while (process.isAlive) {
+                                    if (probeApiClient.hasLoadedProxyMap()) return@withTimeoutOrNull true
+                                    delay(80)
+                                }
+                                false
+                            } == true
+                            if (!ready) {
+                                throw IllegalStateException("Core probe failed to initialize in time")
+                            }
+
+                            executable.verify()
+                            executable.verifyLaunched(pidFile)
+                            executable.verifyController(probeApiClient)
+                            block(probeApiClient)
+                        } finally {
+                            process.destroy()
+                            if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) process.destroyForcibly()
+                            process.waitFor()
+                        }
                     } finally {
-                        process.destroy()
-                        if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) process.destroyForcibly()
+                        // Release the probe client's Ktor engine (short-lived client, single probe run).
+                        probeApiClient.close()
                     }
                 } finally {
-                    // Release the probe client's Ktor engine (short-lived client, single probe run).
-                    probeApiClient.close()
+                    probeDir.deleteRecursively()
                 }
-            } finally {
-                probeDir.deleteRecursively()
             }
         }.onFailure { if (it is CancellationException) throw it }
     }

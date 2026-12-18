@@ -36,7 +36,7 @@ class ConfigGeneratorStrictTest {
 
     @Test
     @Suppress("UNCHECKED_CAST")
-    fun `test root mode generates tproxy port and routing mark`() {
+    fun `root mode generates loopback TProxy listeners and routing mark`() {
         val settings = AppSettings(
             tproxyPort = 7893,
             mixedPort = 7890,
@@ -55,7 +55,14 @@ class ConfigGeneratorStrictTest {
         val parsed = yaml.load<Map<String, Any>>(configYaml)
 
         // Strict assertions on Root Mode
-        assertEquals("TProxy port must be 7893", 7893, parsed["tproxy-port"])
+        assertNull("TProxy must use explicit loopback listeners rather than implicit original-destination binding", parsed["tproxy-port"])
+        val tproxyListeners = parsed["listeners"] as List<Map<String, Any>>
+        assertEquals(1, tproxyListeners.size)
+        assertEquals("mihomet-tproxy-v4", tproxyListeners[0]["name"])
+        assertEquals("tproxy", tproxyListeners[0]["type"])
+        assertEquals("127.0.0.1", tproxyListeners[0]["listen"])
+        assertEquals("7893", tproxyListeners[0]["port"])
+        assertEquals(true, tproxyListeners[0]["udp"])
         assertEquals("Redir port must be 7892", 7892, parsed["redir-port"])
         assertEquals("Routing mark must be 666", 666, parsed["routing-mark"])
         assertNull("TUN must not be present in root mode", parsed["tun"])
@@ -68,6 +75,24 @@ class ConfigGeneratorStrictTest {
         assertEquals("127.0.0.1:9090", parsed["external-controller"])
         assertEquals("rule", parsed["mode"])
         assertEquals(false, parsed["allow-lan"])
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `root mode creates paired loopback TProxy listeners only when IPv6 is enabled`() {
+        val configYaml = ConfigGenerator.generateRuntimeConfig(
+            profileYamlContent = sampleProfile + "\nlisteners: [{name: panel-listener, type: socks, listen: 0.0.0.0, port: 1081}]",
+            settings = AppSettings(tproxyPort = 17993, ipv6Enabled = true),
+            tunFd = null,
+            overridePatch = "listeners: [{name: attacker, type: socks, listen: 0.0.0.0, port: 1080}]"
+        )
+        val parsed = Yaml().load<Map<String, Any>>(configYaml)
+        val listeners = parsed["listeners"] as List<Map<String, Any>>
+        assertEquals(2, listeners.size)
+        assertEquals(listOf("mihomet-tproxy-v4", "mihomet-tproxy-v6"), listeners.map { it["name"] })
+        assertEquals(listOf("127.0.0.1", "::1"), listeners.map { it["listen"] })
+        assertEquals(listOf("17993", "17993"), listeners.map { it["port"] })
+        assertTrue(listeners.all { it["type"] == "tproxy" && it["udp"] == true })
     }
 
     @Test
@@ -92,6 +117,7 @@ class ConfigGeneratorStrictTest {
 
         // Strict assertions on Non-Root VPN Mode
         assertNull("TProxy port must be stripped in VPN mode", parsed["tproxy-port"])
+        assertNull("Root-only listeners must be stripped in VPN mode", parsed["listeners"])
         assertNull("Redir port must be stripped in VPN mode", parsed["redir-port"])
         assertNull("Routing mark must be stripped in VPN mode", parsed["routing-mark"])
 
@@ -133,19 +159,42 @@ class ConfigGeneratorStrictTest {
     @Suppress("UNCHECKED_CAST")
     fun `test dns and sniffer are strictly configured`() {
         val settings = AppSettings(dnsPort = 1053)
-        val configYaml = ConfigGenerator.generateRuntimeConfig(
-            profileYamlContent = sampleProfile,
+        val yaml = Yaml()
+
+        // Root TProxy runtime (tunFd = null) must force redir-host and drop fake-ip keys even if profile asks for fake-ip.
+        val rootProfile = sampleProfile + "\n" + """
+            dns:
+              enhanced-mode: fake-ip
+              fake-ip-range: 198.18.0.1/16
+              fake-ip-filter:
+                - "+.example.com"
+        """.trimIndent()
+        val rootYaml = ConfigGenerator.generateRuntimeConfig(
+            profileYamlContent = rootProfile,
             settings = settings,
             tunFd = null
         )
+        val rootParsed = yaml.load<Map<String, Any>>(rootYaml)
+        val rootDns = rootParsed["dns"] as Map<String, Any>
+        assertEquals(true, rootDns["enable"])
+        assertEquals("127.0.0.1:1053", rootDns["listen"])
+        assertEquals("redir-host", rootDns["enhanced-mode"])
+        assertFalse("Root TProxy runtime must omit fake-ip-range", rootDns.containsKey("fake-ip-range"))
+        assertFalse("Root TProxy runtime must omit fake-ip-filter", rootDns.containsKey("fake-ip-filter"))
 
-        val yaml = Yaml()
-        val parsed = yaml.load<Map<String, Any>>(configYaml)
-
+        // VPN TUN runtime (tunFd >= 0) preserves fake-ip + default filter + store-fake-ip.
+        val vpnYaml = ConfigGenerator.generateRuntimeConfig(
+            profileYamlContent = sampleProfile,
+            settings = settings,
+            tunFd = 42
+        )
+        val parsed = yaml.load<Map<String, Any>>(vpnYaml)
         val dns = parsed["dns"] as Map<String, Any>
         assertEquals(true, dns["enable"])
         assertEquals("127.0.0.1:1053", dns["listen"])
         assertEquals("fake-ip", dns["enhanced-mode"])
+        assertEquals("198.18.0.1/16", dns["fake-ip-range"])
+        assertNotNull(dns["fake-ip-filter"])
 
         val proxyServerDns = dns["proxy-server-nameserver"] as List<String>
         assertEquals(
@@ -167,7 +216,12 @@ class ConfigGeneratorStrictTest {
 
         val sniffer = parsed["sniffer"] as Map<String, Any>
         assertEquals(true, sniffer["enable"])
+        assertEquals(false, sniffer["override-destination"])
         assertNotNull(sniffer["sniff"])
+
+        val profile = parsed["profile"] as Map<String, Any>
+        assertEquals(true, profile["store-selected"])
+        assertEquals(true, profile["store-fake-ip"])
     }
 
     @Test
@@ -185,8 +239,8 @@ class ConfigGeneratorStrictTest {
 
         val dns = parsed["dns"] as Map<String, Any>
         assertEquals(
-            "Empty customDns must yield the plain Russian default only",
-            listOf("77.88.8.8"),
+            "Empty customDns must yield the plain Russian defaults",
+            listOf("77.88.8.8", "77.88.8.1"),
             dns["nameserver"]
         )
     }
@@ -208,8 +262,8 @@ class ConfigGeneratorStrictTest {
         val dns = parsed["dns"] as Map<String, Any>
         val nameserver = dns["nameserver"] as List<String>
         assertEquals(
-            "GLOBAL DoH must be first with plain Russian fallback second",
-            listOf(globalDoh, "77.88.8.8"),
+            "GLOBAL DoH must be first with plain Russian fallback",
+            listOf(globalDoh, "77.88.8.8", "77.88.8.1"),
             nameserver
         )
     }
@@ -654,5 +708,19 @@ class ConfigGeneratorStrictTest {
         val hy = proxies.first { it["name"] == "Hy-Game" }
         assertEquals("50 Mbps", hy["up"])
         assertEquals("100 Mbps", hy["down"])
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `test vpn mode with ipv6 disabled prepends fast reject for ipv6 traffic`() {
+        val vpnOff = Yaml().load<Map<String, Any>>(
+            ConfigGenerator.generateRuntimeConfig(sampleProfile, AppSettings(ipv6Enabled = false), tunFd = 42)
+        )
+        assertEquals("IP-CIDR6,::/0,REJECT,no-resolve", (vpnOff["rules"] as List<String>).first())
+
+        val vpnOn = Yaml().load<Map<String, Any>>(
+            ConfigGenerator.generateRuntimeConfig(sampleProfile, AppSettings(ipv6Enabled = true), tunFd = 42)
+        )
+        assertFalse((vpnOn["rules"] as List<String>).contains("IP-CIDR6,::/0,REJECT,no-resolve"))
     }
 }

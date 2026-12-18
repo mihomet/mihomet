@@ -7,6 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -65,6 +66,7 @@ class SettingsRepository(
         val AUTO_BALANCER_PREFER_DEFAULT = booleanPreferencesKey("auto_balancer_prefer_default")
         val THEME_ACCENT = stringPreferencesKey("theme_accent")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
+        val ROOT_PERSISTENT_MODE = booleanPreferencesKey("root_persistent_mode")
         val LAST_MODE = stringPreferencesKey("last_mode")
         val TUN_STACK = stringPreferencesKey("tun_stack")
         val TUN_MTU = intPreferencesKey("tun_mtu")
@@ -77,6 +79,12 @@ class SettingsRepository(
         val SEND_HWID = booleanPreferencesKey("send_hwid")
         val CUSTOM_HWID = stringPreferencesKey("custom_hwid")
     }
+
+    /** Widget updates need the mode only, without decrypting controller or subscription secrets. */
+    val rootModeFlow: Flow<Boolean> = context.dataStore.data
+        .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
+        .map { it[PreferencesKeys.IS_ROOT_MODE] ?: false }
+        .distinctUntilChanged()
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data
         .catch { exception ->
@@ -134,6 +142,7 @@ class SettingsRepository(
                 ),
                 autoBalancerPreferDefault = preferences[PreferencesKeys.AUTO_BALANCER_PREFER_DEFAULT] ?: false,
                 autoStartOnBoot = preferences[PreferencesKeys.AUTO_START_ON_BOOT] ?: false,
+                rootPersistentMode = preferences[PreferencesKeys.ROOT_PERSISTENT_MODE] ?: false,
                 lastMode = preferences[PreferencesKeys.LAST_MODE]
                     ?.takeIf { it == LastRunMode.VPN || it == LastRunMode.ROOT }
                     .orEmpty(),
@@ -457,9 +466,22 @@ class SettingsRepository(
         context.dataStore.edit { it[PreferencesKeys.OVERRIDE_SNIFFER_ENABLED] = enabled }
     }
 
+    /** Read only boot flags: the receiver must not wait for Keystore secret resolution. */
+    suspend fun getBootStartMode(): String? {
+        val preferences = context.dataStore.data.first()
+        if (preferences[PreferencesKeys.AUTO_START_ON_BOOT] != true) return null
+        return preferences[PreferencesKeys.LAST_MODE]
+            ?.takeIf { it == LastRunMode.VPN || it == LastRunMode.ROOT }
+    }
+
     /** Toggles the boot autostart feature (BootReceiver). */
     suspend fun updateAutoStartOnBoot(enabled: Boolean) {
         context.dataStore.edit { it[PreferencesKeys.AUTO_START_ON_BOOT] = enabled }
+    }
+
+    /** Enables the root-only persistence helper; the UI also opens battery settings. */
+    suspend fun updateRootPersistentMode(enabled: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.ROOT_PERSISTENT_MODE] = enabled }
     }
 
     /**

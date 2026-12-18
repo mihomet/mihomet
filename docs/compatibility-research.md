@@ -106,10 +106,18 @@ references. The existing 33 local-panel captures remain unchanged.
   and padding in URI, JSON and native input while retaining compatible siblings.
   Import-time validation is structural; native `-t` is a separate verification
   step, not an automatic check performed on every profile import.
-- Active Reality `pqv` means Xray's `mldsa65Verify`. The pin cannot enforce that
-  verification. URI import now rejects the affected node with a safe, indexed
-  `UNSUPPORTED_FIELD` security issue, matching the existing JSON restriction.
-  Compatible siblings remain; inactive unsupported fields remain reported.
+- REALITY `pqv` in a VLESS URI and Xray JSON `mldsa65Verify` require the same
+  verification. The converter preserves a valid key. The selected executable
+  must advertise `mihomet.reality.mldsa65-verify` before launch. The legacy
+  `core-v1.19.34-mihomet.1` pin cannot enforce it and its native provider drops
+  `pqv`. The [loopback test modes](../CONTRIBUTING.md) cover both generations.
+- If a node specifies a malformed REALITY verification key, the app reports
+  `INVALID_NODE` with the field path, such as `lines[1].pqv`. In plain or
+  base64 URI lists and Xray JSON, other valid nodes keep their verification
+  settings. The converter never retries the rejected node without its key.
+  If an Xray rule explicitly targets that rejected node, the converter keeps
+  the condition and position, sets the target to `REJECT` and reports
+  `BLOCKED_RULE`. If it cannot preserve the condition, the import fails.
 - 3x-ui Gecko `minPacketSize` / `maxPacketSize` map to native
   `obfs-min-packet-size` / `obfs-max-packet-size`. Incomplete, malformed and
   out-of-bounds explicit ranges are rejected, not replaced with defaults. The

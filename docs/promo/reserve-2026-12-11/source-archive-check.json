@@ -1,0 +1,15 @@
+{
+  "checked_at": "2026-12-11T19:06:24.989313+00:00",
+  "passed": true,
+  "source_files": 55,
+  "archived_regular_files": 55,
+  "every_archive_member_sha256_matches_source_manifest": true,
+  "no_symlinks_or_special_files": true,
+  "excluded_dependencies_caches_credentials": true,
+  "python_edit_scripts_syntax": "passed",
+  "archive": {
+    "path": "mihomet-reserve-source.tar.gz",
+    "bytes": 59695595,
+    "sha256": "01dca410c9eb1f524fca59393a3bdad70e21ee39c4f6816fee1648d5c09d88c3"
+  }
+}

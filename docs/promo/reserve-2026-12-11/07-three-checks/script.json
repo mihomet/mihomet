@@ -1,0 +1,30 @@
+{
+  "title": "Импортировалось — значит работает?",
+  "composition": "Reserve07",
+  "shots": [
+    {
+      "seconds": "0–3.6",
+      "on_screen": "Импорт есть.\nА трафик? / Проверь три отдельных результата.",
+      "visual": "Whole canonical logo spring, large headline, dark flower"
+    },
+    {
+      "seconds": "3–9.6",
+      "on_screen": "Профиль → VPN\n→ нужный сервис / Профиль импортирован; VPN запущен; Нужный сайт работает / Каждый шаг проверяется отдельно.\nPing и значок VPN не заменяют тест.",
+      "visual": "checks editorial diagram, explicitly labeled"
+    },
+    {
+      "seconds": "9–15.6",
+      "on_screen": "Этот экран —\nпро импорт. / После выбора профиля и сервера\nпроверь нужное приложение.",
+      "visual": "report.png",
+      "disclosure": "Отчёт 1.3.9 · учебные узлы · VPN не включался"
+    },
+    {
+      "seconds": "15–20",
+      "on_screen": "Проверь\nпо шагам. / Telegram: Mihomet_VPN / Серверы не входят · нужна своя подписка",
+      "visual": "One Telegram call to action; own-subscription note"
+    }
+  ],
+  "source_evidence": [
+    "Stable conversion report semantics; quick-start connection flow; no runtime connectivity claim made."
+  ]
+}

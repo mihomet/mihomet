@@ -2,7 +2,9 @@ package org.mihomet.app.core.config
 
 import org.mihomet.app.core.AppErrorCode
 import org.mihomet.app.core.AppException
+import org.mihomet.app.core.capabilities.CoreRequirements
 import org.mihomet.app.core.CoreConstants
+import org.mihomet.app.core.root.TProxyBinding
 import org.mihomet.app.core.dns.DnsCategory
 import org.mihomet.app.core.dns.DnsPresets
 import org.mihomet.app.data.preferences.AppSettings
@@ -13,6 +15,17 @@ import org.yaml.snakeyaml.Yaml
 import java.io.StringWriter
 
 object ConfigGenerator {
+    /** Both the editor and runtime must reject malformed feature patches without parser excerpts. */
+    internal fun parseOverride(patch: String): Any? {
+        val hasFeature = CoreRequirements.containsFeatureFields(patch)
+        if (hasFeature) CoreRequirements.read(patch)
+        return try {
+            ConverterSupport.newYaml().load<Any>(patch)
+        } catch (e: Exception) {
+            if (hasFeature) throw AppException(AppErrorCode.CORE_REQUIREMENTS_INVALID)
+            throw e
+        }
+    }
 
     /**
      * Whitelist of top-level profile keys that may pass from the user's (panel-supplied,
@@ -35,7 +48,7 @@ object ConfigGenerator {
     val ALLOWED_PROFILE_KEYS: Set<String> = setOf(
         "proxies", "proxy-groups", "proxy-providers",
         "rules", "rule-providers", "sub-rules",
-        "dns", "sniffer", "tun", "hosts"
+        "dns", "sniffer", "tun", "hosts", "required-capabilities", "xray-observatories"
     )
 
     /**
@@ -51,6 +64,18 @@ object ConfigGenerator {
         "external-controller", "secret",
         "mode", "log-level", "ipv6", "unified-delay", "tcp-concurrent",
         "profile"
+    )
+
+    private val DEFAULT_FAKE_IP_FILTER = listOf(
+        "+.lan",
+        "+.local",
+        "time.*.com",
+        "ntp.*.com",
+        "stun.*.*",
+        "stun.*.*.*",
+        "+.msftconnecttest.com",
+        "connectivitycheck.gstatic.com",
+        "captive.apple.com"
     )
 
     /**
@@ -102,9 +127,10 @@ object ConfigGenerator {
         profileYamlContent: String,
         settings: AppSettings,
         tunFd: Int? = null,
-        overridePatch: String = ""
+        overridePatch: String = "",
+        routes: RuntimeRoutes = RuntimeRoutes.Empty
     ): String = generateRuntimeConfigWithOutcome(
-        profileYamlContent, settings, tunFd, overridePatch
+        profileYamlContent, settings, tunFd, overridePatch, routes = routes
     ).yaml
 
     /** A controller-only core for latency checks: no VPN, root or unauthenticated proxy listeners. */
@@ -122,7 +148,9 @@ object ConfigGenerator {
         settings: AppSettings,
         tunFd: Int? = null,
         overridePatch: String = "",
-        forProbe: Boolean = false
+        forProbe: Boolean = false,
+        routes: RuntimeRoutes = RuntimeRoutes.Empty,
+        reuseRootRoutes: Boolean = false
     ): ConversionOutcome {
         // Fail-closed (P0): a broken or blank profile must NEVER degrade into an
         // empty config (no proxies/rules) — the core would start and route ALL
@@ -144,8 +172,13 @@ object ConfigGenerator {
         } catch (e: AppException) {
             throw e
         } catch (e: Exception) {
+            if (CoreRequirements.containsFeatureFields(profileYamlContent)) {
+                org.mihomet.app.core.capabilities.CoreCapabilities.refuse()
+            }
             throw AppException(AppErrorCode.PROFILE_YAML_INVALID, e.message ?: "unknown parse error", cause = e)
         }
+
+        val retainedRequirements = CoreRequirements.read(profileYamlContent)
 
         // Profile-key whitelist (audit P1 §2.1): drop every top-level key the app does
         // not explicitly allow BEFORE the override patch is merged. Each dropped key
@@ -161,22 +194,28 @@ object ConfigGenerator {
         // the patch may only add or override core-behaviour keys the app does not manage.
         val patch = overridePatch.trim()
         if (patch.isNotEmpty()) {
-            try {
-                when (val parsedPatch = yaml.load<Any>(patch)) {
-                    is Map<*, *> -> {
-                        // Skip null values (`key:` with no value ≈ unset in YAML)
-                        val patchMap = LinkedHashMap<String, Any>(parsedPatch.size)
-                        for ((k, v) in parsedPatch) if (v != null) patchMap[k.toString()] = v
-                        deepMerge(configMap, patchMap)
-                    }
-                    // A valid-but-non-mapping patch (scalar/list) has nothing to merge — ignore it.
-                    else -> {}
-                }
-            } catch (e: Exception) {
-                // Malformed patch YAML is ignored (never crashes core start); the UI
-                // validates the fragment at save time, so this is a defensive fallback.
+            val parsed = try {
+                parseOverride(patch)
+            } catch (e: AppException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep ignoring malformed legacy overrides saved by older clients.
+                null
+            }
+            if (parsed is Map<*, *>) {
+                val patchMap = LinkedHashMap<String, Any>(parsed.size)
+                for ((k, v) in parsed) if (v != null) patchMap[k.toString()] = v
+                deepMerge(configMap, patchMap)
             }
         }
+
+        // Profile and override-patch listeners are never allowed to reach runtime config.
+        // Root mode installs only its own loopback-bound transparent listeners below.
+        // Only the session which compiled the rules can supply this private marker.
+        configMap.remove(RouteCompiler.ROUTES_MARK)
+        configMap.remove("listeners")
+        configMap.remove("tproxy-port")
+        configMap.remove("redir-port")
 
         // Standard ports & controllers
         // Security: no unauthenticated local proxy listener. All phone traffic enters
@@ -186,20 +225,26 @@ object ConfigGenerator {
         configMap.remove("port")
         configMap.remove("socks-port")
         if (forProbe) {
-            configMap.remove("tproxy-port")
-            configMap.remove("redir-port")
             configMap.remove("routing-mark")
             configMap.remove("tun")
         } else if (tunFd == null || tunFd < 0) {
-            // Root mode can use TProxy and Redir, and SO_MARK for iptables loop prevention
-            configMap["tproxy-port"] = settings.tproxyPort
-            configMap["redir-port"] = CoreConstants.DEFAULT_REDIR_PORT
+            // TPROXY receives packets whose original destination is not a local address.
+            // The transparent listener must therefore be looked up at loopback explicitly
+            // by the firewall's --on-ip / nft `tproxy to` target, while bind-address stays
+            // loopback so this unauthenticated listener is never exposed on LAN interfaces.
+            val binding = TProxyBinding(settings.tproxyPort, settings.ipv6Enabled)
+            if (!binding.validPorts(settings.dnsPort, settings.controllerPort)) {
+                throw AppException(AppErrorCode.CORE_ROOT_PORT_CONFLICT)
+            }
+            configMap["listeners"] = binding.listeners()
+            // REDIR is optional. Never let its fixed fallback port compete with a configured service.
+            if (CoreConstants.DEFAULT_REDIR_PORT !in listOf(settings.tproxyPort, settings.dnsPort, settings.controllerPort)) {
+                configMap["redir-port"] = CoreConstants.DEFAULT_REDIR_PORT
+            }
             configMap["routing-mark"] = CoreConstants.CORE_ROUTING_MARK
             configMap.remove("tun")
         } else {
             // Non-root VPN mode: SO_MARK and TProxy/Redir require CAP_NET_ADMIN (not available in non-root)
-            configMap.remove("tproxy-port")
-            configMap.remove("redir-port")
             configMap.remove("routing-mark")
             // Opt-in HTTP proxy through the VPN profile (CMFA/FlClash setHttpProxy
             // pattern): vpnHttpProxy re-exposes the mixed-port listener that is
@@ -213,12 +258,12 @@ object ConfigGenerator {
             // The user consciously opted in (Settings → Advanced), so this is the
             // single sanctioned case where mixed-port returns to the runtime config.
             // Root mode NEVER re-enables it (there is no setHttpProxy channel there).
-            if (settings.vpnHttpProxy) {
+            if (routes.vpnSettings(settings).vpnHttpProxy) {
                 configMap["mixed-port"] = settings.mixedPort
             }
         }
         configMap["allow-lan"] = false
-        configMap["bind-address"] = "127.0.0.1"
+        configMap["bind-address"] = CoreConstants.LOOPBACK_IPV4
         configMap["mode"] = settings.proxyMode.apiValue
         configMap["log-level"] = settings.overrideLogLevel.takeIf { ProfileOverrides.isValidLogLevel(it) }
             ?: ProfileOverrides.DEFAULT_LOG_LEVEL
@@ -226,7 +271,7 @@ object ConfigGenerator {
         // Persist selector choices across core restarts (Clash for Android parity):
         // without store-selected mihomo resets every selector (incl. GLOBAL and panel
         // groups) to its first entry whenever the service restarts — user picks "lost".
-        configMap["profile"] = mapOf("store-selected" to true)
+        configMap["profile"] = mapOf("store-selected" to true, "store-fake-ip" to true)
 
         // User-defined always-direct domains (Routing screen) are PREPENDED so they
         // beat panel rules (mihomo matches top-down). Only meaningful in rule mode —
@@ -248,20 +293,30 @@ object ConfigGenerator {
         configMap["secret"] = settings.controllerSecret.ifBlank { CoreConstants.generateRandomHexSecret() }
 
         // DNS configuration
-        // Root (TProxy) mode note: intercepted DNS packets (dst port 53, any family)
-        // enter the tunnel and are handled by the tunnel/rules — mihomo's tproxy
-        // listener does NOT automatically forward them to dns.listen (no TUN
-        // dns-hijack outside VPN mode). dns.listen below serves the DNS entry that
-        // apps reach when explicitly pointed at it. Do not treat dnsPort as a
-        // firewall parameter — the firewall only needs the tproxy port.
+        // Root (TProxy) mode note: IPv4 port-53 traffic is redirected into `dns.listen`
+        // via nat OUTPUT (MIHOMET_DNS / dns_output). Root runtime forces `redir-host`:
+        // `libmihomo.so` uses CGO `getaddrinfo` for `"system"` in `proxy-server-nameserver`,
+        // and Android `netd` executes as `uid=0` shared by all apps; `fake-ip` under nat
+        // OUTPUT port-53 redirect would poison Mihomo's own `"system"` VPS lookups and return
+        // unroutable `198.18.0.x` fake IPs to BLACKLIST apps.
+        val isRootRuntime = !forProbe && (tunFd == null || tunFd < 0)
         val existingDns = (configMap["dns"] as? Map<String, Any>)?.toMutableMap() ?: mutableMapOf()
         existingDns["enable"] = true
         if (forProbe) existingDns.remove("listen")
         else existingDns["listen"] = "${CoreConstants.DEFAULT_CONTROLLER_HOST}:${settings.dnsPort}"
         existingDns["ipv6"] = settings.ipv6Enabled
-        if (!existingDns.containsKey("enhanced-mode")) {
-            existingDns["enhanced-mode"] = "fake-ip"
-            existingDns["fake-ip-range"] = "198.18.0.1/16"
+        if (isRootRuntime) {
+            existingDns["enhanced-mode"] = "redir-host"
+            existingDns.remove("fake-ip-range")
+            existingDns.remove("fake-ip-filter")
+        } else {
+            if (!existingDns.containsKey("enhanced-mode")) {
+                existingDns["enhanced-mode"] = "fake-ip"
+                existingDns["fake-ip-range"] = "198.18.0.1/16"
+            }
+            if (existingDns["enhanced-mode"] == "fake-ip" && !existingDns.containsKey("fake-ip-filter")) {
+                existingDns["fake-ip-filter"] = DEFAULT_FAKE_IP_FILTER
+            }
         }
         // 1. default-nameserver: Bootstrap used by Mihomo to resolve the hostnames of
         //    encrypted (DoH/DoT) upstream endpoints. MUST be plain direct IPs reachable
@@ -305,6 +360,7 @@ object ConfigGenerator {
         // Sniffer for domain restoration on TLS/HTTP (enable is an app override)
         configMap["sniffer"] = mapOf(
             "enable" to settings.overrideSnifferEnabled,
+            "override-destination" to false,
             "sniff" to mapOf(
                 "TLS" to mapOf("ports" to listOf(443, 8443)),
                 "HTTP" to mapOf("ports" to listOf(80, "8080-8880"))
@@ -339,19 +395,22 @@ object ConfigGenerator {
         val rawGroups = configMap["proxy-groups"] as? List<*>
         val groupsList = rawGroups?.filterIsInstance<Map<String, Any>>()?.map {
             val g = it.toMutableMap()
-            g.putIfAbsent("udp", true)
+            if (g["strategy"] != "least-load") g.putIfAbsent("udp", true)
             g
         }?.toMutableList() ?: mutableListOf()
 
-        if (groupsList.isEmpty() && realProxyNames.isNotEmpty()) {
+        val createsFallbackGroup = groupsList.isEmpty() && realProxyNames.isNotEmpty()
+        if (createsFallbackGroup) {
             val mainGroup = mutableMapOf<String, Any>(
-                "name" to "PROXY",
+                "name" to availableGroupName("PROXY", realProxyNames.toSet()),
                 "type" to "select",
                 "udp" to true,
                 "proxies" to realProxyNames
             )
             groupsList.add(mainGroup)
         }
+
+        val primaryGroupName = primaryProxyGroupName(configMap + ("proxy-groups" to groupsList))
 
         // Built-in auto-balancer (TODO.md spec): when the profile has no balancing
         // group of its own, synthesize an AUTO url-test group — mihomo probes the
@@ -367,8 +426,10 @@ object ConfigGenerator {
                     .filter { it.isNotEmpty() }
                 val pool = realProxyNames.filter { name -> excludes.none { name.contains(it, ignoreCase = true) } }
                 if (pool.size >= 2) {
+                    val occupiedNames = (realProxyNames + groupsList.map { it["name"]?.toString() }).toSet()
+                    val autoName = availableGroupName(CoreConstants.AUTO_GROUP_NAME, occupiedNames.filterNotNull().toSet())
                     val autoGroup = mutableMapOf<String, Any>(
-                        "name" to CoreConstants.AUTO_GROUP_NAME,
+                        "name" to autoName,
                         "type" to "url-test",
                         "udp" to true,
                         "url" to settings.testUrl.ifBlank { CoreConstants.AUTO_PROBE_URL },
@@ -376,26 +437,25 @@ object ConfigGenerator {
                         "tolerance" to CoreConstants.AUTO_PROBE_TOLERANCE_MS,
                         "proxies" to pool
                     )
-                    val fallbackProxy = groupsList.firstOrNull {
-                        it["name"] == "PROXY" && it["type"] == "select"
-                    }
+                    val fallbackProxy = groupsList.firstOrNull().takeIf { createsFallbackGroup }
                     if (fallbackProxy != null) {
                         // App-generated fallback group: AUTO leads the list (default pick).
                         val list = (fallbackProxy["proxies"] as? List<*>)?.toMutableList()
                             ?: mutableListOf()
-                        list.add(0, CoreConstants.AUTO_GROUP_NAME)
+                        list.add(0, autoName)
                         fallbackProxy["proxies"] = list
                     } else {
                         // Panel-provided select groups: offer AUTO without hijacking
                         // the default pick unless the user opted in.
-                        groupsList.firstOrNull { it["type"]?.toString()?.lowercase() == "select" }
+                        groupsList.firstOrNull { it["name"] == primaryGroupName &&
+                            it["type"]?.toString()?.lowercase() in setOf("select", "selector") }
                             ?.let { g ->
                                 val list = (g["proxies"] as? List<*>)?.toMutableList()
                                     ?: mutableListOf()
                                 if (settings.autoBalancerPreferDefault) {
-                                    list.add(0, CoreConstants.AUTO_GROUP_NAME)
+                                    list.add(0, autoName)
                                 } else {
-                                    list.add(CoreConstants.AUTO_GROUP_NAME)
+                                    list.add(autoName)
                                 }
                                 g["proxies"] = list
                             }
@@ -409,15 +469,13 @@ object ConfigGenerator {
         val rawRules = configMap["rules"] as? List<*>
         val rulesList = rawRules?.filterIsInstance<String>()?.toMutableList() ?: mutableListOf()
         if (groupsList.isNotEmpty() && rulesList.none { it.startsWith("MATCH,") }) {
-            val defaultTarget = groupsList.firstOrNull { it["type"] == "select" }?.get("name")?.toString()
-                ?: groupsList.firstOrNull()?.get("name")?.toString()
-                ?: "DIRECT"
+            val defaultTarget = primaryGroupName ?: "DIRECT"
             rulesList.add("MATCH,$defaultTarget")
         }
         configMap["rules"] = rulesList
 
         // TUN configuration for non-root VpnService
-        if (tunFd != null && tunFd >= 0) {
+        if (!forProbe && tunFd != null && tunFd >= 0) {
             val tunMap = mutableMapOf<String, Any>(
                 "enable" to true,
                 // Sanitized: only gvisor/system/mixed survive, garbage falls back to gvisor
@@ -433,10 +491,29 @@ object ConfigGenerator {
             configMap["tun"] = tunMap
         }
 
+        if (!forProbe && tunFd != null && tunFd >= 0 && !settings.ipv6Enabled) {
+            // Keep IPv6 trapped inside TUN while failing IPv6 dials fast so Telegram falls back to IPv4 immediately.
+            // Placed before RouteCompiler.apply so ownerGuard + UID rules stay at the very front.
+            val currentRules = (configMap["rules"] as? List<*>).orEmpty()
+            configMap["rules"] = listOf("IP-CIDR6,::/0,REJECT,no-resolve") + currentRules
+        }
+
+        if (!forProbe && routes.rules.isNotEmpty()) {
+            // A watchdog reads our already compiled runtime. Reuse its ordered rules and dialers.
+            if (!reuseRootRoutes) RouteCompiler.apply(configMap, proxiesList, groupsList, routes)
+            if (routes.uids.isNotEmpty()) configMap["find-process-mode"] = "strict"
+            configMap[RouteCompiler.ROUTES_MARK] = if (routes.uids.isNotEmpty() && "tun" !in configMap) routes.uids else true
+        }
+        // The same core revision preserves numeric owners when a package name is unavailable in root or on API 26–28.
+        val needsOwner = !forProbe && routes.uids.isNotEmpty()
+        val requirements = CoreRequirements.apply(configMap, if (needsOwner) {
+            retainedRequirements + (org.mihomet.app.core.capabilities.CoreCapabilities.ANDROID_OWNER to 1L)
+        } else retainedRequirements)
         val dumperOptions = DumperOptions().apply {
             defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
             isPrettyFlow = true
             indent = 2
+            if (requirements.isNotEmpty()) nonPrintableStyle = DumperOptions.NonPrintableStyle.ESCAPE
         }
         val outputYaml = Yaml(dumperOptions)
         val writer = StringWriter()
@@ -472,4 +549,8 @@ object ConfigGenerator {
         }
         return dst
     }
+
+    private fun availableGroupName(base: String, occupied: Set<String>): String =
+        generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base ($it)" }.first { it !in occupied }
+
 }

@@ -3,7 +3,10 @@ package org.mihomet.app
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import org.mihomet.app.core.config.UniversalConfigConverter
 import org.mihomet.app.core.network.NodePingTester
+import org.mihomet.app.core.network.ProxyNodeInfo
+import org.mihomet.app.data.subs.ProfileValidation
 
 class NodePingTesterTest {
 
@@ -37,6 +40,40 @@ class NodePingTesterTest {
 
         assertEquals("🇫🇮 Финляндия ⚡️", nodes[1].name)
         assertEquals("reality", nodes[1].network)
+    }
+
+    @Test
+    fun `imported WireGuard conf is visible in the server list`() {
+        val source = requireNotNull(javaClass.getResource("/wireguard/wg-client-keepalive.conf")).readText()
+        val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
+        assertTrue(ProfileValidation.isValid(outcome.yaml))
+        val nodes = NodePingTester.parseNodesFromYaml(outcome.yaml)
+        assertEquals(listOf(ProxyNodeInfo("WireGuard", "wireguard", "192.0.2.10", 51820, "udp")), nodes)
+    }
+
+    @Test
+    fun `WireGuard peers remain one server and use the first peer for endpoint display`() {
+        val source = requireNotNull(javaClass.getResource("/wireguard/amneziawg-multi-peer.conf")).readText()
+        val outcome = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
+        val nodes = NodePingTester.parseNodesFromYaml(outcome.yaml)
+        assertEquals(listOf(ProxyNodeInfo("WireGuard", "wireguard", "vpn.example.org", 51820, "udp")), nodes)
+    }
+
+    @Test
+    fun `native WireGuard IPv6 peer is shown alongside legacy top level endpoints`() {
+        val yaml = """
+            proxies:
+              - name: Peer WG
+                type: wireguard
+                peers:
+                  - {server: '2001:db8::20', port: 51821}
+              - {name: Legacy WG, type: wireguard, server: legacy.example.org, port: 51820}
+              - {name: Incomplete WG, type: wireguard, peers: []}
+        """.trimIndent()
+        assertEquals(listOf(
+            ProxyNodeInfo("Peer WG", "wireguard", "2001:db8::20", 51821, "udp"),
+            ProxyNodeInfo("Legacy WG", "wireguard", "legacy.example.org", 51820, "udp")
+        ), NodePingTester.parseNodesFromYaml(yaml))
     }
 
     @Test

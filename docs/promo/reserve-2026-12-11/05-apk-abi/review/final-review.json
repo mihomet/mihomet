@@ -1,0 +1,25 @@
+{
+  "checked_at": "2026-12-11T19:00:53.489246+00:00",
+  "passed": true,
+  "master_sha256": "da5b4131f226274a51c419e6ecc9a7de74bcffaa1e5003efa64ffe7d47678af7",
+  "cover_sha256": "d55bc2d943c0565571e1f7934cdc516735591d19a347ff982c084530ccb0c42b",
+  "reviewed_artifacts": [
+    "review/final-contact.jpg",
+    "review/final-transitions.jpg",
+    "review/final-ui.jpg",
+    "cover.jpg"
+  ],
+  "findings": [],
+  "checks": [
+    "All three published ABIs are spelled accurately and separated in the explanatory diagram",
+    "No invented app screen; the diagram and official release version are visibly labelled",
+    "Update copy preserves working installation/data and asks to check the APK source",
+    "Upper wordmark, whole canonical logo, all transition masks and actual 1600 ms cover inspected",
+    "Final encoded AAC passed full decode, loudness/peak and source-stem correlation checks"
+  ],
+  "limits": [
+    "No installation or ABI detection was performed by the video",
+    "Automated audio measurements are not a subjective speaker/listening test",
+    "Current TikTok platform overlay preview must be checked at a future authorised scheduling step"
+  ]
+}

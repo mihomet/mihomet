@@ -1,0 +1,19 @@
+Picked up JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -Xmx256m
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V2 Signer: certificate DN: C=US, O=Android, CN=Android Debug
+V2 Signer: certificate SHA-256 digest: c66de7c61ba7bf976369b16d0d920635e2d241ef9299ed0958838500049559ce
+V2 Signer: certificate SHA-1 digest: 06fb2df34fc75a81ceb2ea6f707c4b63a6b676b1
+V2 Signer: certificate MD5 digest: f9494aa0d216bf0f8ce10af6ed933603
+V2 Signer: key algorithm: RSA
+V2 Signer: key size (bits): 2048
+V2 Signer: public key SHA-256 digest: 1e144eb62cc2ff1c608fd9cdd5dd0c2da1047591d3b61da1dd78781a103a6b33
+V2 Signer: public key SHA-1 digest: 2032cd035f6d70c7e657aecf478057a255e9bc27
+V2 Signer: public key MD5 digest: b8cc404872f340674b3b9b1d2d326a2f

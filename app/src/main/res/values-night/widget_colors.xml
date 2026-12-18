@@ -1,0 +1,13 @@
+<resources>
+    <color name="widget_background">#222222</color>
+    <color name="widget_mode_background">#353535</color>
+    <color name="widget_status_on">#7AE6D4</color>
+    <color name="widget_status_off">#F1EDF7</color>
+    <color name="widget_mode_text">#D0CAD8</color>
+    <color name="widget_power_off">#493C66</color>
+    <color name="widget_power_off_content">#EBDFFF</color>
+    <color name="widget_power_on">#7AE6D4</color>
+    <color name="widget_power_on_content">#00382F</color>
+    <color name="widget_outline">#47434D</color>
+    <color name="widget_ripple">#33FFFFFF</color>
+</resources>
