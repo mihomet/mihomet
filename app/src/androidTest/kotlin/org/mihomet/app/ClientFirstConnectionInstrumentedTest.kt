@@ -384,7 +384,9 @@ class ClientFirstConnectionInstrumentedTest {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         })
     }
-    private fun waitForText(text: String) = compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForText(text: String) = compose.waitUntil(15_000) {
+        runCatching { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+    }
     private fun tab(id: Int) { compose.onNode(hasText(context.getString(id)) and hasClickAction()).performClick(); compose.waitForIdle() }
     private fun dismissBatteryPrompt() {
         val later = context.getString(R.string.batt_later)

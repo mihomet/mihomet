@@ -163,6 +163,7 @@ class CoreAndroidTunnelInstrumentedTest {
                 await(5000) { VpnService.prepare(context) == null }
             }
             stage = "start"
+            val observeBeforeStart = selected.snapshot().length()
             assertTrue(MihometVpnService.start(context))
             await(30_000) { ServiceState.isRunning.value }
             assertEquals(RunningService.VPN, ServiceState.runningService.value)
@@ -180,6 +181,7 @@ class CoreAndroidTunnelInstrumentedTest {
                 .put("secondScope", JSONObject().put("group", second.name).put("members", JSONArray(second.all)))
             save()
             stage = "selected-traffic"
+            await(15_000) { selected.snapshot().length() > observeBeforeStart }
             for (protocol in listOf("tcp", "udp")) assertEquals("core-$protocol-selected", request("selected-$protocol", protocol).getString("body"))
             stage = "fallback-traffic"
             selected.online = false
@@ -204,11 +206,13 @@ class CoreAndroidTunnelInstrumentedTest {
             val pidFile = File(context.filesDir, "vpn_run/core.pid")
             val firstPid = pidFile.readText().trim().toInt()
             val firstTicks = File("/proc/$firstPid/stat").readText().substringAfterLast(')').trim().split(Regex("\\s+"))[19]
+            val observeAfterKill = selected.snapshot().length()
             android.system.Os.kill(firstPid, android.system.OsConstants.SIGKILL)
             await(30_000) { ServiceState.isRunning.value && runCatching { pidFile.readText().trim().toInt() != firstPid }.getOrDefault(false) }
             assertFalse(File("/proc/$firstPid").exists())
             assertTrue(runBlocking { provider.current().getConfigs().getOrThrow().tunEnabled })
             runBlocking { provider.current().selectProxyNode("PROXY", "Display pool").getOrThrow() }
+            await(15_000) { selected.snapshot().length() > observeAfterKill }
             assertEquals("core-tcp-selected", request("watchdog-tcp", "tcp").getString("body"))
             evidence.put("watchdog", JSONObject().put("oldPid", firstPid).put("oldTicks", firstTicks).put("newPid", pidFile.readText().trim()).put("oldReaped", true))
             save()
@@ -286,8 +290,12 @@ class CoreAndroidTunnelInstrumentedTest {
                 .put("localizedNotificationMatched", true).put("lastGoodPresent", true).put("connected", false))
             stage = "stop-in-watchdog-backoff"
             runBlocking { settings.updateRootMode(false); dao.selectProfile(profile.id) }
+            val observeBeforeRestart = selected.snapshot().length()
             assertTrue(MihometVpnService.start(context))
             await(30_000) { ServiceState.isRunning.value }
+            assertTrue(runBlocking { provider.current().getConfigs().getOrThrow().tunEnabled })
+            runBlocking { provider.current().selectProxyNode("PROXY", "Display pool").getOrThrow() }
+            await(15_000) { selected.snapshot().length() > observeBeforeRestart }
             assertEquals("core-tcp-selected", request("before-backoff-stop", "tcp").getString("body"))
             val cancelledPid = pidFile.readText().trim().toInt()
             saveCoreLog("core-before-backoff-stop")
