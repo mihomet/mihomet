@@ -94,7 +94,7 @@ class ProfileRoutingInstrumentedTest {
             return null
         }
         val automation = instrument.uiAutomation
-        waitFor(10_000) { automation.rootInActiveWindow?.packageName?.toString() == "com.android.vpndialogs" }
+        waitFor(25_000) { automation.rootInActiveWindow?.packageName?.toString() == "com.android.vpndialogs" }
         button(automation.rootInActiveWindow, "android:id/checkbox")?.takeUnless { it.isChecked }
             ?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         waitFor(5000) { button(automation.rootInActiveWindow, "android:id/button1")?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true }

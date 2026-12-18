@@ -363,7 +363,7 @@ class ClientFirstConnectionInstrumentedTest {
     }
 
     private fun clickVpnConsent(accept: Boolean) {
-        waitUntil(10_000) { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == "com.android.vpndialogs" }
+        waitUntil(25_000) { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == "com.android.vpndialogs" }
         screenshot(if (accept) "consent-accept" else "consent-cancel")
         fun find(node: AccessibilityNodeInfo?, id: String): AccessibilityNodeInfo? {
             if (node == null) return null

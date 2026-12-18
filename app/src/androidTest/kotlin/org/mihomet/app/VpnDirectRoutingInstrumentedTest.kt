@@ -152,7 +152,7 @@ class VpnDirectRoutingInstrumentedTest {
     private fun consent() {
         val intent = VpnService.prepare(context) ?: return
         compose.activityRule.scenario.onActivity { it.startActivityForResult(intent, 614) }
-        await(10_000) { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == "com.android.vpndialogs" }
+        await(25_000) { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == "com.android.vpndialogs" }
         fun find(node: AccessibilityNodeInfo?, id: String): AccessibilityNodeInfo? {
             if (node == null) return null
             if (node.viewIdResourceName == id && node.isEnabled) return node

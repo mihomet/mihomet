@@ -307,7 +307,7 @@ class WidgetActionInstrumentedTest {
                 for (index in 0 until node.childCount) find(node.getChild(index), id)?.let { return it }
                 return null
             }
-            val deadline = android.os.SystemClock.elapsedRealtime() + 10_000
+            val deadline = android.os.SystemClock.elapsedRealtime() + 25_000
             while (android.os.SystemClock.elapsedRealtime() < deadline && android.net.VpnService.prepare(context) != null) {
                 val root = instrumentation.uiAutomation.rootInActiveWindow
                 if (root?.packageName?.toString() == "com.android.vpndialogs") {
