@@ -88,7 +88,7 @@ class RootUpdateOwnershipTest {
     }
     @Test fun `promotion of a running candidate preserves receipt ownership for adoption and STOP`() = runBlocking {
         stage().close()
-        File("/bin/sleep").copyTo(selected, overwrite = true)
+        OwnershipShellFixture.sleeperSource.copyTo(selected, overwrite = true)
         OwnedRootExecutable.open(CoreConstants.ROOT_RUN_NEW_BIN) { command -> execute(command) }.use { image ->
             val digest = MessageDigest.getInstance("SHA-256").digest(selected.readBytes()).joinToString("") { "%02x".format(it) }
             val leasedBinary = local(image.path)

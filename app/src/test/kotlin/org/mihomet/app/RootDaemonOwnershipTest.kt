@@ -13,7 +13,7 @@ class RootDaemonOwnershipTest {
     @Test fun `adoption marker command emits numeric pid inode and start time`() {
         val directory = Files.createTempDirectory("daemon-adoption").toFile()
         val binary = File(directory, "owned ) image")
-        File("/bin/sleep").copyTo(binary)
+        OwnershipShellFixture.sleeperSource.copyTo(binary)
         assertTrue("fixture executable must be runnable", binary.setExecutable(true))
         val childLog = File(directory, "child.log")
         val expectedIdentity = shell("stat -Lc %d:%i ${quote(binary.absolutePath)}").trim()
@@ -43,7 +43,7 @@ class RootDaemonOwnershipTest {
     @Test fun `stale receipt cannot kill reused PID and owned unlinked image still stops`() {
         val directory = Files.createTempDirectory("daemon-ownership").toFile()
         val binary = File(directory, "owned-image")
-        File("/bin/sleep").copyTo(binary)
+        OwnershipShellFixture.sleeperSource.copyTo(binary)
         assertTrue("fixture executable must be runnable", binary.setExecutable(true))
         val childLog = File(directory, "child.log")
         val expectedIdentity = shell("stat -Lc %d:%i ${quote(binary.absolutePath)}").trim()
@@ -81,22 +81,16 @@ class RootDaemonOwnershipTest {
         }
     }
 
-    @Test fun `copied sleep dispatch handles multicall and standalone binaries and rejects an unknown applet`() {
+    @Test fun `copied sleeper fixture runs standalone bash binary and rejects invalid command`() {
         val directory = Files.createTempDirectory("multicall-ownership").toFile()
         val binary = File(directory, "owned ) image")
-        File("/bin/sleep").copyTo(binary)
+        OwnershipShellFixture.sleeperSource.copyTo(binary)
         assertTrue("fixture executable must be runnable", binary.setExecutable(true))
         try {
-            val unknownApplet = OwnershipShellFixture.runExecutable(
-                binary, "mihomet-no-such-applet", listOf("0"), 1_000
-            )
-            val multicall = unknownApplet.exitCode != 0
-            val positive = OwnershipShellFixture.runExecutable(binary, "sleep", listOf("0"), 1_000)
-            assertEquals("copied sleep invocation failed: ${positive.output}", 0, positive.exitCode)
-            val negative = if (multicall) unknownApplet else OwnershipShellFixture.runExecutable(
-                binary, "sleep", listOf("--mihomet-invalid-duration"), 1_000
-            )
-            assertTrue("invalid applet invocation unexpectedly succeeded", negative.exitCode != 0)
+            val positive = OwnershipShellFixture.runSleeperCommand(binary, "exit 0", 1_000)
+            assertEquals("copied sleeper invocation failed: ${positive.output}", 0, positive.exitCode)
+            val negative = OwnershipShellFixture.runSleeperCommand(binary, "exit 7", 1_000)
+            assertEquals("invalid sleeper command unexpectedly succeeded or returned wrong code", 7, negative.exitCode)
         } finally {
             directory.deleteRecursively()
         }
@@ -116,6 +110,8 @@ class RootDaemonOwnershipTest {
 
 /** Shared process/file-backed shell fixture for the two ownership tests. */
 internal object OwnershipShellFixture {
+    val sleeperSource = File("/bin/bash")
+
     // Android compile stubs omit JDK Process.pid; these fixtures run on the JDK 21 host.
     fun pid(process: Process): Long = Process::class.java.getMethod("pid").invoke(process) as Long
 
@@ -123,16 +119,44 @@ internal object OwnershipShellFixture {
     data class SleepLaunch(val process: Process, val expectedComms: Set<String>)
 
     fun startSleep(binary: File, seconds: String, childLog: File, expectedIdentity: String): SleepLaunch {
-        val unknownApplet = runExecutable(binary, "mihomet-no-such-applet", listOf("0"), 1_000)
-        val multicall = unknownApplet.exitCode != 0
-        val expectedComms = if (multicall) setOf("sleep", processComm(binary.name)) else setOf(processComm(binary.name))
-        val process = startExecutable(binary, "sleep", listOf(seconds), childLog)
+        val expectedComms = setOf(processComm(binary.name))
+        val process = ProcessBuilder(binary.absolutePath, "-c", "read -t $seconds -r _")
+            .redirectErrorStream(true)
+            .redirectOutput(childLog)
+            .start()
         try {
             awaitExecutable(process, expectedIdentity, childLog, expectedComms)
             return SleepLaunch(process, expectedComms)
         } catch (error: Throwable) {
             check(reap(process)) { "failed ownership fixture could not be reaped" }
             throw error
+        }
+    }
+
+    fun runSleeperCommand(binary: File, script: String, timeoutMillis: Long): ShellResult {
+        val output = Files.createTempFile("ownership-sleeper-", ".log").toFile()
+        val process = try {
+            ProcessBuilder(binary.absolutePath, "-c", script)
+                .redirectErrorStream(true)
+                .redirectOutput(output)
+                .start()
+        } catch (error: Throwable) {
+            output.delete()
+            throw error
+        }
+        try {
+            if (!process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly()
+                check(reap(process)) { "timed out sleeper command could not be reaped: ${diagnostics(output)}" }
+                throw AssertionError("sleeper command timed out after ${timeoutMillis}ms: ${diagnostics(output)}")
+            }
+            return ShellResult(process.exitValue(), diagnostics(output))
+        } finally {
+            if (process.isAlive) {
+                process.destroyForcibly()
+                check(reap(process)) { "sleeper command child could not be reaped" }
+            }
+            output.delete()
         }
     }
 

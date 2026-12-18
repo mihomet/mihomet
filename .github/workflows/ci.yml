@@ -169,9 +169,19 @@ jobs:
           restore-keys: mihomo-core-
 
       - name: Build exact debug and instrumentation inputs
+        shell: bash
         run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            "$JAVA_HOME/bin/keytool" -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'platforms;android-37.0' 'build-tools;37.0.0'
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2' --stacktrace
+          ANDROID_USER_HOME="$HOME/.android" ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2' --stacktrace
 
       - name: Build the lane's separate-UID helper with the same debug key
         if: matrix.lane != 'platform'
@@ -193,7 +203,7 @@ jobs:
           arch: x86_64
           avd-name: mihomet-ci-${{ matrix.api-level }}-${{ matrix.lane }}
           force-avd-creation: true
-          emulator-options: -no-window -no-snapshot -lowram -memory 1536 -cores 2 -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -no-snapshot -memory 3072 -cores 2 -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: >-
             python3 -B scripts/ci/android.py --lane '${{ matrix.lane }}' --api '${{ matrix.api-level }}'
