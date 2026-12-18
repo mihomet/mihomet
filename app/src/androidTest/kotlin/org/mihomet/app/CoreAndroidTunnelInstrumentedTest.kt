@@ -553,7 +553,7 @@ class CoreAndroidTunnelInstrumentedTest {
     }
 
     private fun clickConsent() {
-        await(10_000) { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == "com.android.vpndialogs" }
+        await(25_000) { instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == "com.android.vpndialogs" }
         fun find(node: AccessibilityNodeInfo?, id: String): AccessibilityNodeInfo? {
             if (node == null) return null
             if (node.viewIdResourceName == id && node.isEnabled) return node

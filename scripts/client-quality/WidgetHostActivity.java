@@ -63,7 +63,6 @@ public final class WidgetHostActivity extends Activity {
         AppWidgetProviderInfo info = manager.getAppWidgetInfo(widgetId);
         if (info == null) throw new IllegalStateException("Bound provider is missing");
         widget = host.createView(configured, widgetId, info);
-        widget.setPadding(0, 0, 0, 0);
         FrameLayout frame = new FrameLayout(configured);
         frame.setBackgroundColor(command.getBooleanExtra("night", false) ? 0xff151515 : 0xffeeeeee);
         frame.addView(widget, new FrameLayout.LayoutParams(1, 1, Gravity.CENTER));
@@ -96,15 +95,15 @@ public final class WidgetHostActivity extends Activity {
         int width = command.getIntExtra("width", 180);
         int height = command.getIntExtra("height", 132);
         float density = getResources().getDisplayMetrics().density;
+        android.graphics.Rect padding = AppWidgetHostView.getDefaultPaddingForWidget(this,
+            new ComponentName(PROVIDER_PACKAGE, "org.mihomet.app.service.MihometWidgetProvider"), null);
+        int horizontalPadding = Math.round((padding.left + padding.right) / density);
+        int verticalPadding = Math.round((padding.top + padding.bottom) / density);
         FrameLayout.LayoutParams layout = (FrameLayout.LayoutParams) widget.getLayoutParams();
-        layout.width = Math.round(width * density);
-        layout.height = Math.round(height * density);
+        layout.width = (int) Math.ceil(width * density) + padding.left + padding.right;
+        layout.height = (int) Math.ceil(height * density) + padding.top + padding.bottom;
         widget.setLayoutParams(layout);
         if (width != previousWidth || height != previousHeight) {
-            android.graphics.Rect padding = AppWidgetHostView.getDefaultPaddingForWidget(this,
-                new ComponentName(PROVIDER_PACKAGE, "org.mihomet.app.service.MihometWidgetProvider"), null);
-            int horizontalPadding = Math.round((padding.left + padding.right) / density);
-            int verticalPadding = Math.round((padding.top + padding.bottom) / density);
             widget.updateAppWidgetSize(null, width + horizontalPadding, height + verticalPadding,
                 width + horizontalPadding, height + verticalPadding);
             previousWidth = width;
@@ -186,7 +185,8 @@ public final class WidgetHostActivity extends Activity {
                 try (FileOutputStream stream = new FileOutputStream(file)) {
                     Bitmap image = Bitmap.createBitmap(widget.getWidth(), widget.getHeight(), Bitmap.Config.ARGB_8888);
                     widget.draw(new Canvas(image));
-                    result.putExtra("backgroundColor", image.getPixel(image.getWidth() / 2, Math.min(image.getHeight() - 1, 12)));
+                    int sampleY = Math.min(image.getHeight() - 1, Math.max(0, root.getTop() + 12));
+                    result.putExtra("backgroundColor", image.getPixel(image.getWidth() / 2, sampleY));
                     image.compress(Bitmap.CompressFormat.PNG, 100, stream);
                     image.recycle();
                     result.putExtra("image", file.getName());
