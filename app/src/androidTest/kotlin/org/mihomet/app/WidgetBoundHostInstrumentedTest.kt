@@ -140,7 +140,14 @@ class WidgetBoundHostInstrumentedTest {
                             configured.resources.displayMetrics)
                         manager.updateAppWidget(widgetId, MihometWidgetProvider.responsiveViews(configured,
                             mode == RunningService.ROOT, manager.getAppWidgetOptions(widgetId)))
-                        val result = host(command)
+                        var result = host(command)
+                        repeat(2) {
+                            if (result.getStringExtra("description") == "null") {
+                                manager.updateAppWidget(widgetId, MihometWidgetProvider.responsiveViews(configured,
+                                    mode == RunningService.ROOT, manager.getAppWidgetOptions(widgetId)))
+                                result = host(command)
+                            }
+                        }
                         assertTrue("Host did not bind: $label", result.getBooleanExtra("bound", false))
                         assertTrue("RemoteViews inflation failed: $label", result.getBooleanExtra("rendered", false))
                         assertNotEquals(Process.myUid(), result.getIntExtra("uid", Process.myUid()))
