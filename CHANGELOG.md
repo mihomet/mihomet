@@ -2,7 +2,22 @@
 
 ## Unreleased
 
-## 1.4.0 (release candidate)
+## 1.4.0 (2026-12-18)
+
+### Connection speed and reliability
+- Start faster: cache the bundled core digest/version, skip redundant re-hashing
+  and YAML parsing, poll core readiness every 100 ms, and stop the settings screen
+  from contending for the core update lock while connecting.
+- Root TProxy: stop hijacking inbound return packets on mobile interfaces, redirect
+  IPv4 DNS (port 53) to the core resolver, use `redir-host` DNS in Root mode and
+  fall back from nftables to iptables when the kernel lacks NAT support.
+- Ignore volatile link-property changes (buffer sizes, lifetimes) so LTE/5G updates
+  no longer drop live connections; handle 464xlat stacked interfaces.
+- Telegram on mobile data: do not override destinations from the sniffer, fail IPv6
+  dials immediately when IPv6 is off so clients fall back to IPv4 at once, and use
+  two plain bootstrap/default resolvers.
+- Show the actually active server on the dashboard and server list after switching
+  while connected, including GLOBAL mode.
 
 ### Routing and core compatibility
 - Add per-profile Smart-mode rules for domains, installed apps and remaining
