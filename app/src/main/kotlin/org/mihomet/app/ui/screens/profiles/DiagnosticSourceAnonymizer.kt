@@ -18,6 +18,7 @@ import org.mihomet.app.core.config.UriListConverter
 import org.mihomet.app.core.config.UriLinkSupport
 import org.mihomet.app.core.config.UriShadowsocksParser
 import org.mihomet.app.core.config.WireGuardConfParser
+import org.mihomet.app.core.config.XrayNativeBalancer
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
@@ -304,22 +305,33 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                     "xrayobservatories" -> label(childKey)
                     "hosts" -> endpoint(childKey)
                     in labelMapKeys -> label(childKey)
-                    else -> childKey.takeIf { it in schemaKeys }
-                        ?: fieldMappings.getOrPut(childKey) { "field-${fieldMappings.size + 1}" }
+                    else -> childKey.takeIf { it in schemaKeys } ?: field(childKey)
                 }
                 val nativeObserver = path == "xrayobservatories"
-                val valueKey = if (key.normalized() == "headers") "" else childKey
+                val valueKey = if (nativeObserver || key.normalized() == "headers") "" else childKey
                 val childPath = if (nativeObserver) "xrayobservatories/declaration" else listOf(path, childKey.normalized()).filter(String::isNotEmpty).joinToString("/")
                 val redacted = when {
+                    schemaContext && path.isEmpty() && childKey == "burstObservatory" -> xrayObserver(child, burstKeys)
+                    schemaContext && path.isEmpty() && childKey == "observatory" -> xrayObserver(child, basicKeys)
+                    // Keep legacy integer RTT diagnostics, but never interpret numeric strings as durations.
+                    schemaContext && path == "routing/balancers/strategy/settings" && childKey == "maxRTT" ->
+                        boundedInteger(child, 3_600_000) ?: nativeDuration(child)
+                    schemaContext && path == "routing/balancers/strategy/settings" && childKey == "baselines" ->
+                        nativeBaselines(child)
                     // A rule's protocol is a match value, even when it also names a supported outbound type.
                     path == "routing/rules" && childKey == "protocol" -> redact(child, schemaContext = false)
-                    childKey in setOf("probe-interval", "interval", "timeout", "baselines", "max-rtt") &&
-                        path in setOf("xrayobservatories/declaration", "xrayobservatories/declaration/pingconfig", "proxygroups/leastload") ->
-                        nativeDuration(child)
+                    schemaContext && path == "xrayobservatories/declaration" && childKey == "probe-interval" ->
+                        nativeDuration(child, minSeconds = 1)
+                    schemaContext && path == "xrayobservatories/declaration" && childKey == "ping-config" ->
+                        xrayObserver(child, nativePingKeys)
+                    schemaContext && path == "xrayobservatories/declaration" && childKey == "max-nodes" ->
+                        boundedInteger(child, 256) ?: redactedValue
+                    schemaContext && path == "proxygroups/leastload" && childKey == "baselines" -> nativeBaselines(child)
+                    schemaContext && path == "proxygroups/leastload" && childKey == "max-rtt" -> nativeDuration(child)
                     costMatch != null && childKey == "match" -> JsonPrimitive(costMatch.first)
                     costMatch != null && childKey == "regexp" -> JsonPrimitive(costMatch.second)
                     else -> redact(child, valueKey,
-                        schemaContext && key.normalized() != "headers" &&
+                        schemaContext && key.normalized() != "headers" && validContainer(childPath, child) &&
                             (childKey in schemaKeys || key.normalized() == "hosts" || key.normalized() in labelMapKeys),
                         path = childPath,
                         protocol = sourceProtocol,
@@ -339,17 +351,71 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                 } else if (schemaContext && key.normalized() in nameReferenceKeys && child is JsonPrimitive && child.isString) {
                     add(JsonPrimitive(label(child.content)))
                 } else {
-                    add(redact(child, key, schemaContext, path, protocol, publicNumber))
+                    val nestedList = child is JsonArray && path in configLists
+                    add(redact(child, key, schemaContext && !nestedList, path, protocol, publicNumber))
                 }
             }
         }
         is JsonPrimitive -> if (schemaContext) redactPrimitive(value, key, publicNumber) else JsonPrimitive("[redacted]")
     }
 
-    private fun nativeDuration(value: JsonElement): JsonElement = when (value) {
-        is JsonArray -> JsonArray(value.map(::nativeDuration))
-        is JsonPrimitive -> if (value.isString && runCatching { org.mihomet.app.core.config.XrayNativeBalancer.durationNanos(value.content) }.isSuccess) value else JsonPrimitive("[invalid duration omitted]")
-        else -> JsonPrimitive("[invalid duration omitted]")
+    // Array traversal keeps the parent path. Only a single list of configs, balancers or groups is a schema context.
+    private fun validContainer(path: String, child: JsonElement): Boolean = when (path) {
+        "routing/balancers", "proxygroups" -> child is JsonArray
+        "routing", "routing/balancers/strategy", "routing/balancers/strategy/settings",
+        "xrayobservatories", "xrayobservatories/declaration", "proxygroups/leastload" -> child is JsonObject
+        else -> true
+    }
+
+    // Match exact source keys, not normalized aliases from the other format.
+    private fun xrayObserver(value: JsonElement, keys: Set<String>): JsonElement {
+        if (value !is JsonObject) return redactedValue
+        return buildJsonObject {
+            for ((key, child) in value) {
+                if (key !in keys) {
+                    put(field(key), redact(child, schemaContext = false, path = "private"))
+                    continue
+                }
+                val text = (child as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val safe = when (key) {
+                    "pingConfig" -> xrayObserver(child, pingKeys)
+                    "subjectSelector" -> (child as? JsonArray)?.let { selectors ->
+                        JsonArray(selectors.map {
+                            if (it is JsonPrimitive && it.isString) JsonPrimitive(selector(it.content)) else redactedValue
+                        })
+                    }
+                    "probeURL", "destination" -> text?.let { JsonPrimitive(safeUrl(it)) }
+                    "connectivity" -> child.takeIf { text == "" }
+                    "enableConcurrency" -> child.takeIf { it == JsonPrimitive(true) || it == JsonPrimitive(false) }
+                    "httpMethod", "http-method" -> child.takeIf { text == "GET" || text == "HEAD" }
+                    "sampling" -> boundedInteger(child, 64)
+                    "probeInterval" -> nativeDuration(child, minSeconds = 1)
+                    "interval" -> nativeDuration(child)
+                    "timeout" -> nativeDuration(child, maxSeconds = 300)
+                    else -> null
+                }
+                put(key, safe ?: redactedValue)
+            }
+        }
+    }
+
+    private fun boundedInteger(value: JsonElement, max: Int): JsonPrimitive? {
+        if (value !is JsonPrimitive || value.isString) return null
+        val number = value.content.toIntOrNull() ?: return null
+        return value.takeIf { number in 0..max && number.toString() == value.content }
+    }
+
+    private fun nativeBaselines(value: JsonElement): JsonElement = if (value is JsonArray && value.size <= 64) {
+        JsonArray(value.map { nativeDuration(it) })
+    } else invalidDuration
+
+    // Export only short unsigned durations. Zero selects the native default; never export the normalized default instead.
+    private fun nativeDuration(value: JsonElement, minSeconds: Int = 0, maxSeconds: Int = 3600): JsonPrimitive {
+        if (value !is JsonPrimitive || !value.isString) return invalidDuration
+        val text = value.content
+        if (text.length !in 1..32 || text.first() in "+-") return invalidDuration
+        val nanos = runCatching { XrayNativeBalancer.durationNanos(text) }.getOrNull() ?: return invalidDuration
+        return if (nanos == 0L || nanos in minSeconds * 1_000_000_000L..maxSeconds * 1_000_000_000L) value else invalidDuration
     }
 
     private fun collect(value: JsonElement, key: String = "") {
@@ -413,13 +479,10 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
 
     // A familiar leaf name is public only in its actual source schema, never in arbitrary settings.
     private fun numericFields(path: String, protocol: String): Set<String> = when (path) {
-        "routing/balancers/strategy/settings" -> setOf("expected", "maxrtt", "tolerance", "baselines")
+        "routing/balancers/strategy/settings" -> setOf("expected", "tolerance")
         "routing/balancers/strategy/settings/costs", "proxygroups/leastload/costs" -> setOf("value")
         "proxygroups/leastload" -> setOf("expected", "failureratio")
-        "xrayobservatories/declaration" -> setOf("maxnodes")
-        "xrayobservatories/declaration/pingconfig" -> setOf("sampling")
         "proxygroups" -> setOf("interval", "tolerance", "timeout")
-        "burstobservatory/pingconfig" -> setOf("timeout", "sampling", "interval")
         "outbounds/settings" -> if (protocol == "wireguard") setOf("mtu") else emptySet()
         "outbounds/settings/peers" -> if (protocol == "wireguard") setOf("persistentkeepalive") else emptySet()
         "outbounds/settings/vnext/users", "inbounds/settings/clients" -> when (protocol) {
@@ -538,6 +601,8 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
         }
     }
 
+    private fun field(raw: String): String = fieldMappings.getOrPut(raw) { "field-${fieldMappings.size + 1}" }
+
     private fun label(raw: String): String = labelMappings.getOrPut(raw) { "profile-${labelMappings.size + 1}" }
 
     private fun endpoint(raw: String): String = endpointMappings.getOrPut(raw) {
@@ -579,6 +644,13 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     private fun String.normalized(): String = lowercase().filter(Char::isLetterOrDigit)
 
     private companion object {
+        val redactedValue = JsonPrimitive("[redacted]")
+        val invalidDuration = JsonPrimitive("[invalid duration omitted]")
+        val configLists = setOf("", "routing/balancers", "proxygroups")
+        val basicKeys = setOf("subjectSelector", "probeURL", "probeInterval", "enableConcurrency")
+        val burstKeys = setOf("subjectSelector", "pingConfig")
+        val pingKeys = setOf("destination", "connectivity", "interval", "sampling", "timeout", "httpMethod")
+        val nativePingKeys = pingKeys - "httpMethod" + "http-method"
         val decimalNumber = Regex("[0-9]+(?:\\.[0-9]+)?")
         val selectorKeys = setOf("selector", "subjectselector")
         val tagReferenceKeys = setOf("tag", "outbound", "outbounds", "outboundtag", "balancertag", "inboundtag", "detour", "ruletag", "fallbacktag", "default", "final")

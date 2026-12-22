@@ -51,6 +51,151 @@ class DiagnosticSourceSemanticsTest {
         assertEquals(50, group["tolerance"]!!.jsonPrimitive.int)
     }
 
+    @Test fun `Xray burst probes keep safe timing and method without breaking selector and fallback links`() {
+        for (method in listOf("GET", "HEAD")) {
+            val source = """[{
+                "burstObservatory":{"subjectSelector":["PRIVATE_POOL/"],"pingConfig":{
+                    "destination":"https://203.0.113.77/PRIVATE_PATH?token=PRIVATE_TOKEN",
+                    "interval":"1m30s","timeout":"1.5s","sampling":4,"httpMethod":"$method"}},
+                "outbounds":[{"tag":"PRIVATE_POOL/one","protocol":"trojan","settings":{
+                    "servers":[{"address":"PRIVATE_HOST","password":"PRIVATE_PASSWORD"}]}},
+                    {"tag":"PRIVATE_OTHER","protocol":"freedom"}],
+                "routing":{"balancers":[{"tag":"PRIVATE_BALANCER","selector":["PRIVATE_POOL/"],
+                    "fallbackTag":"PRIVATE_OTHER","strategy":{"type":"leastLoad","settings":{
+                        "maxRTT":"750ms","baselines":["250ms","500ms"]}}}],
+                    "rules":[{"balancerTag":"PRIVATE_BALANCER"}]}
+            }]"""
+            val output = requireNotNull(anonymizeDiagnosticSource(source))
+            assertFalse(output.contains("PRIVATE"))
+            assertFalse(output.contains("203.0.113.77"))
+            val root = Json.parseToJsonElement(output).jsonArray.single().jsonObject
+            val observer = root.getValue("burstObservatory").jsonObject
+            val ping = observer.getValue("pingConfig").jsonObject
+            assertEquals(JsonPrimitive(method), ping["httpMethod"])
+            assertEquals(JsonPrimitive("1m30s"), ping["interval"])
+            assertEquals(JsonPrimitive("1.5s"), ping["timeout"])
+            assertEquals(JsonPrimitive(4), ping["sampling"])
+            assertEquals(JsonPrimitive("750ms"), settings(root)["maxRTT"])
+            assertEquals(Json.parseToJsonElement("""["250ms","500ms"]"""), settings(root)["baselines"])
+            val routing = root.getValue("routing").jsonObject
+            val balancer = routing.getValue("balancers").jsonArray.single().jsonObject
+            val tags = root.getValue("outbounds").jsonArray.map { it.jsonObject.getValue("tag").jsonPrimitive.content }
+            val prefix = observer.getValue("subjectSelector").jsonArray.single().jsonPrimitive.content
+            assertEquals(observer["subjectSelector"], balancer["selector"])
+            assertTrue(tags.first().startsWith(prefix))
+            assertFalse(tags.last().startsWith(prefix))
+            assertEquals(JsonPrimitive(tags.last()), balancer["fallbackTag"])
+            assertEquals(balancer.getValue("tag"), routing.getValue("rules").jsonArray.single().jsonObject["balancerTag"])
+        }
+    }
+
+    @Test fun `Xray timings respect probe bounds and defaults`() {
+        val source = """[
+            {"observatory":{"probeURL":"https://PRIVATE.invalid/","probeInterval":"1h","enableConcurrency":true}},
+            {"burstObservatory":{"pingConfig":{"interval":"3600s","timeout":"5m","sampling":64}}},
+            {"burstObservatory":{"pingConfig":{"interval":"0","timeout":"0","sampling":0}}}
+        ]"""
+        val output = requireNotNull(anonymizeDiagnosticSource(source))
+        assertFalse(output.contains("PRIVATE"))
+        val configs = Json.parseToJsonElement(output).jsonArray
+        val basic = configs[0].jsonObject.getValue("observatory").jsonObject
+        assertEquals(JsonPrimitive("1h"), basic["probeInterval"])
+        assertEquals(JsonPrimitive(true), basic["enableConcurrency"])
+        val original = Json.parseToJsonElement(source).jsonArray
+        assertEquals(original.drop(1), configs.drop(1))
+    }
+
+    @Test fun `Xray probes reject malformed or misplaced values and private fields`() {
+        val padded = "0".repeat(100) + "1s"
+        val source = """{
+            "burstObservatory":{"pingConfig":{"httpMethod":"GET PRIVATE_AUTH","timeout":"301s",
+                "interval":"3601s","sampling":65,"connectivity":"https://PRIVATE.example/",
+                "PRIVATE_FIELD":{"httpMethod":"GET","interval":"53s"},"protocol":"vless"}},
+            "observatory":{"probeInterval":"999ms","enableConcurrency":"true"},
+            "routing":{"balancers":[{"strategy":{"type":"leastLoad","settings":{
+                "maxRTT":"9876543210123","baselines":["2s","$padded","-3s","1sPRIVATE",["37s"],"999h",9876543210123]}}}]},
+            "outbounds":[{"settings":{"httpMethod":"HEAD","timeout":"23s","maxRTT":"31ms"}}],
+            "PRIVATE_TREE":{"burstObservatory":{"pingConfig":{"httpMethod":"GET","interval":"11s"}}}
+        }"""
+        val output = requireNotNull(anonymizeDiagnosticSource(source))
+        for (hidden in listOf("PRIVATE", "GET", "HEAD", "301s", "3601s", "53s", "vless", "999ms", "true",
+            "9876543210123", padded, "-3s", "37s", "999h", "23s", "31ms", "11s")) {
+            assertFalse(hidden, output.contains(hidden))
+        }
+        val root = Json.parseToJsonElement(output).jsonObject
+        val ping = root.getValue("burstObservatory").jsonObject.getValue("pingConfig").jsonObject
+        assertEquals(JsonPrimitive("[redacted]"), ping["httpMethod"])
+        assertEquals(JsonPrimitive("[redacted]"), ping["sampling"])
+        val baselines = settings(root).getValue("baselines").jsonArray
+        assertEquals(7, baselines.size)
+        assertEquals(JsonPrimitive("2s"), baselines.first())
+    }
+
+    @Test fun `Xray probes never promote wrong shapes or near matches to public values`() {
+        val tooMany = JsonArray(List(65) { JsonPrimitive("27ms") })
+        val source = """[
+            {"burstObservatory":{"pingConfig":{"httpMethod":["GET"],"interval":["17s"],"timeout":9876543210123,"sampling":"44"}}},
+            {"burstObservatory":{"pingConfig":{"httpMethod":"POST","interval":"4s\n","timeout":"1.2.3.4s"}}},
+            {"burstObservatory":{"pingConfig":{"httpMethod":"head","interval":"1e2s","timeout":" 3s"}}},
+            {"burstObservatory":{"ping-config":{"httpMethod":"HEAD","interval":"18s"}}},
+            {"burstObservatory":{"pingConfig":[{"httpMethod":"GET","interval":"19s"}]}},
+            {"burstObservatory":[{"pingConfig":{"httpMethod":"HEAD","interval":"20s"}}]},
+            {"routing":{"balancers":[{"strategy":{"settings":{"maxRTT":["21s"],"baselines":"22s"}}}]}},
+            {"routing":{"balancers":{"strategy":{"settings":{"maxRTT":"23s"}}}}},
+            {"routing":{"balancers":[{"strategy":{"settings":[{"baselines":["25s"]}]}}]}},
+            {"routing":{"balancers":[[{"strategy":{"settings":{"maxRTT":"26s"}}}]]}},
+            {"routing":{"balancers":[{"strategy":{"type":"leastLoad","settings":{"maxRTT":3600001,"baselines":$tooMany}}}]}},
+            [{"burstObservatory":{"pingConfig":{"httpMethod":"HEAD"}}}]
+        ]"""
+        val output = requireNotNull(anonymizeDiagnosticSource(source))
+        for (hidden in listOf("GET", "HEAD", "POST", "head", "17s", "9876543210123", "44", "4s", "1.2.3.4s",
+            "1e2s", " 3s", "18s", "19s", "20s", "21s", "22s", "23s", "25s", "26s", "27ms", "3600001")) {
+            assertFalse(hidden, output.contains(hidden))
+        }
+    }
+
+    @Test fun `native YAML uses its own probe keys and keeps the observer reference`() {
+        val source = """
+            proxies: [{name: PRIVATE_ALIAS, type: socks5, server: PRIVATE_HOST}]
+            xray-observatories:
+              PRIVATE_OBSERVER:
+                mode: burst
+                max-nodes: 2
+                subject-selector: [PRIVATE_TAG]
+                subject-map: {scope: PRIVATE_SCOPE, entries: [{tag: PRIVATE_TAG_one, proxy: PRIVATE_ALIAS}]}
+                ping-config: {http-method: HEAD, interval: 10s, timeout: 2s, sampling: 5, httpMethod: GET}
+              PRIVATE_OTHER:
+                mode: burst
+                max-nodes: 9876543210123
+                ping-config: {http-method: POST, interval: 2h, timeout: 6m, sampling: 9876543210123}
+            proxy-groups:
+              - name: PRIVATE_GROUP
+                type: load-balance
+                strategy: least-load
+                least-load: {observatory: PRIVATE_OBSERVER, max-rtt: 400ms, baselines: [100ms, 200ms]}
+        """.trimIndent()
+        val output = requireNotNull(anonymizeDiagnosticSource(source))
+        for (hidden in listOf("PRIVATE", "GET", "POST", "2h", "6m", "9876543210123")) {
+            assertFalse(hidden, output.contains(hidden))
+        }
+        val root = Json.parseToJsonElement(output).jsonObject
+        val least = root.getValue("proxy-groups").jsonArray.single().jsonObject.getValue("least-load").jsonObject
+        val name = least.getValue("observatory").jsonPrimitive.content
+        val observer = root.getValue("xray-observatories").jsonObject.getValue(name).jsonObject
+        assertEquals(JsonPrimitive(2), observer["max-nodes"])
+        val entry = observer.getValue("subject-map").jsonObject.getValue("entries").jsonArray.single().jsonObject
+        val prefix = observer.getValue("subject-selector").jsonArray.single().jsonPrimitive.content
+        assertTrue(entry.getValue("tag").jsonPrimitive.content.startsWith(prefix))
+        assertEquals(root.getValue("proxies").jsonArray.single().jsonObject.getValue("name"), entry["proxy"])
+        val ping = observer.getValue("ping-config").jsonObject
+        assertEquals(JsonPrimitive("HEAD"), ping["http-method"])
+        assertEquals(JsonPrimitive("10s"), ping["interval"])
+        assertEquals(JsonPrimitive("2s"), ping["timeout"])
+        assertEquals(JsonPrimitive(5), ping["sampling"])
+        assertEquals(JsonPrimitive("400ms"), least["max-rtt"])
+        assertEquals(Json.parseToJsonElement("""["100ms","200ms"]"""), least["baselines"])
+    }
+
     @Test fun `Xray user and client array entries keep public schema keys`() {
         for (container in listOf("users", "clients")) {
             val source = """{"outbounds":[{"tag":"private-node","protocol":"vless","settings":{"vnext":[{"address":"private.example","port":443,"$container":[{"id":"11111111-2222-4333-8444-555555555555","flow":"xtls-rprx-vision","encryption":"none","private-field":89123456789}]}]}}]}"""
