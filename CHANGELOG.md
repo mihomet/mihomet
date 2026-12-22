@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 1.4.1 (unreleased)
+
+### Subscription import
+- Fix rejection of Xray subscriptions that combine a burst `leastLoad` balancer
+  with a separate DNS service. Keep DNS out of server lists, probes and fallback
+  groups. The app reports when DNS rules use its own resolver; explicit blocking
+  policies and upstream overrides are not silently discarded.
+- Point import failures to the affected probe or DNS field. Anonymized reports
+  preserve supported probe methods, bounded timings and recognized DNS modes
+  without including probe URLs or resolver addresses.
+
 ## 1.4.0 (2026-12-18)
 
 ### Connection speed and reliability
