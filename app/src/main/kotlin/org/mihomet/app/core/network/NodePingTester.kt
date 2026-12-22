@@ -117,7 +117,7 @@ object NodePingTester {
 
             rawProxies.filterIsInstance<Map<String, Any>>().mapNotNull { proxyMap ->
                 val name = proxyMap["name"]?.toString() ?: return@mapNotNull null
-                if (name == "dns-out" || name == "COMPATIBLE") return@mapNotNull null
+                if (name == "dns-out" || name == "COMPATIBLE" || proxyMap["type"] == "dns") return@mapNotNull null
                 val type = proxyMap["type"]?.toString() ?: "unknown"
                 // Native multi-peer WireGuard has no top-level endpoint, but is still one outbound.
                 val endpoint = if (type.equals("wireguard", ignoreCase = true)) {

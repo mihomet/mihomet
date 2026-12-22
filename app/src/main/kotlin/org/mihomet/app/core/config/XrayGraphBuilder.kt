@@ -83,6 +83,13 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
             }
             val tag = ob.text("tag")
             when (ob.text("protocol").lowercase()) {
+                "dns" -> {
+                    if (index == 0 || tag.isBlank() || (ob["tag"] as? JsonPrimitive)?.isString != true ||
+                        scope.dnsOutbounds.put(tag, index) != null) {
+                        throw NativeMappingRejected("$path.tag")
+                    }
+                    return@forEachIndexed
+                }
                 "freedom" -> {
                     val target = if (XrayNativeBalancer.enabled(scope)) {
                         sourceNodes++
@@ -187,6 +194,24 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
     }
 
     private fun collectBalancers(scope: XrayConfigScope) {
+        if (scope.dnsOutbounds.isNotEmpty()) {
+            val seen = mutableSetOf<String>()
+            for (element in scope.outbounds) {
+                val tag = (element as? JsonObject)?.text("tag") ?: continue
+                if (tag in scope.dnsOutbounds && !seen.add(tag)) {
+                    throw NativeMappingRejected("configs[${scope.index}].outbounds.tag")
+                }
+            }
+            scope.balancers.forEachIndexed { index, balancer ->
+                val path = "configs[${scope.index}].routing.balancers[$index]"
+                if (balancer.text("fallbackTag") in scope.dnsOutbounds) throw NativeMappingRejected("$path.fallbackTag")
+                // Check the original prefixes, not just the intersection with observed nodes.
+                val selectsDns = balancer.array("selector").filterIsInstance<JsonPrimitive>().any { prefix ->
+                    scope.dnsOutbounds.keys.any { it.startsWith(prefix.content) }
+                }
+                if (selectsDns) throw NativeMappingRejected("$path.selector")
+            }
+        }
         // Never resolve a rejected tag to another outbound with the same name.
         if (scope.rejectedProofTags.any { it in scope.targets }) {
             throw NativeMappingRejected("configs[${scope.index}].outbounds.tag")

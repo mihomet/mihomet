@@ -26,6 +26,7 @@ object WarningLocalizer {
             ConversionIssueCode.INVALID_NODE -> R.string.conv_xray_invalid_node
             ConversionIssueCode.UNSUPPORTED_TRANSPORT -> R.string.conv_xray_transport
             ConversionIssueCode.UNSUPPORTED_FIELD -> R.string.conv_xray_field
+            ConversionIssueCode.DNS_RESOLVER_SUBSTITUTED -> R.string.conv_xray_dns_resolver
             ConversionIssueCode.UNSUPPORTED_RULE -> R.string.conv_xray_rule
             ConversionIssueCode.BLOCKED_RULE -> R.string.conv_blocked_rule
             ConversionIssueCode.UNRESOLVED_REFERENCE -> R.string.conv_xray_reference

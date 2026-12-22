@@ -362,6 +362,14 @@ TProxy needs separate rooted hardware with its real kernel/firewall rules.
   by keeping only the recognized conditions. For a Happ array, one routing policy
   is selected (balancer configuration, then largest rule set); other policies are
   explicitly reported rather than concatenated into contradictory global rules.
+- A separately tagged Xray `dns` outbound can be the target of a translated
+  rule in the selected policy. It is not a server, probe subject, dialer,
+  default, fallback or balancer member. Selectors that include it fail rather
+  than silently losing a candidate. The app reports resolver substitution:
+  empty/default settings or `nonIPQuery: skip` preserve the **route**, not the
+  response for every DNS record type. Nonempty rules, explicit blocking and
+  upstream overrides are refused, as are unsupported predicates on DNS routes.
+  The multi-profile regression uses synthetic values, not a customer export.
 - Xray Mux is not sing-box smux. VLESS KCP and security checks unsupported by the
   pinned core cannot be claimed as equivalent working nodes. Nonportable DNS,
   routing options and balancer approximations are visible in the saved report.

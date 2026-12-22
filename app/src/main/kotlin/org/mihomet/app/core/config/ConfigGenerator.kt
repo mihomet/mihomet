@@ -388,7 +388,9 @@ object ConfigGenerator {
         configMap["proxies"] = proxiesList
 
         // Preserve subscription proxy-groups if present, otherwise create defaults
+        val proxyNames = proxiesList.mapNotNullTo(mutableSetOf()) { it["name"]?.toString() }
         val realProxyNames = proxiesList
+            .filterNot { it["type"] == "dns" }
             .mapNotNull { it["name"]?.toString() }
             .filter { it != "dns-out" && it != "DIRECT" && it != "REJECT" && it != "COMPATIBLE" }
 
@@ -402,7 +404,7 @@ object ConfigGenerator {
         val createsFallbackGroup = groupsList.isEmpty() && realProxyNames.isNotEmpty()
         if (createsFallbackGroup) {
             val mainGroup = mutableMapOf<String, Any>(
-                "name" to availableGroupName("PROXY", realProxyNames.toSet()),
+                "name" to availableGroupName("PROXY", proxyNames),
                 "type" to "select",
                 "udp" to true,
                 "proxies" to realProxyNames
@@ -426,7 +428,7 @@ object ConfigGenerator {
                     .filter { it.isNotEmpty() }
                 val pool = realProxyNames.filter { name -> excludes.none { name.contains(it, ignoreCase = true) } }
                 if (pool.size >= 2) {
-                    val occupiedNames = (realProxyNames + groupsList.map { it["name"]?.toString() }).toSet()
+                    val occupiedNames = proxyNames + groupsList.map { it["name"]?.toString() }
                     val autoName = availableGroupName(CoreConstants.AUTO_GROUP_NAME, occupiedNames.filterNotNull().toSet())
                     val autoGroup = mutableMapOf<String, Any>(
                         "name" to autoName,

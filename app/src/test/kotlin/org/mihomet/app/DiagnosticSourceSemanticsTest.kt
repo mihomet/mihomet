@@ -7,6 +7,30 @@ import org.mihomet.app.ui.screens.profiles.anonymizeDiagnosticSource
 
 /** Project-authored redaction regressions; no production subscription data. */
 class DiagnosticSourceSemanticsTest {
+    @Test fun `only DNS settings expose bounded non-IP policy modes, never resolver or rule data`() {
+        for (mode in listOf("skip", "reject", "drop", "")) {
+            val text = """[{"outbounds":[{"protocol":"dns","settings":{"nonIPQuery":"$mode",
+                "rewriteAddress":"PRIVATE_RESOLVER","rules":[{"domain":"PRIVATE_DOMAIN"}],"blockTypes":[],
+                "PRIVATE_KEY":"PRIVATE_VALUE"}}]}]"""
+            val output = requireNotNull(anonymizeDiagnosticSource(text))
+            assertFalse(output.contains("PRIVATE"))
+            val settings = Json.parseToJsonElement(output).jsonArray.single().jsonObject.getValue("outbounds")
+                .jsonArray.single().jsonObject.getValue("settings").jsonObject
+            assertEquals(JsonPrimitive(mode), settings["nonIPQuery"])
+            assertEquals(JsonArray(emptyList()), settings["blockTypes"])
+            assertEquals(JsonPrimitive("[redacted]"), settings["rules"])
+        }
+        val dns = """{"protocol":"dns","settings":{"nonIPQuery":"skip"}}"""
+        val invalid = """[{"outbounds":[$dns,${dns.replace("dns", "vless")},${dns.replace("protocol", "type")}]},
+            {"outbounds":$dns},{"outbounds":[[$dns]]},{"PRIVATE_TREE":{"outbounds":[$dns]}}]"""
+        val output = requireNotNull(anonymizeDiagnosticSource(invalid))
+        assertEquals(1, Regex("\"skip\"").findAll(output).count())
+        for (value in listOf("\"skip PRIVATE\"", "[\"skip\"]", "{\"PRIVATE\":\"skip\"}", "987654321")) {
+            val malformed = requireNotNull(anonymizeDiagnosticSource("""{"outbounds":[${dns.replace("\"skip\"", value)}]}"""))
+            assertFalse(malformed.contains("skip") || malformed.contains("PRIVATE") || malformed.contains("987654321"))
+        }
+    }
+
     @Test fun `unknown subtrees never promote familiar numeric or enum keys into public schema`() {
         val source = """{"outbounds":[{"tag":"private-node","protocol":"vless"}],"privateMetadata":{"value":9876543210123,"nested":{"expected":9876543210123,"v":9876543210123,"version":"9876543210123","enabled":true,"protocol":"vless","tag":"private-tag"}}}"""
         val output = requireNotNull(anonymizeDiagnosticSource(source))

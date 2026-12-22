@@ -13,6 +13,7 @@ internal object XrayReferenceResolver {
             target == "DIRECT" || target == "REJECT" || target in nodes || target in groups
 
         for ((scope, node, tag) in chains) {
+            if (tag in scope.dnsOutbounds) throw NativeMappingRejected("configs[${scope.index}].dialer-proxy")
             val target = scope.targets[tag]
             when {
                 target == "DIRECT" -> nodes[node]?.remove("dialer-proxy")

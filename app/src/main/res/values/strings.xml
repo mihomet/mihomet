@@ -524,6 +524,7 @@
     <string name="conv_xray_invalid_node">Node could not be imported: %1$s</string>
     <string name="conv_xray_transport">Protocol/transport combination is not supported by this core: %1$s</string>
     <string name="conv_xray_field">Setting is not portable and was omitted: %1$s</string>
+    <string name="conv_xray_dns_resolver">DNS rules use the app’s resolver. Responses to queries other than A and AAAA may differ from Xray: %1$s</string>
     <string name="conv_xray_rule">Rule could not be preserved and was skipped entirely: %1$s</string>
     <string name="conv_blocked_rule">The rule target is unavailable. Matching traffic will be blocked (%1$s).</string>
     <string name="conv_xray_reference">Unresolved reference was removed: %1$s</string>

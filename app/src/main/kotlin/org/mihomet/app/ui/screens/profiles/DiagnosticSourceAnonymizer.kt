@@ -311,6 +311,8 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                 val valueKey = if (nativeObserver || key.normalized() == "headers") "" else childKey
                 val childPath = if (nativeObserver) "xrayobservatories/declaration" else listOf(path, childKey.normalized()).filter(String::isNotEmpty).joinToString("/")
                 val redacted = when {
+                    schemaContext && path == "outbounds" && childKey == "settings" && value["protocol"] == JsonPrimitive("dns") ->
+                        dnsSettings(child)
                     schemaContext && path.isEmpty() && childKey == "burstObservatory" -> xrayObserver(child, burstKeys)
                     schemaContext && path.isEmpty() && childKey == "observatory" -> xrayObserver(child, basicKeys)
                     // Keep legacy integer RTT diagnostics, but never interpret numeric strings as durations.
@@ -361,10 +363,31 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
 
     // Array traversal keeps the parent path. Only a single list of configs, balancers or groups is a schema context.
     private fun validContainer(path: String, child: JsonElement): Boolean = when (path) {
-        "routing/balancers", "proxygroups" -> child is JsonArray
+        "outbounds", "routing/balancers", "proxygroups" -> child is JsonArray
         "routing", "routing/balancers/strategy", "routing/balancers/strategy/settings",
         "xrayobservatories", "xrayobservatories/declaration", "proxygroups/leastload" -> child is JsonObject
         else -> true
+    }
+
+    // DNS policies can contain private upstreams, domains and arbitrary subtrees. Report only
+    // the known legacy mode and the presence of fields relevant to a refusal, not their contents.
+    private fun dnsSettings(value: JsonElement): JsonElement {
+        if (value == JsonNull) return JsonNull
+        if (value !is JsonObject) return redactedValue
+        return buildJsonObject {
+            for ((key, child) in value) {
+                when (key) {
+                    "nonIPQuery" -> put(key, when {
+                        child == JsonNull -> JsonNull
+                        child is JsonPrimitive && child.isString && child.content in setOf("", "skip", "drop", "reject") -> child
+                        else -> redactedValue
+                    })
+                    "rules", "blockTypes" -> put(key, if (child == JsonNull || child is JsonArray && child.isEmpty()) child else redactedValue)
+                    "address", "network", "port", "rewriteAddress", "rewritePort", "rewriteNetwork", "userLevel" -> put(key, redactedValue)
+                    else -> put(field(key), redactedValue)
+                }
+            }
+        }
     }
 
     // Match exact source keys, not normalized aliases from the other format.
@@ -387,7 +410,9 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                     "probeURL", "destination" -> text?.let { JsonPrimitive(safeUrl(it)) }
                     "connectivity" -> child.takeIf { text == "" }
                     "enableConcurrency" -> child.takeIf { it == JsonPrimitive(true) || it == JsonPrimitive(false) }
-                    "httpMethod", "http-method" -> child.takeIf { text == "GET" || text == "HEAD" }
+                    "httpMethod" -> text?.let(XrayNativeBalancer::trimBurstField)
+                        ?.takeIf { it == "GET" || it == "HEAD" }?.let(::JsonPrimitive)
+                    "http-method" -> child.takeIf { text == "GET" || text == "HEAD" }
                     "sampling" -> boundedInteger(child, 64)
                     "probeInterval" -> nativeDuration(child, minSeconds = 1)
                     "interval" -> nativeDuration(child)
@@ -646,7 +671,7 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     private companion object {
         val redactedValue = JsonPrimitive("[redacted]")
         val invalidDuration = JsonPrimitive("[invalid duration omitted]")
-        val configLists = setOf("", "routing/balancers", "proxygroups")
+        val configLists = setOf("", "outbounds", "routing/balancers", "proxygroups")
         val basicKeys = setOf("subjectSelector", "probeURL", "probeInterval", "enableConcurrency")
         val burstKeys = setOf("subjectSelector", "pingConfig")
         val pingKeys = setOf("destination", "connectivity", "interval", "sampling", "timeout", "httpMethod")

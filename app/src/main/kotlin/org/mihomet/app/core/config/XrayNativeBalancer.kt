@@ -47,7 +47,11 @@ internal object XrayNativeBalancer {
             need(result.distinct().size == result.size && result.all { it.toByteArray().size <= 256 })
             return result
         }
-        fun duration(obj: JsonObject, key: String): Long = try { durationNanos(text(obj, key, "0")) } catch (_: Exception) { reject() }
+        fun duration(obj: JsonObject, key: String, path: String): Long = try {
+            durationNanos(text(obj, key, "0"))
+        } catch (_: Exception) {
+            throw NativeMappingRejected("$path.$key")
+        }
         need(("observatory" in scope.item) != ("burstObservatory" in scope.item))
         val declarations = scope.item.obj("routing").array("balancers")
         need(scope.balancers.size == declarations.size)
@@ -57,15 +61,27 @@ internal object XrayNativeBalancer {
             need(tag.isNotBlank() && balancerTags.add(tag))
         }
         val burst = "burstObservatory" in scope.item
-        val source = objectValue(scope.item, if (burst) "burstObservatory" else "observatory")
-        fields(source, if (burst) setOf("subjectSelector", "pingConfig") else setOf("subjectSelector", "probeURL", "probeInterval", "enableConcurrency"))
-        val subjectSelector = prefixes(source, "subjectSelector")
+        val observer = if (burst) "burstObservatory" else "observatory"
+        val observerPath = "configs[${scope.index}].$observer"
+        val source = at(observerPath) {
+            objectValue(scope.item, observer).also {
+                fields(it, if (burst) setOf("subjectSelector", "pingConfig") else setOf("subjectSelector", "probeURL", "probeInterval", "enableConcurrency"))
+            }
+        }
+        val subjectSelector = at("$observerPath.subjectSelector") { prefixes(source, "subjectSelector") }
         need(scope.outbounds.size in 1..256)
         val seen = mutableSetOf<String>()
         val entries = scope.outbounds.mapNotNull { value ->
             val ob = value as? JsonObject ?: reject()
             val tag = text(ob, "tag")
             need(tag.toByteArray().size in 1..2048 && seen.add(tag))
+            // Keep DNS out of the subject map without silently narrowing an observer.
+            if (tag in scope.dnsOutbounds) {
+                if (subjectSelector.any(tag::startsWith)) {
+                    throw NativeMappingRejected("$observerPath.subjectSelector")
+                }
+                return@mapNotNull null
+            }
             // Check original cardinality, including rejected variants; flattening would invent semantics.
             need(XrayOutboundExpander.expand(ob).take(2).count() == 1)
             if (tag in scope.rejectedProofTags) return@mapNotNull null
@@ -84,27 +100,31 @@ internal object XrayNativeBalancer {
         var timeout = 5_000_000_000L
         var requests = 1L
         if (burst) {
-            val ping = objectValue(source, "pingConfig", default = true)
-            fields(ping, setOf("destination", "connectivity", "interval", "sampling", "timeout", "httpMethod"))
-            need(text(ping, "connectivity").trim().isEmpty())
-            interval = duration(ping, "interval").let { if (it == 0L) 60_000_000_000 else it.coerceAtLeast(10_000_000_000) }
-            sampling = integer(ping, "sampling").let { if (it <= 0) 10 else it }
-            timeout = duration(ping, "timeout").let { if (it <= 0) 5_000_000_000 else it }
-            need(interval <= 3_600_000_000_000L && sampling in 1..64 && timeout <= 300_000_000_000)
-            val method = text(ping, "httpMethod", "HEAD").trim().ifEmpty { "HEAD" }
-            need(method in setOf("GET", "HEAD"))
-            val url = text(ping, "destination").trim()
-            validateUrl(url)
+            val path = "$observerPath.pingConfig"
+            val ping = at(path) {
+                objectValue(source, "pingConfig", default = true).also {
+                    fields(it, setOf("destination", "connectivity", "interval", "sampling", "timeout", "httpMethod"))
+                }
+            }
+            at("$path.connectivity") { need(trimBurstField(text(ping, "connectivity")).isEmpty()) }
+            interval = duration(ping, "interval", path).let { if (it == 0L) 60_000_000_000 else it.coerceAtLeast(10_000_000_000) }
+            sampling = at("$path.sampling") { integer(ping, "sampling").let { if (it <= 0) 10 else it }.also { need(it <= 64) } }
+            timeout = duration(ping, "timeout", path).let { if (it <= 0) 5_000_000_000 else it }
+            if (interval > 3_600_000_000_000L) throw NativeMappingRejected("$path.interval")
+            if (timeout > 300_000_000_000) throw NativeMappingRejected("$path.timeout")
+            val method = at("$path.httpMethod") {
+                trimBurstField(text(ping, "httpMethod")).ifEmpty { "HEAD" }.also { need(it == "GET" || it == "HEAD") }
+            }
+            val url = at("$path.destination") { trimBurstField(text(ping, "destination")).also(::validateUrl) }
             declaration["ping-config"] = linkedMapOf("destination" to url, "interval" to "${interval}ns", "sampling" to sampling,
                 "timeout" to "${timeout}ns", "http-method" to method)
             val period = interval * sampling
             requests = observed.size.toLong() * (1 + sampling * ((timeout + period - 1) / period + 2))
         } else {
-            interval = duration(source, "probeInterval").let { if (it == 0L) 10_000_000_000 else it }
-            need(interval >= 1_000_000_000)
-            val url = text(source, "probeURL")
-            validateUrl(url)
-            val concurrency = boolean(source, "enableConcurrency")
+            interval = duration(source, "probeInterval", observerPath).let { if (it == 0L) 10_000_000_000 else it }
+            if (interval !in 1_000_000_000L..3_600_000_000_000L) throw NativeMappingRejected("$observerPath.probeInterval")
+            val url = at("$observerPath.probeURL") { text(source, "probeURL").also(::validateUrl) }
+            val concurrency = at("$observerPath.enableConcurrency") { boolean(source, "enableConcurrency") }
             requests = if (concurrency) observed.size.toLong() else 1
             declaration["probe-url"] = url
             declaration["probe-interval"] = "${interval}ns"
@@ -133,7 +153,7 @@ internal object XrayNativeBalancer {
             fields(sourceSettings, setOf("costs", "expected", "baselines", "maxRTT", "tolerance"))
             val settings = linkedMapOf<String, Any>("observatory" to observerName, "selector" to selector)
             settings["expected"] = integer(sourceSettings, "expected").coerceAtLeast(0)
-            settings["max-rtt"] = "${duration(sourceSettings, "maxRTT").coerceAtLeast(0)}ns"
+            settings["max-rtt"] = "${duration(sourceSettings, "maxRTT", "$path.strategy.settings").coerceAtLeast(0)}ns"
             settings["failure-ratio"] = number(sourceSettings, "tolerance").coerceIn(0f, 1f)
             sourceSettings["baselines"]?.let { value ->
                 val list = value as? JsonArray ?: reject(); need(list.size <= 64)
@@ -157,6 +177,19 @@ internal object XrayNativeBalancer {
             balancerGroups.add(name)
             scope.balancerTargets[tag] = name
         }
+    }
+
+    // Always report a fixed schema path, never a source key, URL or parser message.
+    private inline fun <T> at(path: String, read: () -> T): T = try {
+        read()
+    } catch (_: NativeMappingRejected) {
+        throw NativeMappingRejected(path)
+    }
+
+    // Xray uses Go strings.TrimSpace for burst probes. Kotlin also strips U+001C..1F
+    // and misses U+0085, which can change whether a method or connectivity URL is accepted.
+    internal fun trimBurstField(value: String): String = value.trim {
+        it in '\t'..'\r' || it == '\u0085' || Character.isSpaceChar(it)
     }
 
     private fun validateUrl(text: String) {

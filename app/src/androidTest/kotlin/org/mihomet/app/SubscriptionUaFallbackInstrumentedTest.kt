@@ -18,6 +18,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mihomet.app.core.AppErrorCode
 import org.mihomet.app.core.AppException
+import org.mihomet.app.core.config.ConversionIssueCode
+import org.mihomet.app.core.config.ConversionReport
 import org.mihomet.app.data.db.AppDatabase
 import org.mihomet.app.data.preferences.SettingsRepository
 import org.mihomet.app.data.subs.SubscriptionRepository
@@ -199,6 +201,42 @@ class SubscriptionUaFallbackInstrumentedTest {
         assertTrue(req1.getHeader("User-Agent")!!.contains("mihomet", ignoreCase = true))
         assertTrue(req2.getHeader("User-Agent")!!.contains("mihomo", ignoreCase = true))
         assertTrue(req3.getHeader("User-Agent")!!.contains("Happ", ignoreCase = true))
+    }
+
+    @Test
+    fun remoteLeastLoadWithDnsSurvivesImportAndRefresh() = runBlocking {
+        val source = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("xray/least-load-service-dns.json").bufferedReader().use { it.readText() }
+        val url = server.url("/sub/least-load").toString()
+        // A lossy response must survive the rest of the User-Agent chain. Only the
+        // third response contains the richer profile; the alternatives are plain.
+        fun enqueuePanel(payload: String) {
+            SubscriptionRepository.UA_FALLBACK_CHAIN.indices.forEach { index ->
+                server.enqueue(MockResponse().setBody(if (index == 2) payload else plainBase64))
+            }
+        }
+        enqueuePanel(source)
+        val saved = repo.addProfile("Remote", ProfileType.REMOTE, repo.downloadAndConvert(url), url)
+        val file = File(saved.profile.filePath)
+        try {
+            val report = requireNotNull(saved.outcome.report)
+            assertEquals(3, report.importedRules)
+            assertTrue(report.issues.any { it.code == ConversionIssueCode.DNS_RESOLVER_SUBSTITUTED })
+            assertEquals(saved.outcome.yaml, file.readText())
+            assertTrue(saved.outcome.yaml.contains("blocked.invalid"))
+            enqueuePanel(source.replace("blocked.invalid", "changed.invalid"))
+            val refreshed = repo.refreshProfileWithOutcome(saved.profile).getOrThrow()
+            val row = requireNotNull(db.profileDao().getProfileById(saved.profile.id))
+            assertEquals(ProfileType.REMOTE, row.type)
+            assertEquals(url, SecretsCipher.decrypt(row.url))
+            assertEquals(report, ConversionReport.fromJson(row.conversionReport))
+            assertEquals(refreshed.outcome.yaml, file.readText())
+            assertTrue(refreshed.outcome.yaml.contains("changed.invalid"))
+            assertTrue(refreshed.outcome.yaml.contains("DST-PORT,53,"))
+            assertTrue(refreshed.outcome.yaml.contains("least-load"))
+        } finally {
+            file.delete()
+        }
     }
 
     @Test
