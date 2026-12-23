@@ -151,7 +151,7 @@ class XrayConversionRegressionTest {
     @Test fun `IPv6 and regex rules remain exact`() {
         val source = config(node(), """, "routing":{"rules":[{"ip":["2001:db8::/32"],"outboundTag":"proxy"},{"domain":["regexp:^news\\.(com|net)$"],"outboundTag":"proxy"}]}""")
         val rules = map(source)["rules"] as List<String>
-        assertTrue(rules.contains("IP-CIDR6,2001:db8::/32,proxy"))
+        assertTrue(rules.contains("IP-CIDR6,2001:db8::/32,proxy,no-resolve"))
         assertTrue(rules.contains("DOMAIN-REGEX,(?-i:^news\\.(com|net)$),proxy"))
     }
 

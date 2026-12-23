@@ -54,7 +54,7 @@ class XraySelectorVisibilityTest {
         val fallback = aliases(output).getValue("balancer:choose")
         assertFallback(output, fallback)
         val rules = (output["rules"] as List<*>).map(Any?::toString)
-        assertTrue(rules.toString(), rules.any { it.endsWith(",$fallback") })
+        assertTrue(rules.toString(), "IP-CIDR,192.0.2.0/24,$fallback,no-resolve" in rules)
         assertTrue(rules.toString(), rules.any { it.endsWith(",choose") })
     }
 

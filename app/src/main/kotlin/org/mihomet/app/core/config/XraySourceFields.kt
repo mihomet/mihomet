@@ -4,6 +4,10 @@ import kotlinx.serialization.json.*
 
 /** Audit original fields before normalization can erase malformed shapes or unsupported options. */
 internal object XraySourceFields {
+    // Compare the original JSON, not obj()/text(): malformed values must not look absent.
+    fun asIs(value: JsonElement): Boolean = value is JsonPrimitive && value.isString &&
+        (value.content.isEmpty() || value.content.lowercase() == "asis")
+
     fun safeName(key: String): String = key.takeIf { it in setOf("redirect", "domainStrategy", "userLevel", "fragment", "noises",
         "enableSessionResumption", "minVersion", "maxVersion", "cipherSuites", "masterKeyLog", "echConfigList", "echServerKeys",
         "tcpFastOpen", "tcpMptcp", "tcpKeepAliveIdle", "tcpKeepAliveInterval", "mark", "interface", "sendThrough", "finalmask",

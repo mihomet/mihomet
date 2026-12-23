@@ -5,6 +5,8 @@
 ## 1.4.1 (unreleased)
 
 ### Subscription import
+- Honor Xray's default and explicit `AsIs` when matching destination IPs.
+  An IP rule no longer requests a DNS lookup just to decide how to route a domain.
 - Group repeated conversion warnings by cause. Expand a group to see the exact
   fields and rule numbers. Saved reports and diagnostic exports retain all occurrences.
 - Fix rejection of Xray subscriptions that combine a burst `leastLoad` balancer

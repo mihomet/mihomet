@@ -20,12 +20,36 @@ internal object XrayRouting {
         }
     }
 
-    fun convert(rule: JsonObject, target: String): String? {
+    // Only a top-level leaf has a target, and it goes BEFORE any rule parameters.
+    private data class Predicate(val body: String, val noResolve: Boolean = false) {
+        fun render(target: String? = null) = buildString {
+            append(body)
+            if (target != null) append(",$target")
+            if (noResolve) append(",no-resolve")
+        }
+    }
+
+    private fun combine(operator: String, parts: List<Predicate>) = if (parts.size == 1) parts.single()
+        else Predicate(parts.joinToString(",", "$operator,(", ")") { "(${it.render()})" })
+
+    private fun predicate(field: String, value: String, asIs: Boolean): Predicate? {
+        val body = term(field, value) ?: return null
+        if (field != "ip" || !asIs) return Predicate(body)
+        if (!value.startsWith("geoip:!")) return Predicate(body, noResolve = true)
+
+        // Xray AnyMatch(empty) is false even for an inverted region. A bare NOT
+        // would instead match every unresolved domain. The region is validated by ipTerm.
+        val knownIp = "OR,((IP-CIDR,0.0.0.0/0,no-resolve),(IP-CIDR6,::/0,no-resolve))"
+        val excluded = "GEOIP,${value.removePrefix("geoip:!")},no-resolve"
+        return Predicate("AND,(($knownIp),(NOT,(($excluded))))")
+    }
+
+    fun convert(rule: JsonObject, target: String, asIs: Boolean): String? {
         if ((rule["type"] as? JsonPrimitive)?.contentOrNull.let { it != null && it != "field" }) return null
         // domainMatcher changes how domain conditions are interpreted; importing
         // them without an equivalent Mihomo matcher would broaden the rule.
         if ("domainMatcher" in rule) return null
-        val clauses = mutableListOf<String>()
+        val clauses = mutableListOf<Predicate>()
         var ignoredEmptyList = false
         for ((field, value) in rule) {
             // Xray adds no matcher for [], but [""] still installs a matcher that never succeeds.
@@ -39,12 +63,11 @@ internal object XrayRouting {
                 listOf(value.content)
             } else strings(value)?.ifEmpty { return null } ?: return null
             val terms = values.flatMap { if (field in setOf("port", "sourcePort", "network")) it.split(',') else listOf(it) }
-                .map { term(field, it.trim()) ?: return null }
-            clauses.add(if (terms.size == 1) terms.first() else "OR,(${terms.joinToString(",") { "($it)" }})")
+                .map { predicate(field, it.trim(), asIs) ?: return null }
+            clauses.add(combine("OR", terms))
         }
         if (clauses.isEmpty()) return if (ignoredEmptyList) null else "MATCH,$target"
-        return if (clauses.size == 1) "${clauses.first()},$target"
-        else "AND,(${clauses.joinToString(",") { "($it)" }}),$target"
+        return combine("AND", clauses).render(target)
     }
 
     private fun strings(value: JsonElement): List<String>? = when (value) {

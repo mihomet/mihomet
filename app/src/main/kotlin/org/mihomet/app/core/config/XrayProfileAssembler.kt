@@ -70,14 +70,16 @@ internal object XrayProfileAssembler {
         val rules = linkedSetOf<String>()
         for (scope in model.scopes) {
             if (scope !== routingScope && scope.item.obj("routing").array("rules").isNotEmpty()) continue
-            val sourceRules = scope.item.obj("routing").array("rules")
+            val routing = scope.item.obj("routing")
+            val sourceRules = routing.array("rules")
+            val asIs = routing["domainStrategy"]?.let(XraySourceFields::asIs) ?: true
             sourceRules.forEachIndexed { index, element ->
                 val path = "configs[${scope.index}].routing.rules[$index]"
                 val rule = element as? JsonObject
                 val balancer = rule?.text("balancerTag")?.takeIf { it.isNotBlank() }
                 val outbound = rule?.text("outboundTag")?.takeIf { it.isNotBlank() }
                 val dnsIndex = scope.dnsOutbounds[outbound]
-                if (dnsIndex != null && outbound != null && rule != null) {
+                if (dnsIndex != null && outbound != null) {
                     if (balancer != null) throw NativeMappingRejected(path)
                     val name = dnsTargets.getOrPut(outbound) {
                         val policyPath = dnsPolicyPath(scope, dnsIndex)
@@ -86,7 +88,7 @@ internal object XrayProfileAssembler {
                             nodes[it] = linkedMapOf("name" to it, "type" to "dns")
                         }
                     }
-                    val translated = XrayRouting.convert(rule, name) ?: throw NativeMappingRejected(XrayRouting.unsupportedPath(rule, path))
+                    val translated = XrayRouting.convert(rule, name, asIs) ?: throw NativeMappingRejected(XrayRouting.unsupportedPath(rule, path))
                     if ("ruleTag" in rule) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.ruleTag")
                     rules.add(translated)
                     importedRules++
@@ -104,7 +106,7 @@ internal object XrayProfileAssembler {
                         (balancer == null && outbound in scope.rejectedProofTags)
                     )
                 if (rule != null && lostTarget) {
-                    val guard = XrayRouting.convert(rule, "REJECT") ?: throw NativeMappingRejected(path)
+                    val guard = XrayRouting.convert(rule, "REJECT", asIs) ?: throw NativeMappingRejected(path)
                     rules.add(guard)
                     issue(ConversionIssueCode.BLOCKED_RULE, path)
                     return@forEachIndexed
@@ -115,13 +117,12 @@ internal object XrayProfileAssembler {
                     for (field in listOf("ruleTag", "domainMatcher")) {
                         if (field in rule) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.$field")
                     }
-                    val translated = XrayRouting.convert(rule, target)
+                    val translated = XrayRouting.convert(rule, target, asIs)
                     if (translated == null) issue(ConversionIssueCode.UNSUPPORTED_RULE, XrayRouting.unsupportedPath(rule, path))
                     else { rules.add(translated); importedRules++ }
                 }
             }
-            val routing = scope.item.obj("routing")
-            if (routing.text("domainStrategy").let { it.isNotEmpty() && it != "AsIs" }) {
+            if (!asIs || ("script" in routing && "domainStrategy" in routing)) {
                 issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${scope.index}].routing.domainStrategy")
             }
             if (scope.item["dns"] != null) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${scope.index}].dns")

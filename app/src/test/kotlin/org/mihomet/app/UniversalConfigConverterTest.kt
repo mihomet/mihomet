@@ -144,9 +144,9 @@ class UniversalConfigConverterTest {
 
         // Rules check
         val rules = parsed["rules"] as List<String>
-        assertTrue(rules.any { it.contains("GEOIP,private,DIRECT") })
+        assertTrue("GEOIP,private,DIRECT,no-resolve" in rules)
         assertTrue(rules.any { it.contains("DOMAIN-SUFFIX,google.com") && it.contains("DOMAIN-REGEX,(?-i:.*\\.ru$)") && it.endsWith(",DIRECT") })
-        assertTrue(rules.any { it == "IP-CIDR,91.108.4.0/22,🚀 Dynamic Best Server" })
+        assertTrue("IP-CIDR,91.108.4.0/22,🚀 Dynamic Best Server,no-resolve" in rules)
         assertTrue(rules.any { it.contains("MATCH,PROXY") })
     }
 
