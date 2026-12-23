@@ -12,6 +12,30 @@ internal object XrayTlsOptionsMapper {
     private val protocolsWithVerification = setOf("vless", "vmess", "trojan", "http", "socks")
     private val protocolsWithFingerprint = setOf("vless", "vmess", "trojan")
     private val sniProtocols = setOf("trojan", "hysteria", "hysteria2", "tuic", "http", "socks")
+    private val tlsKeys = setOf("serverName", "allowInsecure", "alpn", "fingerprint", "certificates") + XrayTlsVerification.mappedKeys
+    private val realityKeys = setOf("publicKey", "password", "shortId", "serverName", "fingerprint", "show", "mldsa65Verify")
+
+    fun auditTls(tls: JsonObject, stream: JsonObject, path: String, omitted: (String) -> Unit) {
+        for ((key, value) in tls) {
+            if (key in tlsKeys) continue
+            // Only the real TLS block has this default, not the legacy XTLS fallback.
+            if (key == "enableSessionResumption" && value == JsonPrimitive(false) &&
+                stream.text("security") == "tls" && "xtlsSettings" !in stream) continue
+            omitted("$path.tlsSettings.${XraySourceFields.safeName(key)}")
+        }
+    }
+
+    fun auditReality(reality: JsonObject, path: String, omitted: (String) -> Unit) {
+        for ((key, value) in reality) {
+            if (key in realityKeys) continue
+            if (key == "spiderX") {
+                // The client starts at / when omitted. Do not discard a custom path or query.
+                if ("target" !in reality && "dest" !in reality &&
+                    (value == JsonPrimitive("") || value == JsonPrimitive("/"))) continue
+                omitted("$path.realitySettings.spiderX")
+            } else omitted("$path.realitySettings.${XraySourceFields.safeName(key)}")
+        }
+    }
 
     fun realityOptions(reality: JsonObject, path: String = "streamSettings"): Map<String, Any> {
         val base = ConverterSupport.realityOptions(
@@ -55,10 +79,7 @@ internal object XrayTlsOptionsMapper {
             proxy["servername"] = reality.text("serverName").ifBlank { proxy["server"].toString() }
             proxy["reality-opts"] = realityOptions(reality)
             proxy["client-fingerprint"] = reality.text("fingerprint").ifBlank { "chrome" }
-            if (reality.text("spiderX").isNotBlank()) omitted("streamSettings.realitySettings.spiderX")
-            reality.keys.filterNot {
-                it in setOf("publicKey", "password", "shortId", "serverName", "fingerprint", "show", "spiderX", "mldsa65Verify")
-            }.forEach { omitted("streamSettings.realitySettings.${XraySourceFields.safeName(it)}") }
+            auditReality(reality, "streamSettings", omitted)
         }
         if (security == "tls") {
             proxy["tls"] = true
@@ -90,11 +111,7 @@ internal object XrayTlsOptionsMapper {
         if (security == "reality" && protocol !in setOf("vless", "vmess", "trojan")) {
             throw IllegalArgumentException("Reality is unsupported for this protocol")
         }
-        if (tls.isNotEmpty()) {
-            tls.keys.filterNot {
-                it in setOf("serverName", "allowInsecure", "alpn", "fingerprint", "certificates") + XrayTlsVerification.mappedKeys
-            }.forEach { omitted("streamSettings.tlsSettings.${XraySourceFields.safeName(it)}") }
-        }
+        auditTls(tls, stream, "streamSettings", omitted)
         if (security == "xtls") omitted("streamSettings.security")
     }
 }

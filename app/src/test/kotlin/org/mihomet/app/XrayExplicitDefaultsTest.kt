@@ -1,0 +1,275 @@
+package org.mihomet.app
+
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.mihomet.app.core.config.*
+import org.mihomet.app.ui.screens.profiles.anonymizeDiagnosticSource
+import org.yaml.snakeyaml.Yaml
+
+class XrayExplicitDefaultsTest {
+    private val edge = "configs[0].outbounds[0].settings[0]"
+    private val direct = "configs[0].outbounds[1]"
+    private val route = "configs[0].routing"
+    private val downloadPath = "$edge.streamSettings.xhttpSettings.downloadSettings"
+    private val publicKey = "A".repeat(43)
+
+    private fun config(
+        stream: String = "", mux: String = "", freedom: String = "", routing: String = "",
+        condition: String = """"domain":["full:synthetic.invalid"]""", extra: String = ""
+    ) = """{
+        "outbounds":[
+            {"tag":"edge","protocol":"vless","settings":{"address":"edge.invalid","port":443,
+                "id":"11111111-2222-4333-8444-555555555555"},"streamSettings":{$stream}$mux},
+            {"tag":"local","protocol":"freedom","settings":{$freedom}}
+        ],"routing":{${routing}"rules":[{$condition,"outboundTag":"local"}]}$extra
+    }"""
+
+    private fun tls(fields: String = "") = """"security":"tls","tlsSettings":{$fields}"""
+    private fun reality(fields: String = "") =
+        """"security":"reality","realitySettings":{"publicKey":"$publicKey","serverName":"sni.invalid"$fields}"""
+    private fun download(stream: String) = """"network":"xhttp","xhttpSettings":{"downloadSettings":{
+        "network":"xhttp","address":"down.invalid","port":443,$stream}}"""
+    private fun convert(source: String) = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
+
+    private fun imported(source: String): ConversionOutcome {
+        val result = convert(source)
+        val report = requireNotNull(result.report)
+        assertEquals(report.toJson(), listOf(1, 1, 0, 1, 1), listOf(report.sourceNodes, report.importedNodes,
+            report.duplicateNodes, report.sourceRules, report.importedRules))
+        assertEquals(report.issues.map { ConversionWarning.XrayLoss(it) }, result.warnings)
+        assertFalse(report.toJson().contains("PRIVATE"))
+        val yaml = Yaml().load<Map<String, Any>>(result.yaml)
+        assertEquals(1, (yaml["proxies"] as List<*>).size)
+        assertEquals(2, (yaml["rules"] as List<*>).size) // explicit rule and fallback
+        return result
+    }
+
+    private fun sameAsOmitted(baseline: String, explicit: String) {
+        val expected = imported(baseline)
+        assertTrue(expected.warnings.toString(), expected.warnings.isEmpty())
+        assertEquals(expected, imported(explicit))
+    }
+
+    private fun losses(source: String, vararg paths: String) {
+        val report = requireNotNull(imported(source).report)
+        assertEquals(paths.map { ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, it) }.toSet(), report.issues.toSet())
+    }
+
+    @Test fun `AsIs follows ASCII case folding without accepting lookalikes or coerced JSON`() {
+        for (value in listOf("AsIs", "asis", "ASIS", "aSiS", "")) {
+            val field = """"domainStrategy":"$value""""
+            sameAsOmitted(config(), config(freedom = field, routing = "$field,"))
+        }
+        for (value in listOf("null", "{}", "[]", "false", "0", "\" AsIs\"", "\"ASıS\"", "\"PRIVATE\"", "\"UseIP\"", "\"IPIfNonMatch\"", "\"IPOnDemand\"")) {
+            val field = """"domainStrategy":$value"""
+            losses(config(freedom = field, routing = "$field,"), "$direct.settings.domainStrategy", "$route.domainStrategy")
+        }
+    }
+
+    @Test fun `AsIs preserves IP rules without resolving and still reports DNS and freedom overrides`() {
+        val field = """"domainStrategy":"asis""""
+        for (ip in listOf("192.0.2.1", "geoip:private")) {
+            val condition = """"ip":["$ip"]"""
+            val explicit = config(routing = "$field,", condition = condition)
+            sameAsOmitted(config(condition = condition), explicit)
+            assertTrue(imported(explicit).yaml.contains(",no-resolve"))
+        }
+        val src = """"source":["192.0.2.1"]"""
+        sameAsOmitted(config(condition = src), config(routing = "$field,", condition = src))
+        losses(config(freedom = """$field,"targetStrategy":"ForceIPv4","fragment":{}""", routing = "$field,",
+            extra = ""","dns":{"servers":["PRIVATE"]}"""), "$direct.settings.unmapped", "$direct.settings.fragment", "configs[0].dns")
+    }
+
+    @Test fun `malformed routing cannot turn into an apparently empty set of rules`() {
+        val source = config(routing = """"domainStrategy":"AsIs",""")
+        val routing = Json.parseToJsonElement(source).jsonObject.getValue("routing").jsonObject
+        for (bad in listOf("null", "false", "{}", "\"PRIVATE\"")) {
+            val result = convert(source.replace(routing.getValue("rules").toString(), bad))
+            val report = requireNotNull(result.report)
+            assertEquals(1, report.importedNodes)
+            assertEquals(0, report.importedRules)
+            assertTrue(report.issues.contains(ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "$route.domainStrategy")))
+        }
+    }
+
+    @Test fun `only empty mask lists and literal TLS false disappear on either stream`() {
+        for (mask in listOf("{}", """{"tcp":[]}""", """{"udp":[],"tcp":[]}""")) {
+            val stream = tls(""""enableSessionResumption":false""") + ""","finalmask":$mask"""
+            sameAsOmitted(config(tls()), config(stream))
+            sameAsOmitted(config(download(tls())), config(download(stream)))
+        }
+    }
+
+    @Test fun `active masks quic parameters and malformed containers are never treated as empty`() {
+        for (mask in listOf("null", "[]", "false", "\"\"", """{"tcp":null}""", """{"udp":{}}""", """{"quicParams":{}}""",
+            """{"tcp":[],"PRIVATE":[]}""", """{"udp":[{"type":"noise"}]}""")) {
+            val stream = """"finalmask":$mask"""
+            losses(config(stream), "$edge.streamSettings.finalmask")
+            losses(config(download(stream)), "$downloadPath.finalmask")
+        }
+    }
+
+    @Test fun `resumption true malformed false and unsupported TLS settings remain visible`() {
+        for (value in listOf("true", "\"false\"", "0", "null", "[]", "{}", "\"PRIVATE\"")) {
+            val stream = tls(""""enableSessionResumption":$value""")
+            losses(config(stream), "$edge.streamSettings.tlsSettings.enableSessionResumption")
+            losses(config(download(stream)), "$downloadPath.tlsSettings.enableSessionResumption")
+        }
+        val off = """"enableSessionResumption":false"""
+        losses(config(""""security":"tls","xtlsSettings":{$off}"""), "$edge.streamSettings.tlsSettings.enableSessionResumption")
+        losses(config(tls("""$off,"minVersion":"1.3","PRIVATE":true""")),
+            "$edge.streamSettings.tlsSettings.minVersion", "$edge.streamSettings.tlsSettings.unmapped")
+        val unsafe = tls("""$off,"disableSystemRoot":true""")
+        for (stream in listOf(unsafe, download(unsafe))) {
+            val result = convert(config(stream))
+            assertEquals("", result.yaml)
+            assertTrue(result.warnings.isNotEmpty())
+        }
+    }
+
+    @Test fun `REALITY client root path alone is the default and proof checks are not bypassed`() {
+        for (value in listOf("", "/")) {
+            val stream = reality(""","spiderX":"$value"""")
+            sameAsOmitted(config(reality()), config(stream))
+            sameAsOmitted(config(download(reality())), config(download(stream)))
+        }
+        for (value in listOf("null", "false", "{}", "[]", "\" \"", "\"/PRIVATE\"", "\"/?p=1\"", "\"//\"")) {
+            val stream = reality(""","spiderX":$value""")
+            losses(config(stream), "$edge.streamSettings.realitySettings.spiderX")
+            losses(config(download(stream)), "$downloadPath.realitySettings.spiderX")
+        }
+        val badProof = reality(""","spiderX":"/","mldsa65Verify":"PRIVATE"""")
+        for (stream in listOf(badProof, download(badProof))) {
+            val result = convert(config(stream))
+            assertEquals("", result.yaml)
+            assertTrue(requireNotNull(result.report).issues.any { it.path.endsWith("mldsa65Verify") })
+        }
+    }
+
+    @Test fun `disabled mux still requires typed int16 values and a known UDP policy`() {
+        fun source(value: String) = config(mux = ""","mux":$value""")
+        for (mux in listOf("{}", """{"enabled":false}""", """{"concurrency":8}""",
+            """{"enabled":false,"concurrency":-1,"xudpConcurrency":16,"xudpProxyUDP443":"reject"}""")) {
+            sameAsOmitted(config(), source(mux))
+        }
+        for (mux in listOf("false", "null", "[]", """{"enabled":"false"}""", """{"enabled":null}""",
+            """{"enabled":false,"PRIVATE":true}""", """{"concurrency":"8"}""", """{"concurrency":1.5}""",
+            """{"xudpConcurrency":32768}""", """{"xudpProxyUDP443":"PRIVATE"}""")) {
+            val issues = requireNotNull(imported(source(mux)).report).issues
+            assertTrue(mux, issues.any { it.code == ConversionIssueCode.UNSUPPORTED_FIELD && it.path.startsWith("$edge.mux") })
+        }
+        val enabled = imported(source("""{"enabled":true,"concurrency":-1,"xudpConcurrency":-1}"""))
+        assertTrue(requireNotNull(enabled.report).issues.contains(ConversionIssue(ConversionIssueCode.MUX_UNSUPPORTED, "$edge.mux")))
+        assertFalse(enabled.yaml.contains("smux"))
+    }
+
+    @Test fun `service outbounds cannot silently discard active or invalid mux`() {
+        fun service(mux: String) = config().replace("\"protocol\":\"freedom\"", "\"protocol\":\"freedom\",\"mux\":$mux")
+        sameAsOmitted(config(), service("""{"enabled":false,"xudpProxyUDP443":"skip"}"""))
+        losses(service("""{"enabled":"false","concurrency":-32769,"PRIVATE":123}"""),
+            "$direct.mux.enabled", "$direct.mux.concurrency", "$direct.mux.unmapped")
+        val report = requireNotNull(imported(service("""{"enabled":true}""")).report)
+        assertEquals(listOf(ConversionIssue(ConversionIssueCode.MUX_UNSUPPORTED, "$direct.mux")), report.issues)
+    }
+
+    @Test fun `anonymized active and malformed options still produce the same losses`() {
+        val active = config(tls(""""enableSessionResumption":true""") + ""","finalmask":{"tcp":[{"type":"PRIVATE"}]}""",
+            mux = ""","mux":{"enabled":true,"concurrency":19371}""",
+            freedom = """"domainStrategy":"UseIP"""", routing = """"domainStrategy":"IPOnDemand",""")
+        val invalid = config(download(tls(""""enableSessionResumption":"false"""") + ""","finalmask":[]"""),
+            mux = ""","mux":{"enabled":"false","xudpConcurrency":"19371","xudpProxyUDP443":"PRIVATE"}""",
+            freedom = """"domainStrategy":null""", routing = """"domainStrategy":{},""")
+        val custom = config(download(reality(""","spiderX":"/PRIVATE?c=19371"""")))
+        for (original in listOf(active, invalid, custom)) {
+            val safe = requireNotNull(anonymizeDiagnosticSource(original))
+            for (secret in listOf("PRIVATE", "19371", "edge.invalid", "down.invalid", "sni.invalid", publicKey)) {
+                assertFalse(safe.contains(secret))
+            }
+            val expected = imported(original).warnings
+            assertTrue(expected.isNotEmpty())
+            assertEquals(expected, imported(safe).warnings)
+        }
+    }
+
+    @Test fun `bare outbound and outbound array preserve the same losses without a synthetic wrapper`() {
+        for (enabled in listOf(false, true)) {
+            val stream = tls(""""enableSessionResumption":$enabled""") + """, "finalmask":{"udp":[]}"""
+            val mux = """, "mux":{"enabled":$enabled,"concurrency":19371}"""
+            val source = config(stream, mux, freedom = """"domainStrategy":"AsIs"""")
+            val outbounds = Json.parseToJsonElement(source).jsonObject.getValue("outbounds").jsonArray
+            for (root in listOf(outbounds.first(), outbounds)) {
+                val original = convert(root.toString())
+                assertEquals(1, requireNotNull(original.report).importedNodes)
+                assertEquals(if (enabled) 2 else 0, original.warnings.size)
+                val safe = requireNotNull(anonymizeDiagnosticSource(root.toString()))
+                for (secret in listOf("19371", "edge.invalid", "11111111-2222")) assertFalse(safe.contains(secret))
+                assertEquals(root is JsonArray, Json.parseToJsonElement(safe) is JsonArray)
+                assertEquals(original.report, convert(safe).report)
+            }
+        }
+    }
+
+    @Test fun `diagnostic defaults are not copied from headers or malformed containers`() {
+        val fake = """{"finalmask":{"tcp":[]},"enableSessionResumption":true,"spiderX":"/","mux":{"enabled":false}}"""
+        val source = config(""""network":"ws","wsSettings":{"headers":$fake},"tlsSettings":[$fake],"realitySettings":[$fake]""")
+        val safe = requireNotNull(anonymizeDiagnosticSource(source))
+        for (name in listOf("finalmask", "enableSessionResumption", "spiderX", "mux")) assertFalse(safe.contains(name))
+        val unrelated = config(""""network":"xhttp","xhttpSettings":{"extra":{"enabled":true,"protocol":"vmess","PRIVATE":19371}}""")
+        val copy = requireNotNull(anonymizeDiagnosticSource(unrelated))
+        for (value in listOf("true", "vmess", "PRIVATE", "19371")) assertFalse(copy.contains(value))
+    }
+
+    @Test fun `XHTTP extra carries the independent download stream through diagnostics`() {
+        for (transport in listOf("xhttp", "splithttp")) {
+            fun viaExtra(stream: String) = config(""""network":"$transport","${transport}Settings":{"extra":{
+                "downloadSettings":{"network":"xhttp","address":"down.invalid","port":443,$stream}}}""")
+            val inert = viaExtra(tls(""""enableSessionResumption":false""") + """, "finalmask":{"udp":[]}""")
+            sameAsOmitted(viaExtra(tls()), inert)
+            val enabled = viaExtra(tls(""""enableSessionResumption":true""") + """, "finalmask":{"PRIVATE":[]}""")
+            losses(enabled, "$downloadPath.tlsSettings.enableSessionResumption", "$downloadPath.finalmask")
+            val custom = viaExtra(reality(""", "spiderX":"/PRIVATE?c=19371""""))
+            losses(custom, "$downloadPath.realitySettings.spiderX")
+            for (source in listOf(inert, enabled, custom)) {
+                val safe = requireNotNull(anonymizeDiagnosticSource(source))
+                for (secret in listOf("PRIVATE", "19371", "down.invalid", publicKey)) assertFalse(safe.contains(secret))
+                assertEquals(imported(source).warnings, imported(safe).warnings)
+            }
+        }
+    }
+
+    @Test fun `routing scripts and server REALITY fields preclude default suppression`() {
+        val scripted = config(routing = """"domainStrategy":"AsIs","script":"PRIVATE",""")
+        losses(scripted, "$route.domainStrategy")
+        val sources = listOf("dest", "target").map { key ->
+            val source = config(reality(""", "$key":"PRIVATE", "spiderX":"/""""))
+            losses(source, "$edge.streamSettings.realitySettings.spiderX", "$edge.streamSettings.realitySettings.unmapped")
+            source
+        }
+        for (source in sources + scripted) {
+            val safe = requireNotNull(anonymizeDiagnosticSource(source))
+            assertFalse(safe.contains("PRIVATE"))
+            assertEquals(imported(source).warnings, imported(safe).warnings)
+        }
+    }
+
+    @Test fun `diagnostics preserve only schema scoped inert shapes without provider keys paths or numbers`() {
+        val stream = tls(""""enableSessionResumption":false""") + ""","finalmask":{"tcp":[],"udp":[]}"""
+        val source = config(stream, mux = ""","mux":{"enabled":false,"concurrency":19371}""",
+            freedom = """"domainStrategy":"AsIs"""", routing = """"domainStrategy":"ASIS",""")
+        val safe = requireNotNull(anonymizeDiagnosticSource(source))
+        assertFalse(safe.contains("19371"))
+        val ob = Json.parseToJsonElement(safe).jsonObject.getValue("outbounds").jsonArray.first().jsonObject
+        val options = ob.getValue("streamSettings").jsonObject
+        assertEquals(JsonPrimitive(false), options.getValue("tlsSettings").jsonObject["enableSessionResumption"])
+        assertEquals(JsonArray(emptyList()), options.getValue("finalmask").jsonObject["tcp"])
+        assertTrue(imported(safe).warnings.isEmpty())
+
+        val secret = config(reality(""","spiderX":"/PRIVATE?c=19371"""") +
+            ""","finalmask":{"PRIVATE":[{"type":"PRIVATE"}]}""", mux = ""","mux":{"PRIVATE":19371}""")
+        val redacted = requireNotNull(anonymizeDiagnosticSource(secret))
+        for (value in listOf("PRIVATE", "19371", publicKey, "sni.invalid", "edge.invalid")) assertFalse(redacted.contains(value))
+        assertNotEquals(JsonPrimitive("/"), Json.parseToJsonElement(redacted).jsonObject.getValue("outbounds").jsonArray.first()
+            .jsonObject.getValue("streamSettings").jsonObject.getValue("realitySettings").jsonObject.getValue("spiderX"))
+    }
+}

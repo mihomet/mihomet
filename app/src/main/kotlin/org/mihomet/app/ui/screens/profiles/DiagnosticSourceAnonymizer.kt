@@ -19,6 +19,7 @@ import org.mihomet.app.core.config.UriLinkSupport
 import org.mihomet.app.core.config.UriShadowsocksParser
 import org.mihomet.app.core.config.WireGuardConfParser
 import org.mihomet.app.core.config.XrayNativeBalancer
+import org.mihomet.app.core.config.XraySourceFields
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
@@ -35,8 +36,12 @@ internal fun anonymizeDiagnosticSource(source: String): String? = runCatching {
     val root = readDiagnosticSource(payload) ?: return null
     if (root !is JsonObject && root !is JsonArray) return null
 
-    val redactor = DiagnosticSourceRedactor(root)
-    diagnosticSourceJson.encodeToString(JsonElement.serializer(), redactor.redact(root))
+    // XrayInputReader also accepts an outbound or a flat list of outbounds as the document.
+    // Use the same schema path without wrapping the submitted source or promoting nested lists.
+    fun isOutbound(item: JsonElement) = item is JsonObject && (item["protocol"] as? JsonPrimitive)?.isString == true
+    val bare = isOutbound(root) || root is JsonArray && root.all(::isOutbound)
+    val copy = DiagnosticSourceRedactor(root).redact(root, path = if (bare) "outbounds" else "")
+    diagnosticSourceJson.encodeToString(JsonElement.serializer(), copy)
 }.getOrNull()
 
 private fun readDiagnosticSource(source: String): JsonElement? {
@@ -291,6 +296,10 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                 }
             } else null
             value.forEach { (childKey, child) ->
+                if (schemaContext) xrayOption(path, sourceProtocol, childKey, child)?.let {
+                    put(childKey, it)
+                    return@forEach
+                }
                 if (path == "requiredcapabilities" && childKey == "id" && child is JsonPrimitive) {
                     val id = child.content.takeIf { it in org.mihomet.app.core.capabilities.CoreCapabilities.supported }
                     put(childKey, JsonPrimitive(id ?: "[unsupported capability omitted]"))
@@ -364,9 +373,45 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     // Array traversal keeps the parent path. Only a single list of configs, balancers or groups is a schema context.
     private fun validContainer(path: String, child: JsonElement): Boolean = when (path) {
         "outbounds", "routing/balancers", "proxygroups" -> child is JsonArray
+        in xrayObjectPaths -> child is JsonObject
         "routing", "routing/balancers/strategy", "routing/balancers/strategy/settings",
         "xrayobservatories", "xrayobservatories/declaration", "proxygroups/leastload" -> child is JsonObject
         else -> true
+    }
+
+    // Never promote these keys to the global schema (headers, arbitrary metadata, etc.).
+    // Preserve exact defaults, not private paths, mask contents or provider-specific numbers.
+    private fun xrayOption(path: String, protocol: String, key: String, value: JsonElement): JsonElement? = when {
+        key == "domainStrategy" && (path == "routing" || path == "outbounds/settings" && protocol == "freedom") ->
+            if (XraySourceFields.asIs(value)) JsonPrimitive("AsIs") else redactedValue
+        key == "script" && path == "routing" -> redactedValue
+        (key == "dest" || key == "target") && path in xrayReality -> redactedValue
+        // Only the download stream in XHTTP extra is a schema context, not its arbitrary siblings.
+        key == "extra" && path in xrayTransports && value is JsonObject -> buildJsonObject {
+            for ((name, child) in value) {
+                if (name == "downloadSettings" && child is JsonObject) {
+                    put(name, redact(child, name, path = "$path/extra/downloadsettings", protocol = protocol))
+                } else {
+                    put(if (name == "downloadSettings") name else field(name), redactedValue)
+                }
+            }
+        }
+        key == "finalmask" && path in xrayStreams -> if (XraySourceFields.emptyMask(value)) value else redactedValue
+        key == "enableSessionResumption" && path in xrayTls ->
+            if (value == JsonPrimitive(true) || value == JsonPrimitive(false)) value else redactedValue
+        key == "spiderX" && path in xrayReality ->
+            if (value == JsonPrimitive("") || value == JsonPrimitive("/")) value else redactedValue
+        key == "mux" && path == "outbounds" -> if (value !is JsonObject) redactedValue else buildJsonObject {
+            for ((name, option) in value) {
+                when (name) {
+                    "enabled" -> put(name, if (option == JsonPrimitive(true) || option == JsonPrimitive(false)) option else redactedValue)
+                    "concurrency", "xudpConcurrency" -> put(name, if (XraySourceFields.muxInteger(option)) JsonPrimitive(0) else redactedValue)
+                    "xudpProxyUDP443" -> put(name, if (XraySourceFields.muxPolicy(option)) option else redactedValue)
+                    else -> put(field(name), redactedValue)
+                }
+            }
+        }
+        else -> null
     }
 
     // DNS policies can contain private upstreams, domains and arbitrary subtrees. Report only
@@ -672,6 +717,13 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
         val redactedValue = JsonPrimitive("[redacted]")
         val invalidDuration = JsonPrimitive("[invalid duration omitted]")
         val configLists = setOf("", "outbounds", "routing/balancers", "proxygroups")
+        val xrayTransports = setOf("outbounds/streamsettings/xhttpsettings", "outbounds/streamsettings/splithttpsettings")
+        val xrayStreams = setOf("outbounds/streamsettings") + xrayTransports.flatMap {
+            listOf("$it/downloadsettings", "$it/extra/downloadsettings")
+        }
+        val xrayTls = xrayStreams.map { "$it/tlssettings" }.toSet()
+        val xrayReality = xrayStreams.map { "$it/realitysettings" }.toSet()
+        val xrayObjectPaths = xrayTransports + xrayStreams + xrayTls + xrayReality + "outbounds/settings"
         val basicKeys = setOf("subjectSelector", "probeURL", "probeInterval", "enableConcurrency")
         val burstKeys = setOf("subjectSelector", "pingConfig")
         val pingKeys = setOf("destination", "connectivity", "interval", "sampling", "timeout", "httpMethod")
@@ -692,7 +744,7 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
         val schemaKeys = """
             required-capabilities revision xray-observatories subject-map scope entries proxy subject-selector max-nodes
             least-load fallback observatory selector max-rtt failure-ratio probe-url probe-interval enable-concurrency ping-config http-method
-            outbounds inbounds routing route rules balancers strategy settings streamSettings proxySettings mux
+            outbounds inbounds routing route rules balancers strategy settings streamSettings proxySettings
             tag tags outbound outboundTag balancerTag inboundTag ruleTag detour fallbackTag default final selector subjectSelector
             observatory burstObservatory pingConfig probeURL probeInterval destination interval timeout sampling connectivity
             type protocol network net security securityType encryption flow packetEncoding method cipher id uuid user username pass password

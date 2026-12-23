@@ -17,8 +17,10 @@ internal object XrayStreamOptionsMapper {
         stream: JsonObject,
         omitted: (String) -> Unit
     ) {
-        stream.keys.filterNot { it in knownStreamFields }
-            .forEach { omitted("streamSettings.${XraySourceFields.safeName(it)}") }
+        for ((key, value) in stream) {
+            if (key in knownStreamFields || key == "finalmask" && XraySourceFields.emptyMask(value)) continue
+            omitted("streamSettings.${XraySourceFields.safeName(key)}")
+        }
         XrayTlsOptionsMapper.apply(proxy, protocol, stream, omitted)
         XraySocketOptions.apply(proxy, stream.obj("sockopt"), omitted)
 

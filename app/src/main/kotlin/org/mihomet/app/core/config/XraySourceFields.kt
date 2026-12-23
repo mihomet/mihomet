@@ -8,6 +8,45 @@ internal object XraySourceFields {
     fun asIs(value: JsonElement): Boolean = value is JsonPrimitive && value.isString &&
         (value.content.isEmpty() || value.content.lowercase() == "asis")
 
+    // Every mask is built separately; even an empty quicParams object triggers a build.
+    fun emptyMask(value: JsonElement): Boolean = value is JsonObject && value.all { (key, masks) ->
+        (key == "tcp" || key == "udp") && masks is JsonArray && masks.isEmpty()
+    }
+
+    fun muxInteger(value: JsonElement): Boolean = value is JsonPrimitive && !value.isString &&
+        value.content.toShortOrNull() != null && value.content.matches(jsonInteger)
+
+    private val jsonInteger = Regex("-?(?:0|[1-9][0-9]*)")
+    private val udp443Policies = setOf("", "allow", "reject", "skip")
+
+    fun muxPolicy(value: JsonElement): Boolean =
+        value is JsonPrimitive && value.isString && value.content in udp443Policies
+
+    // Xray builds the configuration even when disabled. Only enabled mux creates managers
+    // or changes UDP/443 handling, and Mihomo smux is not a compatible implementation.
+    fun auditMux(value: JsonElement, path: String, issue: (ConversionIssueCode, String) -> Unit) {
+        if (value !is JsonObject) {
+            issue(ConversionIssueCode.UNSUPPORTED_FIELD, path)
+            return
+        }
+        for ((key, setting) in value) {
+            val field = when (key) {
+                "enabled" -> when (setting) {
+                    JsonPrimitive(false) -> continue
+                    JsonPrimitive(true) -> {
+                        issue(ConversionIssueCode.MUX_UNSUPPORTED, path)
+                        continue
+                    }
+                    else -> key
+                }
+                "concurrency", "xudpConcurrency" -> if (muxInteger(setting)) continue else key
+                "xudpProxyUDP443" -> if (muxPolicy(setting)) continue else key
+                else -> "unmapped"
+            }
+            issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.$field")
+        }
+    }
+
     fun safeName(key: String): String = key.takeIf { it in setOf("redirect", "domainStrategy", "userLevel", "fragment", "noises",
         "enableSessionResumption", "minVersion", "maxVersion", "cipherSuites", "masterKeyLog", "echConfigList", "echServerKeys",
         "tcpFastOpen", "tcpMptcp", "tcpKeepAliveIdle", "tcpKeepAliveInterval", "mark", "interface", "sendThrough", "finalmask",

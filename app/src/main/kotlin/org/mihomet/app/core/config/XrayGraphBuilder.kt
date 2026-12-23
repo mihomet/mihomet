@@ -82,6 +82,9 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
                 return@forEachIndexed
             }
             val tag = ob.text("tag")
+            if (ob.text("protocol").lowercase() in xrayServiceProtocols) {
+                ob["mux"]?.let { XraySourceFields.auditMux(it, "$path.mux", ::issue) }
+            }
             when (ob.text("protocol").lowercase()) {
                 "dns" -> {
                     if (index == 0 || tag.isBlank() || (ob["tag"] as? JsonPrimitive)?.isString != true ||
@@ -101,7 +104,7 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
                     } else "DIRECT"
                     scope.registerTarget(index, tag, target)
                     ob.obj("settings").filterNot { (key, value) ->
-                        key == "domainStrategy" && (value as? JsonPrimitive)?.contentOrNull == "AsIs" ||
+                        key == "domainStrategy" && XraySourceFields.asIs(value) ||
                             key == "userLevel" && (value as? JsonPrimitive)?.intOrNull == 0
                     }.keys.forEach { issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.settings.${XraySourceFields.safeName(it)}") }
                     return@forEachIndexed

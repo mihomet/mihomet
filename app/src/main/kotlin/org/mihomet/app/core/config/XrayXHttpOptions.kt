@@ -77,8 +77,7 @@ internal object XrayXHttpOptions {
         result["client-fingerprint"] = if (security == "tls") tls.text("fingerprint").ifBlank { "chrome" } else ""
         result["alpn"] = tls.array("alpn").map { p -> p.jsonPrimitive.content }
         result["reality-opts"] = mapOf("public-key" to "")
-        tls.keys.filterNot { it in setOf("serverName", "allowInsecure", "alpn", "fingerprint", "certificates") + XrayTlsVerification.mappedKeys }
-            .forEach { omitted("$path.tlsSettings.${XraySourceFields.safeName(it)}") }
+        XrayTlsOptionsMapper.auditTls(tls, source, path, omitted)
         val reality = source.obj("realitySettings")
         if (security != "reality" && "mldsa65Verify" in reality) omitted("$path.realitySettings.mldsa65Verify")
         if (security == "reality") {
@@ -86,11 +85,13 @@ internal object XrayXHttpOptions {
             result["reality-opts"] = XrayTlsOptionsMapper.realityOptions(reality, path)
             result["servername"] = reality.text("serverName").ifBlank { server }
             result["client-fingerprint"] = reality.text("fingerprint").ifBlank { "chrome" }
-            reality.keys.filterNot { it in setOf("publicKey", "password", "shortId", "serverName", "fingerprint", "show", "mldsa65Verify") }
-                .forEach { omitted("$path.realitySettings.${XraySourceFields.safeName(it)}") }
+            XrayTlsOptionsMapper.auditReality(reality, path, omitted)
         }
-        source.keys.filterNot { it in setOf("address", "port", "network", "method", "security", "tlsSettings", "realitySettings", "xhttpSettings", "splithttpSettings") }
-            .forEach { omitted("$path.${XraySourceFields.safeName(it)}") }
+        for ((key, value) in source) {
+            if (key in setOf("address", "port", "network", "method", "security", "tlsSettings", "realitySettings", "xhttpSettings", "splithttpSettings")) continue
+            if (key == "finalmask" && XraySourceFields.emptyMask(value)) continue
+            omitted("$path.${XraySourceFields.safeName(key)}")
+        }
         return result
     }
 

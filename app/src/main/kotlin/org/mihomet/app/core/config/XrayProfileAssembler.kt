@@ -69,9 +69,9 @@ internal object XrayProfileAssembler {
         val dnsTargets = mutableMapOf<String, String>()
         val rules = linkedSetOf<String>()
         for (scope in model.scopes) {
-            if (scope !== routingScope && scope.item.obj("routing").array("rules").isNotEmpty()) continue
             val routing = scope.item.obj("routing")
             val sourceRules = routing.array("rules")
+            if (scope !== routingScope && sourceRules.isNotEmpty()) continue
             val asIs = routing["domainStrategy"]?.let(XraySourceFields::asIs) ?: true
             sourceRules.forEachIndexed { index, element ->
                 val path = "configs[${scope.index}].routing.rules[$index]"
@@ -122,7 +122,11 @@ internal object XrayProfileAssembler {
                     else { rules.add(translated); importedRules++ }
                 }
             }
-            if (!asIs || ("script" in routing && "domainStrategy" in routing)) {
+            // IP rules already use no-resolve for AsIs. A malformed rules value, however,
+            // must not look like an empty rule set just because array() returned an empty list.
+            val rawRules = routing["rules"]
+            if ("domainStrategy" in routing && (!asIs || "script" in routing ||
+                    rawRules != null && rawRules !is JsonArray || sourceRules.any { it !is JsonObject })) {
                 issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${scope.index}].routing.domainStrategy")
             }
             if (scope.item["dns"] != null) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${scope.index}].dns")
