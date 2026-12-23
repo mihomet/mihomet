@@ -541,6 +541,9 @@
     <string name="conversion_report_duplicates">Повторяющихся подключений: %1$d</string>
     <string name="conversion_report_complete">Все поддерживаемые настройки сохранены</string>
     <string name="conversion_report_warning_count">Замечаний при конвертации: %1$d</string>
+    <string name="conversion_report_summary">Предупреждений: %1$d · Причин: %2$d</string>
+    <string name="conversion_report_expand">Показать все (%1$d)</string>
+    <string name="conversion_report_collapse">Свернуть (%1$d)</string>
     <string name="profile_auto_update_note">Android может отложить фоновое обновление для экономии заряда.</string>
     <string name="settings_category_connection">VPN, root-режим и автозапуск</string>
     <string name="settings_category_routing">Режим подключения, приложения и правила сайтов</string>

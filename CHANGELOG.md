@@ -5,6 +5,8 @@
 ## 1.4.1 (unreleased)
 
 ### Subscription import
+- Group repeated conversion warnings by cause. Expand a group to see the exact
+  fields and rule numbers. Saved reports and diagnostic exports retain all occurrences.
 - Fix rejection of Xray subscriptions that combine a burst `leastLoad` balancer
   with a separate DNS service. Keep DNS out of server lists, probes and fallback
   groups. The app reports when DNS rules use its own resolver; explicit blocking

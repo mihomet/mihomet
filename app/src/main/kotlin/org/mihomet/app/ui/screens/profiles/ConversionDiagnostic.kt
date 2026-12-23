@@ -17,10 +17,11 @@ data class ConversionDiagnostic(
     override fun toString(): String =
         "ConversionDiagnostic(failureCode=$failureCode, sourcePayloadPresent=${sourcePayload != null})"
 
-    val safeWarnings: List<ConversionWarning>
-        get() = (warnings + report?.issues.orEmpty().map { if (report?.format == "xray") ConversionWarning.XrayLoss(it) else ConversionWarning.ConversionLoss(it) }).distinct().map { warning ->
+    // Live converters also mirror losses in the persisted report. Match one for
+    // one: distinct() would hide repeated occurrences within a single source.
+    val safeWarnings: List<ConversionWarning> by lazy {
+        val safe = warnings.mapTo(mutableListOf()) { warning ->
             when (warning) {
-                is ConversionWarning.XrayLoss -> warning
                 is ConversionWarning.UnrecognizedNode -> ConversionWarning.UnrecognizedNode("[omitted]")
                 is ConversionWarning.ProxyParseError -> ConversionWarning.ProxyParseError("[omitted]")
                 is ConversionWarning.YamlError -> ConversionWarning.YamlError(null)
@@ -31,6 +32,34 @@ data class ConversionDiagnostic(
                 else -> warning
             }
         }
+        if (report != null && report.issues.isNotEmpty()) {
+            val mirrored = safe.groupingBy { it }.eachCount().toMutableMap()
+            for (issue in report.issues) {
+                val warning = if (report.format == "xray") ConversionWarning.XrayLoss(issue)
+                    else ConversionWarning.ConversionLoss(issue)
+                val count = mirrored[warning] ?: 0
+                if (count > 0) mirrored[warning] = count - 1 else safe.add(warning)
+            }
+        }
+        safe
+    }
+
+    internal val warningGroups: List<ConversionWarningGroup> by lazy {
+        safeWarnings.groupBy { it.groupKey() }.map { (key, details) ->
+            ConversionWarningGroup(details.singleOrNull() ?: key, details)
+        }
+    }
+}
+
+internal data class ConversionWarningGroup(val summary: ConversionWarning, val details: List<ConversionWarning>)
+
+private val arrayIndex = Regex("""\[[0-9]+]""")
+
+/** Only the presentation key loses indices. Never group by translated text or field name alone. */
+private fun ConversionWarning.groupKey(): ConversionWarning = when (this) {
+    is ConversionWarning.XrayLoss -> copy(issue = issue.copy(path = issue.path.replace(arrayIndex, "[*]")))
+    is ConversionWarning.ConversionLoss -> copy(issue = issue.copy(path = issue.path.replace(arrayIndex, "[*]")))
+    else -> this
 }
 
 /** A shared UI report may belong to another operation; only the failure owns its context. */

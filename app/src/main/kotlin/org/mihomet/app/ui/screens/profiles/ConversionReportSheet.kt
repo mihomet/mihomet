@@ -2,16 +2,18 @@ package org.mihomet.app.ui.screens.profiles
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import org.mihomet.app.BuildConfig
 import org.mihomet.app.R
 import org.mihomet.app.core.config.WarningLocalizer
@@ -23,7 +25,11 @@ import org.mihomet.app.ui.components.DiagnosticExportActions
 fun ConversionReportSheet(diagnostic: ConversionDiagnostic, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val report = diagnostic.report
-    val descriptions = diagnostic.safeWarnings.map { WarningLocalizer.localize(it, context) }
+    val groups = diagnostic.warningGroups
+    val expanded = remember(diagnostic) { mutableStateMapOf<Int, Boolean>() }
+    val descriptions = remember(diagnostic, context, LocalConfiguration.current) {
+        diagnostic.safeWarnings.map { WarningLocalizer.localize(it, context) }
+    }
     val omitted = stringResource(R.string.diagnostic_detail_omitted)
     val sourceOmitted = stringResource(R.string.diagnostic_source_omitted)
     val failure = diagnostic.failureCode?.let { stringResource(it.stringRes(), omitted, omitted, omitted) }
@@ -50,12 +56,35 @@ fun ConversionReportSheet(diagnostic: ConversionDiagnostic, onDismiss: () -> Uni
                 }
                 if (descriptions.isEmpty() && failure == null) Text(stringResource(if (report == null) R.string.conversion_report_unavailable else R.string.conversion_report_complete), color = MaterialTheme.colorScheme.primary)
             }
-            itemsIndexed(descriptions) { _, description ->
-                ListItem(
-                    headlineContent = { Text(description) },
-                    leadingContent = { Icon(Icons.Outlined.Info, contentDescription = null) },
-                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                )
+            if (groups.size < descriptions.size) {
+                item {
+                    Text(stringResource(R.string.conversion_report_summary, descriptions.size, groups.size),
+                        style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            groups.forEachIndexed { index, group ->
+                val open = expanded[index] == true
+                item(key = "group:$index") {
+                    ListItem(
+                        headlineContent = { Text(WarningLocalizer.localize(group.summary, context)) },
+                        leadingContent = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                        supportingContent = if (group.details.size > 1) {
+                            {
+                                TextButton(onClick = { expanded[index] = !open }) {
+                                    Text(stringResource(if (open) R.string.conversion_report_collapse
+                                        else R.string.conversion_report_expand, group.details.size))
+                                }
+                            }
+                        } else null,
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                    )
+                }
+                if (open) {
+                    items(group.details) { warning ->
+                        Text(WarningLocalizer.localize(warning, context), modifier = Modifier.padding(start = 16.dp),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
             item {
                 DiagnosticExportActions(

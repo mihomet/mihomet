@@ -16,10 +16,8 @@ import org.mihomet.app.core.sourcePayloadOrNull
 import org.mihomet.app.core.stringRes
 import org.mihomet.app.core.withConversionContext
 import org.mihomet.app.core.config.ConfigGenerator
-import org.mihomet.app.core.config.ConversionOutcome
 import org.mihomet.app.core.config.ConversionReport
 import org.mihomet.app.data.analytics.AnalyticsTracker
-import org.mihomet.app.data.subs.SubscriptionDownload
 import org.mihomet.app.core.config.UniversalConfigConverter
 import org.mihomet.app.data.db.ProfileDao
 import org.mihomet.app.data.db.ProfileEntity
@@ -27,7 +25,9 @@ import org.mihomet.app.data.db.ProfileType
 import org.mihomet.app.data.crypto.SecretsCipher
 import org.mihomet.app.data.preferences.PerAppMode
 import org.mihomet.app.data.preferences.SettingsRepository
+import org.mihomet.app.data.subs.ProfileRefreshResult
 import org.mihomet.app.data.subs.ProfileValidation
+import org.mihomet.app.data.subs.SubscriptionDownload
 import org.mihomet.app.data.subs.SubscriptionHeaders
 import org.mihomet.app.data.subs.SubscriptionRepository
 import org.yaml.snakeyaml.Yaml
@@ -280,14 +280,7 @@ class ProfilesViewModel(
                     success = validConfig
                 )
             }
-            val diagnostic = ConversionDiagnostic(
-                report = download.outcome.report,
-                warnings = download.outcome.warnings,
-                sourcePayload = download.sourcePayload
-            )
-            if (download.outcome.warnings.isNotEmpty()) reportFlow.value = diagnostic
             if (!validConfig) {
-                reportFlow.value = diagnostic
                 return Result.failure(
                     AppException(
                         AppErrorCode.IMPORT_NO_COMPATIBLE_CONFIG,
@@ -303,9 +296,8 @@ class ProfilesViewModel(
                 download, if (remote) source.trim() else "", normalizedHeaders
             )
             requestBehaviorConsent(result.profile.id, result.profile.name, result.meta)
-            reportFlow.value = diagnostic.takeIf { it.safeWarnings.isNotEmpty() }
             errorMessageFlow.value = null
-            Result.success(appendWarnings(context.getString(R.string.profiles_added, resolvedName), result.outcome))
+            Result.success(showConversionResult(context.getString(R.string.profiles_added, resolvedName), result))
         } catch (e: CancellationException) {
             throw e
         } catch (e: AppException) {
@@ -362,15 +354,9 @@ class ProfilesViewModel(
         viewModelScope.launch {
             subscriptionRepository.refreshProfileWithOutcome(profile)
                 .onSuccess { result ->
-                    val outcome = result.outcome
-                    reportFlow.value = ConversionDiagnostic(
-                        report = outcome.report,
-                        warnings = outcome.warnings,
-                        sourcePayload = result.sourcePayload
-                    ).takeIf { it.safeWarnings.isNotEmpty() }
                     requestBehaviorConsent(result.profile.id, result.profile.name, result.meta)
                     errorMessageFlow.value = null
-                    successMessageFlow.value = appendWarnings(context.getString(R.string.profiles_updated), outcome)
+                    successMessageFlow.value = showConversionResult(context.getString(R.string.profiles_updated), result)
                 }
                 .onFailure { e ->
                     if (e is CancellationException) throw e
@@ -462,19 +448,13 @@ class ProfilesViewModel(
         behaviorConsentFlow.value = null
     }
 
-    /**
-     * Display-time localization of converter warnings (external audit §3.9):
-     * the count suffix stays, and each typed warning is rendered through
-     * [WarningLocalizer] in the UI locale — Russian literals from the data
-     * layer can never leak into the EN UI.
-     */
-    private fun appendWarnings(message: String, outcome: ConversionOutcome): String {
-        if (outcome.warnings.isEmpty()) return message
-        if (outcome.report != null) return "$message ${context.getString(R.string.profiles_warnings_suffix, outcome.warnings.size)}"
-        val details = outcome.warnings.joinToString(separator = "\n") { warning ->
-            org.mihomet.app.core.config.WarningLocalizer.localize(warning, context)
-        }
-        return "$message ${context.getString(R.string.profiles_warnings_suffix, outcome.warnings.size)}\n$details"
+    /** Use the final (enriched) outcome for both the sheet and the short confirmation. */
+    private fun showConversionResult(message: String, result: ProfileRefreshResult): String {
+        val diagnostic = ConversionDiagnostic(result.outcome.report, result.outcome.warnings, sourcePayload = result.sourcePayload)
+        val count = diagnostic.safeWarnings.size
+        reportFlow.value = diagnostic.takeIf { count > 0 }
+        if (count == 0) return message
+        return "$message ${context.getString(R.string.profiles_warnings_suffix, count)}"
     }
 
     /**

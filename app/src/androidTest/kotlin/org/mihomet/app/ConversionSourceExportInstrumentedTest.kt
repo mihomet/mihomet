@@ -20,11 +20,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.MultiParagraph
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Constraints
@@ -41,7 +44,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mihomet.app.core.config.ConversionIssue
+import org.mihomet.app.core.config.ConversionIssueCode
+import org.mihomet.app.core.config.ConversionReport
+import org.mihomet.app.core.config.ConversionWarning
 import org.mihomet.app.ui.components.DiagnosticExportActions
+import org.mihomet.app.ui.screens.profiles.ConversionDiagnostic
+import org.mihomet.app.ui.screens.profiles.ConversionReportSheet
 import org.mihomet.app.ui.theme.MihometTheme
 import java.io.File
 import java.io.Writer
@@ -57,6 +66,52 @@ class ConversionSourceExportInstrumentedTest {
     private val resultRegistry = RecordingActivityResultRegistry()
     private val resultRegistryOwner = object : ActivityResultRegistryOwner {
         override val activityResultRegistry: ActivityResultRegistry = resultRegistry
+    }
+
+    @Test
+    fun repeatedWarningsExpandAndCollapsedExportKeepsEveryPath() {
+        val fields = List(28) { ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[$it].tlsSettings.alpn") }
+        val rule = ConversionIssue(ConversionIssueCode.UNSUPPORTED_RULE, "configs[0].routing.rules[4]")
+        val report = ConversionReport("xray", issues = fields + rule)
+        val diagnostic = ConversionDiagnostic(report, sourcePayload = "PRIVATE_SOURCE_TOKEN")
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides resultRegistryOwner) {
+                MihometTheme(dynamicColor = false) { ConversionReportSheet(diagnostic) {} }
+            }
+        }
+        val list = compose.onNode(hasScrollToIndexAction())
+        fun show(text: String, substring: Boolean = false) {
+            list.performScrollToNode(hasText(text, substring = substring))
+            compose.onNodeWithText(text, substring = substring).assertIsDisplayed()
+        }
+        val expand = context.getString(R.string.conversion_report_expand, fields.size)
+        val collapse = context.getString(R.string.conversion_report_collapse, fields.size)
+        show(context.getString(R.string.conversion_report_summary, 29, 2))
+        show(rule.path, substring = true)
+        show(expand)
+        compose.onNodeWithText(fields.first().path, substring = true).assertDoesNotExist()
+        compose.onNodeWithText(expand).performClick()
+        show(fields.first().path, substring = true)
+        show(fields.last().path, substring = true)
+        show(collapse)
+        compose.onNodeWithText(collapse).performClick()
+        show(expand)
+        compose.onNodeWithText(fields.first().path, substring = true).assertDoesNotExist()
+        val save = context.getString(R.string.diagnostic_save)
+        show(save)
+        compose.onNodeWithText(save).performClick()
+        compose.waitForIdle()
+        val saved = completeSave(0)
+        try {
+            val expected = report.issues.map { ConversionWarning.XrayLoss(it).toStableKey() }
+            compose.waitUntil(5_000) { saved.readText().contains(expected.last()) }
+            val text = saved.readText()
+            assertEquals(expected, text.lines().filter { it.startsWith("xray_loss|") })
+            assertFalse(text.contains("[*]"))
+            assertFalse(text.contains("PRIVATE_SOURCE_TOKEN"))
+        } finally {
+            saved.delete()
+        }
     }
 
     @Test

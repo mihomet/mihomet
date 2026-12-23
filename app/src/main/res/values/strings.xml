@@ -539,6 +539,9 @@
     <string name="conversion_report_duplicates">%1$d repeated connections detected</string>
     <string name="conversion_report_complete">All supported settings were preserved</string>
     <string name="conversion_report_warning_count">Conversion notes: %1$d</string>
+    <string name="conversion_report_summary">Warnings: %1$d · Distinct causes: %2$d</string>
+    <string name="conversion_report_expand">Show all (%1$d)</string>
+    <string name="conversion_report_collapse">Collapse (%1$d)</string>
     <string name="profile_auto_update_note">Android may defer background updates to save battery.</string>
     <string name="settings_category_connection">VPN, root mode and automatic startup</string>
     <string name="settings_category_routing">Connection mode, apps and site rules</string>

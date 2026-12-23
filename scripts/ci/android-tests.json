@@ -14,6 +14,7 @@
     {"test": "org.mihomet.app.ConfigGeneratorOnDeviceSmokeTest#hostileProfileLosesListenersTunnelsAndControllerExposure","lane": "platform","apis": [26,35]},
     {"test": "org.mihomet.app.ConfigGeneratorOnDeviceSmokeTest#hostileProfileCannotWeakenControllerSecurity","lane": "platform","apis": [26,35]},
     {"test": "org.mihomet.app.ConfigGeneratorOnDeviceSmokeTest#whitelistedCoreKeysSurvive","lane": "platform","apis": [26,35]},
+    {"test": "org.mihomet.app.ConversionSourceExportInstrumentedTest#repeatedWarningsExpandAndCollapsedExportKeepsEveryPath","lane": "platform","apis": [26,35]},
     {"test": "org.mihomet.app.ConversionSourceExportInstrumentedTest#safeSaveWritesReportWithoutSourcePayload","lane": "platform","apis": [26,35]},
     {"test": "org.mihomet.app.ConversionSourceExportInstrumentedTest#sourceExportWaitsForLocationAndWritesTheProvidedReport","lane": "platform","apis": [26,35]},
     {"test": "org.mihomet.app.ConversionSourceExportInstrumentedTest#restoredSourceExportFailsSafelyAndCanBeStartedAgain","lane": "platform","apis": [26,35]},
