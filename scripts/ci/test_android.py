@@ -142,9 +142,12 @@ class AndroidReaderTest(unittest.TestCase):
         names=dict(re.findall(r'const val (\w+) = "([^"\n]+)"',source))
         supported=re.search(r'val supported = setOf\(([^)]+)\)',source)[1].replace(' ','').split(',')
         # The decoder can know optional features absent from the pinned native image.
-        optional_dns = {'mihomet.dns.xray-capture', 'mihomet.dns.xray-non-ip-query'}
-        self.assertTrue(android.CAPABILITIES.isdisjoint(optional_dns))
-        self.assertEqual(android.CAPABILITIES | optional_dns, {names[name] for name in supported})
+        optional_features = {
+            'mihomet.dns.xray-capture', 'mihomet.dns.xray-non-ip-query',
+            'mihomet.routing.xray-bittorrent',
+        }
+        self.assertTrue(android.CAPABILITIES.isdisjoint(optional_features))
+        self.assertEqual(android.CAPABILITIES | optional_features, {names[name] for name in supported})
         self.assertIn('setOf("meta", "version", "schemaVersion", "implementation", "capabilities")',source)
         self.assertIn('root["meta"] == JsonPrimitive(true)',source)
         self.assertIn('root["schemaVersion"] == JsonPrimitive(1)',source)
