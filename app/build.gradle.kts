@@ -66,7 +66,7 @@ val downloadMihomoCore by tasks.registering {
         // see the mihomet/core repository: patch + reproducible build script).
         // Published as raw (non-gzip) libmihomo-<abi>.so on the mihomet GitHub release,
         // verified by sha256 of the .so itself.
-        listOf("arm64-v8a", "armeabi-v7a", "x86_64").forEach { abi ->
+        listOf("arm64-v8a").forEach { abi ->
             val target = layout.projectDirectory.file("src/main/jniLibs/$abi/libmihomo.so").asFile
             val expectedSize = coreProperties.getProperty("size.$abi")?.toLongOrNull()
                 ?.takeIf { it > 0L }
@@ -192,7 +192,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            include("arm64-v8a")
             isUniversalApk = false
         }
     }

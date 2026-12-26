@@ -41,12 +41,45 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      - name: Cache Mihomo core
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - name: Checkout the experimental core
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          path: .mihomo-core-cache
-          key: mihomo-core-${{ hashFiles('gradle/mihomo-core.properties') }}
-          restore-keys: mihomo-core-
+          repository: mihomet/core
+          ref: 293d37c465dd1779737c0931afbcb19dfec09760
+          path: candidate-core
+          persist-credentials: false
+
+      - name: Set up Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@2817442ee7c3346c1eb7d2ec60263c93206ba14f
+        with:
+          ndk-version: r29
+
+      - name: Build and bind ARM64 test core
+        env:
+          NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          UPSTREAM_COMMIT: d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0
+        run: |
+          set -euo pipefail
+          echo "d5d28410778f7f6a11b4e7b94ee81f84eaa857603708b240af3a502a9c0826d6  candidate-core/core-patch/mihomo-android-nonroot.patch" | sha256sum -c -
+          cd candidate-core/core-build
+          test "$(cat candidate-version.txt)" = v1.19.36-mihomet.1
+          # End the pinned production recipe immediately after its first ABI.
+          sed '/^build_abi "arm64-v8a"/q' build-core.sh > arm64-test.sh
+          bash arm64-test.sh
+          cd ../..
+          core=candidate-core/core-build/dist/libmihomo-arm64-v8a.so
+          grep -aq 'v1.19.36-mihomet.1' "$core"
+          grep -aq 'mihomet.routing.xray-bittorrent' "$core"
+          readelf -h "$core" | grep 'AArch64'
+          sha256sum "$core"
+          install -Dm755 "$core" app/src/main/jniLibs/arm64-v8a/libmihomo.so
+          {
+            echo version=core-v1.19.36-mihomet.1
+            echo capability.mihomet.routing.xray-bittorrent=1
+            echo "size.arm64-v8a=$(stat -c%s "$core")"
+            echo "checksum.arm64-v8a=$(sha256sum "$core" | cut -d' ' -f1)"
+          } > gradle/mihomo-core.properties
 
       - name: Decode keystore
         env:
@@ -63,7 +96,10 @@ jobs:
         run: ./gradlew assembleRelease --stacktrace
 
       - name: Verify arm64 APK exists
-        run: test -s app/build/outputs/apk/release/app-arm64-v8a-release.apk
+        run: |
+          apk=app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          unzip -p "$apk" lib/arm64-v8a/libmihomo.so | cmp - candidate-core/core-build/dist/libmihomo-arm64-v8a.so
+          grep -F 'XRAY_BITTORRENT = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
 
       - name: Upload signed APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
