@@ -4,9 +4,10 @@ import kotlinx.serialization.json.*
 
 /** Each Happ configuration has its own tag namespace; display names are never identifiers. */
 internal object XrayJsonConverter {
-    private val verificationKey = Regex("mldsa65Verify".map { char ->
+    private fun sourceKey(name: String) = Regex(name.map { char ->
         "(?:$char|\\\\u${char.code.toString(16).padStart(4, '0')})"
     }.joinToString("", postfix = "\\\"?\\s*:"), RegexOption.IGNORE_CASE)
+    private val nativeKeys = listOf("mldsa65Verify", "nonIPQuery", "blockTypes").map(::sourceKey)
 
     fun isXrayJson(str: String): Boolean = runCatching {
         XrayInputReader.matches(ConverterSupport.json.parseToJsonElement(str))
@@ -24,8 +25,10 @@ internal object XrayJsonConverter {
         val root = runCatching { ConverterSupport.json.parseToJsonElement(jsonStr) }.getOrElse { return parseFailure() }
         // Inspect source keys as well as the parsed tree. A duplicate parent can hide a
         // complete verification block before the lenient parser returns its last value.
-        val native = XrayInputReader.read(root).scopes.any { "observatory" in it.item || "burstObservatory" in it.item } ||
-            verificationKey.containsMatchIn(jsonStr)
+        val native = XrayInputReader.read(root).scopes.any { scope ->
+            "observatory" in scope.item || "burstObservatory" in scope.item ||
+                scope.outbounds.any { (it as? JsonObject)?.text("protocol").equals("dns", ignoreCase = true) }
+        } || nativeKeys.any { it.containsMatchIn(jsonStr) }
         if (native && runCatching {
             require(jsonStr.length <= 16 * 1024 * 1024)
             org.mihomet.app.core.capabilities.StrictJson.check(jsonStr, maxDepth = 64, maxNodes = 200_000)

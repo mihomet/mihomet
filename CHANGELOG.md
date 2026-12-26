@@ -4,6 +4,12 @@
 
 ## 1.4.1 (unreleased)
 
+### DNS compatibility under integration
+- Preserve explicit Xray non-address DNS rejection and silent-drop policies
+  with a compatible candidate core. Check both DNS capabilities before enabling
+  Android capture. Refuse conditional or shadowed source rules that would change
+  their meaning under capture. The bundled core pin is unchanged.
+
 ### Subscription import
 - Honor Xray's default and explicit `AsIs` when matching destination IPs.
   An IP rule no longer requests a DNS lookup just to decide how to route a domain.

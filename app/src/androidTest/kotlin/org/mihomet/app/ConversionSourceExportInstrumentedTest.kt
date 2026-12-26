@@ -51,6 +51,7 @@ import org.mihomet.app.core.config.ConversionWarning
 import org.mihomet.app.ui.components.DiagnosticExportActions
 import org.mihomet.app.ui.screens.profiles.ConversionDiagnostic
 import org.mihomet.app.ui.screens.profiles.ConversionReportSheet
+import org.mihomet.app.ui.screens.profiles.importConfirmation
 import org.mihomet.app.ui.theme.MihometTheme
 import java.io.File
 import java.io.Writer
@@ -74,6 +75,11 @@ class ConversionSourceExportInstrumentedTest {
         val rule = ConversionIssue(ConversionIssueCode.UNSUPPORTED_RULE, "configs[0].routing.rules[4]")
         val report = ConversionReport("xray", issues = fields + rule)
         val diagnostic = ConversionDiagnostic(report, sourcePayload = "PRIVATE_SOURCE_TOKEN")
+        assertEquals("OK", ConversionDiagnostic().importConfirmation(context, "OK"))
+        assertEquals("OK " + context.getString(R.string.profiles_warnings_suffix, 1),
+            ConversionDiagnostic(report.copy(issues = listOf(rule))).importConfirmation(context, "OK"))
+        assertEquals("OK " + context.getString(R.string.profiles_grouped_warnings_suffix, 2, 29),
+            diagnostic.importConfirmation(context, "OK"))
         compose.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides resultRegistryOwner) {
                 MihometTheme(dynamicColor = false) { ConversionReportSheet(diagnostic) {} }

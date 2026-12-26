@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.mihomet.app.core.capabilities.DnsNonIpPolicy
 
 /** Translates routing references and assembles the final Mihomo profile and safe report. */
 internal object XrayProfileAssembler {
@@ -67,6 +68,7 @@ internal object XrayProfileAssembler {
         // Only materialize DNS for a rule in the winning routing scope. At this point
         // selectors, fallback and chains are final, and DNS cannot become a server.
         val dnsTargets = mutableMapOf<String, String>()
+        var capture: String? = null
         val rules = linkedSetOf<String>()
         for (scope in model.scopes) {
             val routing = scope.item.obj("routing")
@@ -82,13 +84,24 @@ internal object XrayProfileAssembler {
                 if (dnsIndex != null && outbound != null) {
                     if (balancer != null) throw NativeMappingRejected(path)
                     val name = dnsTargets.getOrPut(outbound) {
-                        val policyPath = dnsPolicyPath(scope, dnsIndex)
-                        issue(ConversionIssueCode.DNS_RESOLVER_SUBSTITUTED, policyPath)
+                        val policy = dnsPolicy(scope, dnsIndex)
+                        issue(if (policy.mode == null) ConversionIssueCode.DNS_RESOLVER_SUBSTITUTED
+                            else ConversionIssueCode.DNS_POLICY_REQUIRED, policy.path)
                         model.nameAllocator.allocate("DNS").also {
-                            nodes[it] = linkedMapOf("name" to it, "type" to "dns")
+                            val proxy = linkedMapOf<String, Any>("name" to it, "type" to "dns")
+                            if (policy.mode != null) proxy[DnsNonIpPolicy.KEY] = policy.mode
+                            nodes[it] = proxy
                         }
                     }
                     val translated = XrayRouting.convert(rule, name, asIs) ?: throw NativeMappingRejected(XrayRouting.unsupportedPath(rule, path))
+                    if (DnsNonIpPolicy.KEY in nodes.getValue(name)) {
+                        // Even a discarded earlier rule could have narrowed the original scope.
+                        // A conditional DNS policy must never become a device-wide restriction.
+                        if (index != 0 || rules.isNotEmpty() || translated != "DST-PORT,53,$name") {
+                            throw NativeMappingRejected(path)
+                        }
+                        capture = name
+                    }
                     if ("ruleTag" in rule) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.ruleTag")
                     rules.add(translated)
                     importedRules++
@@ -137,29 +150,35 @@ internal object XrayProfileAssembler {
             "proxy-groups" to (listOf(groups.getValue(mainName)) + groups.filterKeys { it != mainName }.values),
             "rules" to rules.toList()
         )
+        capture?.let { output[DnsNonIpPolicy.CAPTURE] = it }
         if (model.observatories.isNotEmpty()) output["xray-observatories"] = model.observatories
         org.mihomet.app.core.capabilities.CoreRequirements.apply(output)
         val yaml = MihomoYamlEmitter.emit(output)
         return result(yaml)
     }
 
-    /** Only the route is portable. Never turn an explicit block or upstream override into a lookup. */
-    private fun dnsPolicyPath(scope: XrayConfigScope, index: Int): String {
+    private data class DnsPolicy(val path: String, val mode: String? = null)
+
+    /** Xray's legacy defaults apply only when at least one of the two fields is non-null. */
+    private fun dnsPolicy(scope: XrayConfigScope, index: Int): DnsPolicy {
         val ob = scope.outbounds[index] as JsonObject
         val path = "configs[${scope.index}].outbounds[$index]"
         if (ob.keys.any { it !in setOf("protocol", "tag", "settings") }) throw NativeMappingRejected(path)
-        val settings = ob["settings"]?.takeUnless { it is JsonNull } ?: return path
+        val settings = ob["settings"]?.takeUnless { it is JsonNull } ?: return DnsPolicy(path)
         if (settings !is JsonObject) throw NativeMappingRejected("$path.settings")
-        val legacy = settings["nonIPQuery"]?.takeUnless { it is JsonNull }
+        val mode = settings["nonIPQuery"]?.takeUnless { it is JsonNull }
+        val types = settings["blockTypes"]?.takeUnless { it is JsonNull }
+        val legacy = mode != null || types != null
         for ((key, value) in settings) {
             when (key) {
-                "nonIPQuery" -> if (legacy != null && legacy != JsonPrimitive("skip")) {
+                "nonIPQuery" -> if (mode != null && (mode !is JsonPrimitive || !mode.isString ||
+                        mode.content !in setOf("", "reject", "drop", "skip"))) {
                     throw NativeMappingRejected("$path.settings.nonIPQuery")
                 }
-                // In Xray even an empty blockTypes enables legacy REFUSED, whereas rules: []
-                // keeps the default policy and cannot be mixed with a non-null legacy field.
-                "blockTypes" -> if (value !is JsonNull) throw NativeMappingRejected("$path.settings.blockTypes")
-                "rules" -> if (value !is JsonNull && (legacy != null || value !is JsonArray || value.isNotEmpty())) {
+                "blockTypes" -> if (types != null && (types !is JsonArray || types.isNotEmpty())) {
+                    throw NativeMappingRejected("$path.settings.blockTypes")
+                }
+                "rules" -> if (value !is JsonNull && (legacy || value !is JsonArray || value.isNotEmpty())) {
                     throw NativeMappingRejected("$path.settings.rules")
                 }
                 "userLevel" -> if (value != JsonPrimitive(0)) throw NativeMappingRejected("$path.settings.userLevel")
@@ -168,6 +187,13 @@ internal object XrayProfileAssembler {
                 else -> throw NativeMappingRejected("$path.settings")
             }
         }
-        return if (legacy != null) "$path.settings.nonIPQuery" else path
+        if (!legacy) return DnsPolicy(path)
+        val field = if (mode != null) "nonIPQuery" else "blockTypes"
+        val policy = when (mode) {
+            JsonPrimitive("skip") -> null
+            JsonPrimitive("drop") -> "drop"
+            else -> "reject" // Empty string or blockTypes: [] also means REFUSED, not NOERROR.
+        }
+        return DnsPolicy("$path.settings.$field", policy)
     }
 }

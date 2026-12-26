@@ -175,6 +175,7 @@
     <string name="profiles_updated">Subscription updated</string>
     <string name="profiles_update_failed">Failed to update subscription: %1$s</string>
     <string name="profiles_warnings_suffix">(warnings: %1$d)</string>
+    <string name="profiles_grouped_warnings_suffix">(distinct causes: %1$d, warnings: %2$d)</string>
     <string name="profiles_too_large">Subscription response is too large (>20 MB)</string>
     <string name="profiles_unknown_error">Unknown error</string>
     <string name="profile_quota_used">Used %1$s of %2$s (%3$d%%)</string>
@@ -525,6 +526,7 @@
     <string name="conv_xray_transport">Protocol/transport combination is not supported by this core: %1$s</string>
     <string name="conv_xray_field">Setting is not portable and was omitted: %1$s</string>
     <string name="conv_xray_dns_resolver">DNS rules use the app’s resolver. Responses to queries other than A and AAAA may differ from Xray: %1$s</string>
+    <string name="conv_xray_dns_policy">The app resolves A and AAAA queries. Blocking other query types requires a compatible core. If the core cannot enforce this rule, the profile will not start: %1$s</string>
     <string name="conv_xray_rule">Rule could not be preserved and was skipped entirely: %1$s</string>
     <string name="conv_blocked_rule">The rule target is unavailable. Matching traffic will be blocked (%1$s).</string>
     <string name="conv_xray_reference">Unresolved reference was removed: %1$s</string>

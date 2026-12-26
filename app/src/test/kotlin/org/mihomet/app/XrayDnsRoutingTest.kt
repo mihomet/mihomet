@@ -59,7 +59,7 @@ class XrayDnsRoutingTest {
         }
     }
 
-    @Test fun `only a routable DNS service with no explicit blocking or upstream overrides can import`() {
+    @Test fun `ordinary DNS stays compatible but unsupported blocking and upstream overrides refuse`() {
         val source = input.replace("\"settings\":{\"nonIPQuery\":\"skip\"}", "\"settings\":SETTINGS")
         for (settings in listOf("null", "{}", """{"rules":[],"userLevel":0}""", """{"nonIPQuery":null,"blockTypes":null}""")) {
             val result = convert(source.replace("SETTINGS", settings))
@@ -68,8 +68,9 @@ class XrayDnsRoutingTest {
             assertEquals(1, report.issues.count { it.code == ConversionIssueCode.DNS_RESOLVER_SUBSTITUTED })
         }
         for (settings in listOf(
-            """{"nonIPQuery":""}""", """{"nonIPQuery":"drop"}""", """{"nonIPQuery":"reject"}""",
-            """{"nonIPQuery":"skip","rules":[]}""", """{"nonIPQuery":["skip"]}""", """{"blockTypes":[]}""",
+            """{"nonIPQuery":"REJECT"}""", """{"nonIPQuery":"empty"}""", """{"nonIPQuery":"drop","rules":[]}""",
+            """{"nonIPQuery":"skip","rules":[]}""", """{"nonIPQuery":["skip"]}""", """{"blockTypes":[16]}""",
+            """{"blockTypes":[],"rules":[]}""", """{"nonIPQuery":"reject","blockTypes":[1]}""",
             """{"rules":[{"action":"drop"}]}""", """{"userLevel":1}""", """{"port":5353}""",
             """{"address":"PRIVATE"}""", """{"PRIVATE":true}""", "[]"
         )) {

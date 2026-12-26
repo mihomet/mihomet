@@ -3,6 +3,7 @@ package org.mihomet.app.core.config
 import org.mihomet.app.core.AppErrorCode
 import org.mihomet.app.core.AppException
 import org.mihomet.app.core.capabilities.CoreRequirements
+import org.mihomet.app.core.capabilities.DnsNonIpPolicy
 import org.mihomet.app.core.CoreConstants
 import org.mihomet.app.core.root.TProxyBinding
 import org.mihomet.app.core.dns.DnsCategory
@@ -20,7 +21,9 @@ object ConfigGenerator {
         val hasFeature = CoreRequirements.containsFeatureFields(patch)
         if (hasFeature) CoreRequirements.read(patch)
         return try {
-            ConverterSupport.newYaml().load<Any>(patch)
+            ConverterSupport.newYaml().load<Any>(patch).also {
+                if (hasFeature && it is Map<*, *>) DnsNonIpPolicy.policies(it)
+            }
         } catch (e: Exception) {
             if (hasFeature) throw AppException(AppErrorCode.CORE_REQUIREMENTS_INVALID)
             throw e
@@ -48,7 +51,7 @@ object ConfigGenerator {
     val ALLOWED_PROFILE_KEYS: Set<String> = setOf(
         "proxies", "proxy-groups", "proxy-providers",
         "rules", "rule-providers", "sub-rules",
-        "dns", "sniffer", "tun", "hosts", "required-capabilities", "xray-observatories"
+        "dns", "sniffer", "tun", "hosts", "required-capabilities", "xray-observatories", DnsNonIpPolicy.CAPTURE
     )
 
     /**
@@ -179,6 +182,9 @@ object ConfigGenerator {
         }
 
         val retainedRequirements = CoreRequirements.read(profileYamlContent)
+        val retainedDns = DnsNonIpPolicy.policies(configMap)
+        val retainedCapture = DnsNonIpPolicy.capture(configMap, retainedDns)
+        val retainedRules = configMap["rules"]
 
         // Profile-key whitelist (audit P1 §2.1): drop every top-level key the app does
         // not explicitly allow BEFORE the override patch is merged. Each dropped key
@@ -207,6 +213,13 @@ object ConfigGenerator {
                 for ((k, v) in parsed) if (v != null) patchMap[k.toString()] = v
                 deepMerge(configMap, patchMap)
             }
+        }
+
+        // Never silently retarget captured DNS or change the source rule's scope via a patch.
+        // App-managed rules (UID checks, IPv6 guard, direct sites) keep their usual priority.
+        if (retainedCapture != null && (configMap[DnsNonIpPolicy.CAPTURE] != retainedCapture ||
+                configMap["rules"] != retainedRules)) {
+            throw AppException(AppErrorCode.CORE_REQUIREMENTS_INVALID)
         }
 
         // Profile and override-patch listeners are never allowed to reach runtime config.
@@ -386,6 +399,10 @@ object ConfigGenerator {
                 p
             }?.toMutableList() ?: mutableListOf()
         configMap["proxies"] = proxiesList
+        // A replacement proxies list must not turn a saved refusal into a normal lookup.
+        if (retainedDns.isNotEmpty() && !DnsNonIpPolicy.policies(configMap).entries.containsAll(retainedDns.entries)) {
+            throw AppException(AppErrorCode.CORE_REQUIREMENTS_INVALID)
+        }
 
         // Preserve subscription proxy-groups if present, otherwise create defaults
         val proxyNames = proxiesList.mapNotNullTo(mutableSetOf()) { it["name"]?.toString() }

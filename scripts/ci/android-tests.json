@@ -24,6 +24,7 @@
     {"test": "org.mihomet.app.ConverterCoreValidationInstrumentedTest#panelCorpusAndWireGuardPeersPassThePinnedCore","lane": "native","apis": [26,35],"coreLanes": ["old","new"]},
     {"test": "org.mihomet.app.CoreAndroidAdmissionInstrumentedTest#selectedInstalledImageHeldFdDiscoveryAndProbe","lane": "native","apis": [26,35],"coreLanes": ["old","new"]},
     {"test": "org.mihomet.app.CoreAndroidAdmissionInstrumentedTest#ownedProbeCancellationReapsChildAndClosesImageFd","lane": "native","apis": [26,35],"coreLanes": ["old","new"]},
+    {"test": "org.mihomet.app.DnsPolicyInstrumentedTest#installedImageEnforcesImportedDnsPolicyOrRefusesBeforeLaunch","lane": "native","apis": [26,35],"coreLanes": ["new"]},
     {"test": "org.mihomet.app.CoreAndroidOwnershipInstrumentedTest#androidShellPreservesProbedInodeAndRejectsStaleProcessReceipt","lane": "native","apis": [26,35],"coreLanes": ["old","new"]},
     {"test": "org.mihomet.app.CoreAndroidProfileInstrumentedTest#independentRealityStreamsRequireTheInstalledImageBeforeRestart","lane": "native","apis": [26,35],"coreLanes": ["old","new"]},
     {"test": "org.mihomet.app.CoreAndroidProfileInstrumentedTest#conflictingOutboundAndReservedBalancerNamesReachDistinctControllerEntries","lane": "native","apis": [26,35],"coreLanes": ["new"]},

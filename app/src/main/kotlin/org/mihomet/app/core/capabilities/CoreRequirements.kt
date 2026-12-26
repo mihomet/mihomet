@@ -15,6 +15,8 @@ internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
     private val featureKeys = setOf("required-capabilities", "xray-observatories", "least-load", "mldsa65-verify")
 
+    private fun isFeatureKey(key: String?) = key in featureKeys || DnsNonIpPolicy.matches(key) || DnsNonIpPolicy.matchesCapture(key)
+
     private fun isLeastLoad(key: String?, value: Node): Boolean =
         key == "least-load" || key == "strategy" && (value as? ScalarNode)?.value == "least-load"
 
@@ -27,7 +29,7 @@ internal object CoreRequirements {
             return when (node) {
                 is MappingNode -> node.value.any {
                     val key = (it.keyNode as? ScalarNode)?.value
-                    key in featureKeys || isLeastLoad(key, it.valueNode) || visit(it.valueNode)
+                    isFeatureKey(key) || isLeastLoad(key, it.valueNode) || visit(it.valueNode)
                 }
                 is SequenceNode -> node.value.any(::visit)
                 else -> false
@@ -46,7 +48,7 @@ internal object CoreRequirements {
                 when (val token = scanner.getToken()) {
                     is KeyToken -> { expectsKey = true; strategy = false }
                     is ScalarToken -> {
-                        if (expectsKey && token.value in featureKeys || strategy && token.value == "least-load") return true
+                        if (expectsKey && isFeatureKey(token.value) || strategy && token.value == "least-load") return true
                         strategy = expectsKey && token.value == "strategy"
                         expectsKey = false
                     }
@@ -123,11 +125,26 @@ internal object CoreRequirements {
         val effective = rootFields(root)
         effective["required-capabilities"]?.let(::requirements)
         critical.forEach { key -> effective[key]?.let { strict(it, 0, mutableSetOf(), intArrayOf(8192)) } }
-        fun featureNodes(node: Node, depth: Int, remaining: IntArray) {
+        fun featureNodes(node: Node, depth: Int, remaining: IntArray, staticProxy: Boolean = false) {
             require(depth <= 32 && --remaining[0] >= 0)
             when (node) {
                 is MappingNode -> {
-                    if (node.value.any { isLeastLoad((it.keyNode as? ScalarNode)?.value, it.valueNode) }) {
+                    node.value.forEach { tuple ->
+                        val key = tuple.keyNode as? ScalarNode
+                        if (DnsNonIpPolicy.matchesCapture(key?.value)) {
+                            val target = tuple.valueNode as? ScalarNode ?: CoreCapabilities.refuse()
+                            require(node === root && key?.value == DnsNonIpPolicy.CAPTURE && key.tag == Tag.STR &&
+                                key.anchor == null && target.tag == Tag.STR && target.anchor == null)
+                        }
+                    }
+                    if (node.value.any { DnsNonIpPolicy.matches((it.keyNode as? ScalarNode)?.value) }) {
+                        // Check the source before YAML construction can collapse duplicate options or aliases.
+                        require(staticProxy && node.value.all {
+                            val key = (it.keyNode as? ScalarNode)?.value
+                            !DnsNonIpPolicy.matches(key) || key == DnsNonIpPolicy.KEY
+                        })
+                        strict(node, 0, mutableSetOf(), intArrayOf(8192))
+                    } else if (node.value.any { isLeastLoad((it.keyNode as? ScalarNode)?.value, it.valueNode) }) {
                         // Include strategy, fallback and group options before duplicate keys can collapse.
                         strict(node, 0, mutableSetOf(), intArrayOf(8192))
                     } else node.value.forEach { tuple ->
@@ -139,7 +156,9 @@ internal object CoreRequirements {
                         } else featureNodes(child, depth + 1, remaining)
                     }
                 }
-                is SequenceNode -> node.value.forEach { featureNodes(it, depth + 1, remaining) }
+                is SequenceNode -> node.value.forEach {
+                    featureNodes(it, depth + 1, remaining, depth == 1 && node === effective["proxies"])
+                }
                 else -> Unit
             }
         }
@@ -152,6 +171,9 @@ internal object CoreRequirements {
         val required = linkedMapOf<String, Long>()
         fun feature(id: String) { required[id] = 1L }
         if (RealityVerification.validateTree(root)) feature(CoreCapabilities.REALITY)
+        val dns = DnsNonIpPolicy.policies(root)
+        if (dns.isNotEmpty()) feature(CoreCapabilities.DNS_NON_IP)
+        if (DnsNonIpPolicy.capture(root, dns) != null) feature(CoreCapabilities.DNS_CAPTURE)
         if ("xray-observatories" in root) {
             feature(CoreCapabilities.FINITE)
             val declarations = root["xray-observatories"] as? Map<*, *> ?: CoreCapabilities.refuse()

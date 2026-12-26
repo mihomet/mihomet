@@ -451,10 +451,8 @@ class ProfilesViewModel(
     /** Use the final (enriched) outcome for both the sheet and the short confirmation. */
     private fun showConversionResult(message: String, result: ProfileRefreshResult): String {
         val diagnostic = ConversionDiagnostic(result.outcome.report, result.outcome.warnings, sourcePayload = result.sourcePayload)
-        val count = diagnostic.safeWarnings.size
-        reportFlow.value = diagnostic.takeIf { count > 0 }
-        if (count == 0) return message
-        return "$message ${context.getString(R.string.profiles_warnings_suffix, count)}"
+        reportFlow.value = diagnostic.takeIf { it.safeWarnings.isNotEmpty() }
+        return diagnostic.importConfirmation(context, message)
     }
 
     /**
@@ -657,4 +655,13 @@ class ProfilesViewModel(
          */
         fun isValidGeneratedConfig(yaml: String): Boolean = ProfileValidation.isValid(yaml)
     }
+}
+
+internal fun ConversionDiagnostic.importConfirmation(context: Context, message: String): String {
+    val count = safeWarnings.size
+    if (count == 0) return message
+    val causes = warningGroups.size
+    val suffix = if (causes < count) context.getString(R.string.profiles_grouped_warnings_suffix, causes, count)
+        else context.getString(R.string.profiles_warnings_suffix, count)
+    return "$message $suffix"
 }

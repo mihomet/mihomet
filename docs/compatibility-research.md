@@ -367,8 +367,16 @@ TProxy needs separate rooted hardware with its real kernel/firewall rules.
   default, fallback or balancer member. Selectors that include it fail rather
   than silently losing a candidate. The app reports resolver substitution:
   empty/default settings or `nonIPQuery: skip` preserve the **route**, not the
-  response for every DNS record type. Nonempty rules, explicit blocking and
-  upstream overrides are refused, as are unsupported predicates on DNS routes.
+  response for every DNS record type. The current integration additionally
+  preserves explicit `nonIPQuery: reject` and `drop` through the candidate
+  core's revision-1 DNS contracts. An empty explicit value or an explicitly
+  empty `blockTypes` list selects `reject`. Only the first source rule,
+  exactly an unconditional destination-port-53 route, can opt into Android DNS
+  capture. Conditional, shadowed or duplicate DNS-policy rules are refused.
+  Nonempty DNS rules, nonempty `blockTypes` and upstream overrides remain
+  unsupported. Both DNS capability IDs must be announced by the selected
+  executable before capture is admitted. This candidate is not the bundled
+  release core yet.
   The multi-profile regression uses synthetic values, not a customer export.
 - Xray Mux is not sing-box smux. VLESS KCP and security checks unsupported by the
   pinned core cannot be claimed as equivalent working nodes. Nonportable DNS,
