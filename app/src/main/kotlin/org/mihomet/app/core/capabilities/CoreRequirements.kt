@@ -167,9 +167,17 @@ internal object CoreRequirements {
     } catch (e: org.mihomet.app.core.AppException) { throw e }
       catch (_: Exception) { CoreCapabilities.refuse() }
 
+    private val protocolRule = Regex("""(?:^|[(])\s*XRAY-PROTOCOL\s*,""")
+
     fun derive(root: Map<*, *>): Map<String, Long> {
         val required = linkedMapOf<String, Long>()
         fun feature(id: String) { required[id] = 1L }
+        fun needsProtocol(rules: Any?) = (rules as? List<*>)?.any {
+            it is String && protocolRule.containsMatchIn(it)
+        } == true
+        if (needsProtocol(root["rules"]) ||
+            (root["sub-rules"] as? Map<*, *>)?.values?.any(::needsProtocol) == true
+        ) feature(CoreCapabilities.BITTORRENT)
         if (RealityVerification.validateTree(root)) feature(CoreCapabilities.REALITY)
         val dns = DnsNonIpPolicy.policies(root)
         if (dns.isNotEmpty()) feature(CoreCapabilities.DNS_NON_IP)

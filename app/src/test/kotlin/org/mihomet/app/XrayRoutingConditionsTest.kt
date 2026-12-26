@@ -27,6 +27,66 @@ class XrayRoutingConditionsTest {
     private fun convert(vararg rules: String) = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source(*rules))
     private fun ConversionOutcome.rules() = Yaml().load<Map<String, Any>>(yaml).getValue("rules")
 
+    @Test fun `native bittorrent requires inspected inputs and advertised support`() {
+        val input = source(
+            """{"protocol":["bittorrent"],"network":"udp","outboundTag":"deny"}""",
+            """{"protocol":"bittorrent","outboundTag":"hop1"}""",
+            """{"protocol":["bittorrent","tls"],"outboundTag":"deny"}"""
+        ).replaceFirst("{", """{"inbounds":[{"protocol":"http","sniffing":{"enabled":true}}],""")
+        fun assemble(raw: String, enabled: Boolean): ConversionOutcome {
+            val parsed = XrayInputReader.read(Json.parseToJsonElement(raw))
+            val model = XrayGraphBuilder(parsed.scopes, parsed.invalidConfigIndexes).build()
+            return XrayProfileAssembler.assemble(model, enabled)
+        }
+        val result = assemble(input, true)
+        assertEquals(listOf(
+            "AND,((XRAY-PROTOCOL,bittorrent),(NETWORK,UDP)),REJECT",
+            "XRAY-PROTOCOL,bittorrent,hop1", fallback
+        ), result.rules())
+        assertEquals(1, requireNotNull(result.report).skippedRules)
+        val required = org.mihomet.app.core.capabilities.CoreRequirements.forYaml(result.yaml)
+        assertEquals(1L, required["mihomet.routing.xray-bittorrent"])
+        assertEquals(listOf(fallback), assemble(input, false).rules())
+        assertEquals(listOf(fallback), assemble(input.replace("true", "false"), true).rules())
+        assertEquals(listOf(fallback), assemble(input.replace("true", """true,"metadataOnly":true"""), true).rules())
+    }
+
+    @Test fun `declared local proxy union preserves constraints without covering transparent traffic`() {
+        val listeners = """[{"protocol":"socks","tag":"a","settings":{"udp":true}},{"protocol":"http","tag":"b"}]"""
+        val input = source(
+            """{"inboundTag":["b","a"],"network":"tcp,udp","outboundTag":"deny"}""",
+            """{"inboundTag":"a,b",$domain,"outboundTag":"hop1"}""",
+            """{"inboundTag":["a"],"outboundTag":"deny"}""",
+            """{"inboundTag":["b","unknown"],"outboundTag":"deny"}"""
+        ).replaceFirst("{", """{"inbounds":$listeners,""")
+        val result = UniversalConfigConverter.convertToMihomoYamlWithOutcome(input)
+        val local = "IN-TYPE,SOCKS/HTTP/HTTPS"
+        assertEquals(listOf(
+            "AND,(($local),(OR,((NETWORK,TCP),(NETWORK,UDP)))),REJECT",
+            "AND,(($local),(DOMAIN,shared.example)),hop1", fallback
+        ), result.rules())
+        val report = requireNotNull(result.report)
+        assertEquals(2, report.importedRules)
+        assertEquals(2, report.skippedRules)
+        assertFalse(result.yaml.contains("mixed-port"))
+        assertTrue(report.issues.any { it.path.endsWith(".inbounds") })
+    }
+
+    @Test fun `never guess inbound types from names or conflate DNS and listener tags`() {
+        val base = source("""{"inboundTag":["socks"],"outboundTag":"deny"}""")
+        fun withFields(fields: String) = UniversalConfigConverter.convertToMihomoYamlWithOutcome(
+            base.replaceFirst("{", """{$fields,""")
+        )
+        val http = """{"protocol":"http","tag":"socks"}"""
+        assertEquals(listOf("IN-TYPE,HTTP/HTTPS,REJECT", fallback), withFields(""""inbounds":[$http]""").rules())
+        for (fields in listOf(
+            """"inbounds":[$http,$http]""",
+            """"inbounds":[$http],"dns":{"servers":[{"tag":"socks"}]}""",
+            """"inbounds":[{"protocol":"socks","tag":"socks","settings":{"udp":false}}]""",
+            """"inbounds":[{"protocol":"http","tag":"socks","settings":{"accounts":[{}]}}]"""
+        )) assertEquals(listOf(fallback), withFields(fields).rules())
+    }
+
     @Test fun `preferred Xray fields replace legacy fields in either order and preserve OR inside AND`() = runBlocking {
         val result = convert(
             """{"domain":["full:old.example"],"domains":"full:a.example,domain:b.example","network":"udp","outboundTag":"deny"}""",

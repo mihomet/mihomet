@@ -7,7 +7,7 @@ internal object MihomoRuleValidator {
         "SRC-GEOIP", "IP-ASN", "SRC-IP-ASN", "IP-CIDR", "IP-CIDR6", "SRC-IP-CIDR", "IP-SUFFIX",
         "SRC-IP-SUFFIX", "SRC-PORT", "DST-PORT", "IN-PORT", "DSCP", "PROCESS-NAME", "PROCESS-PATH",
         "PROCESS-NAME-REGEX", "PROCESS-PATH-REGEX", "PROCESS-NAME-WILDCARD", "PROCESS-PATH-WILDCARD",
-        "NETWORK", "UID", "IN-TYPE", "IN-USER", "IN-NAME", "REMATCH-NAME", "SUB-RULE", "AND", "OR",
+        "XRAY-PROTOCOL", "NETWORK", "UID", "IN-TYPE", "IN-USER", "IN-NAME", "REMATCH-NAME", "SUB-RULE", "AND", "OR",
         "NOT", "RULE-SET", "MATCH"
     )
 
@@ -15,6 +15,7 @@ internal object MihomoRuleValidator {
         val fields = rule.split(',').map(String::trim)
         val type = fields.firstOrNull()
         if (type !in ruleTypes || fields.size < if (type == "MATCH") 2 else 3) return false
+        if (type == "XRAY-PROTOCOL" && (fields.size != 3 || fields[1] != "bittorrent")) return false
         if (type == "SUB-RULE") return target(rule) in (root["sub-rules"] as? Map<*, *>).orEmpty()
         if (target(rule) !in targets) return false
         if (type == "RULE-SET" && fields[1] !in (root["rule-providers"] as? Map<*, *>).orEmpty()) return false

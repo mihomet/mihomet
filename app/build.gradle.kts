@@ -136,6 +136,10 @@ android {
         // Empty by default: analytics stays disabled until the user opts in and
         // the build supplies an Aptabase app key.
         buildConfigField("String", "APTABASE_APP_KEY", aptabaseAppKey.asBuildConfigString())
+        // Opt in only with a verified pin. Executable admission also checks the exact revision.
+        buildConfigField("boolean", "XRAY_BITTORRENT", coreProperties.getProperty(
+            "capability.mihomet.routing.xray-bittorrent", "0"
+        ).equals("1").toString())
         buildConfigField("String", "MIHOMO_CORE_VERSION", coreVersion.removePrefix("core-").asBuildConfigString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -48,7 +48,7 @@ internal object XrayRouting {
         return Predicate("AND,(($knownIp),(NOT,(($excluded))))")
     }
 
-    fun convert(rule: JsonObject, target: String, asIs: Boolean): String? {
+    fun convert(rule: JsonObject, target: String, asIs: Boolean, inbounds: XrayInboundRoutes? = null): String? {
         if ((rule["type"] as? JsonPrimitive)?.contentOrNull.let { it != null && it != "field" }) return null
         // domainMatcher changes how domain conditions are interpreted; importing
         // them without an equivalent Mihomo matcher would broaden the rule.
@@ -71,6 +71,18 @@ internal object XrayRouting {
                 continue
             }
             if (field in metadata) continue
+            if (field == "protocol") {
+                val protocols = strings(value) ?: return null
+                if (inbounds?.canSniffBitTorrent != true || protocols.toSet() != setOf("bittorrent")) return null
+                clauses.add(Predicate("XRAY-PROTOCOL,bittorrent"))
+                continue
+            }
+            if (field == "inboundTag") {
+                val tags = strings(value) ?: return null
+                val names = if (value is JsonPrimitive) tags.single().split(',') else tags
+                clauses.add(Predicate(inbounds?.match(names) ?: return null))
+                continue
+            }
             if (field !in conditions) return null
             val values = if (field in setOf("port", "sourcePort") && value is JsonPrimitive && value.intOrNull != null) {
                 listOf(value.content)

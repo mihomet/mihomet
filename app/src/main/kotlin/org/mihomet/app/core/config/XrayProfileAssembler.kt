@@ -8,7 +8,10 @@ import org.mihomet.app.core.capabilities.DnsNonIpPolicy
 
 /** Translates routing references and assembles the final Mihomo profile and safe report. */
 internal object XrayProfileAssembler {
-    fun assemble(model: XrayGraphModel): ConversionOutcome {
+    fun assemble(
+        model: XrayGraphModel,
+        nativeBitTorrent: Boolean = org.mihomet.app.BuildConfig.XRAY_BITTORRENT
+    ): ConversionOutcome {
         val nodes = model.nodes
         val groups = model.groups
         val issues = model.issues.toMutableList()
@@ -75,6 +78,7 @@ internal object XrayProfileAssembler {
             val sourceRules = routing.array("rules")
             if (scope !== routingScope && sourceRules.isNotEmpty()) continue
             val asIs = routing["domainStrategy"]?.let(XraySourceFields::asIs) ?: true
+            val inbounds = XrayInboundRoutes(scope.item, nativeBitTorrent)
             sourceRules.forEachIndexed { index, element ->
                 val path = "configs[${scope.index}].routing.rules[$index]"
                 val rule = element as? JsonObject
@@ -93,7 +97,7 @@ internal object XrayProfileAssembler {
                             nodes[it] = proxy
                         }
                     }
-                    val translated = XrayRouting.convert(rule, name, asIs) ?: throw NativeMappingRejected(XrayRouting.unsupportedPath(rule, path))
+                    val translated = XrayRouting.convert(rule, name, asIs, inbounds) ?: throw NativeMappingRejected(XrayRouting.unsupportedPath(rule, path))
                     if (DnsNonIpPolicy.KEY in nodes.getValue(name)) {
                         // Even a discarded earlier rule could have narrowed the original scope.
                         // A conditional DNS policy must never become a device-wide restriction.
@@ -119,7 +123,7 @@ internal object XrayProfileAssembler {
                         (balancer == null && outbound in scope.rejectedProofTags)
                     )
                 if (rule != null && lostTarget) {
-                    val guard = XrayRouting.convert(rule, "REJECT", asIs) ?: throw NativeMappingRejected(path)
+                    val guard = XrayRouting.convert(rule, "REJECT", asIs, inbounds) ?: throw NativeMappingRejected(path)
                     rules.add(guard)
                     issue(ConversionIssueCode.BLOCKED_RULE, path)
                     return@forEachIndexed
@@ -130,7 +134,7 @@ internal object XrayProfileAssembler {
                     for (field in listOf("ruleTag", "domainMatcher")) {
                         if (field in rule) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.$field")
                     }
-                    val translated = XrayRouting.convert(rule, target, asIs)
+                    val translated = XrayRouting.convert(rule, target, asIs, inbounds)
                     if (translated == null) issue(ConversionIssueCode.UNSUPPORTED_RULE, XrayRouting.unsupportedPath(rule, path))
                     else { rules.add(translated); importedRules++ }
                 }

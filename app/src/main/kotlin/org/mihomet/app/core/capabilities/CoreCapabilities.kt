@@ -13,7 +13,8 @@ internal object CoreCapabilities {
     const val ANDROID_OWNER = "mihomet.android.connection-owner-uid"
     const val DNS_NON_IP = "mihomet.dns.xray-non-ip-query"
     const val DNS_CAPTURE = "mihomet.dns.xray-capture"
-    val supported = setOf(NATIVE, REALITY, FINITE, SCOPED, ANDROID_OWNER, DNS_NON_IP, DNS_CAPTURE)
+    const val BITTORRENT = "mihomet.routing.xray-bittorrent"
+    val supported = setOf(BITTORRENT, NATIVE, REALITY, FINITE, SCOPED, ANDROID_OWNER, DNS_NON_IP, DNS_CAPTURE)
     val idPattern = Regex("[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*")
     const val MAX_REPORT_BYTES = 16 * 1024
 
