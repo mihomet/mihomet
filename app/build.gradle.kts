@@ -20,6 +20,11 @@ val coreProperties = Properties().apply {
 }
 val coreVersion = coreProperties.getProperty("version")
     ?: throw GradleException("gradle/mihomo-core.properties is missing version")
+val buildAbis = if (coreProperties.getProperty("test.arm64Only") == "true") {
+    listOf("arm64-v8a")
+} else {
+    listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+}
 val coreCacheDir = rootProject.layout.projectDirectory.dir(".mihomo-core-cache")
 val aptabaseAppKey = (project.findProperty("APTABASE_APP_KEY") as String?)
     ?: System.getenv("APTABASE_APP_KEY").orEmpty()
@@ -66,7 +71,7 @@ val downloadMihomoCore by tasks.registering {
         // see the mihomet/core repository: patch + reproducible build script).
         // Published as raw (non-gzip) libmihomo-<abi>.so on the mihomet GitHub release,
         // verified by sha256 of the .so itself.
-        listOf("arm64-v8a").forEach { abi ->
+        buildAbis.forEach { abi ->
             val target = layout.projectDirectory.file("src/main/jniLibs/$abi/libmihomo.so").asFile
             val expectedSize = coreProperties.getProperty("size.$abi")?.toLongOrNull()
                 ?.takeIf { it > 0L }
@@ -192,7 +197,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a")
+            include(*buildAbis.toTypedArray())
             isUniversalApk = false
         }
     }
