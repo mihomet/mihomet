@@ -7,6 +7,10 @@ internal object XrayRouting {
     private val conditions = setOf("domain", "ip", "port", "sourcePort", "source", "network", "user")
     private val metadata = setOf("type", "outboundTag", "balancerTag", "ruleTag")
     private val unsupportedLists = listOf("inboundTag", "protocol")
+    // BuildCondition tests the length of these lists. Port matchers instead
+    // depend on the presence of a port list, even when it contains no ranges.
+    private val optionalLists = unsupportedLists + setOf("domain", "ip", "source", "network", "user")
+    private val preferredKeys = mapOf("domain" to "domains", "source" to "sourceIP")
 
     private fun JsonElement.isEmptyArray() = this is JsonArray && isEmpty()
 
@@ -51,9 +55,18 @@ internal object XrayRouting {
         if ("domainMatcher" in rule) return null
         val clauses = mutableListOf<Predicate>()
         var ignoredEmptyList = false
-        for ((field, value) in rule) {
+        // Xray parseFieldRule assigns domains after domain and falls back to
+        // source only for an absent/null sourceIP, regardless of JSON key order.
+        for ((key, value) in rule) {
+            val preferred = preferredKeys[key]?.let(rule::get)
+            if (preferred != null && preferred !is JsonNull) continue
+            val field = when (key) {
+                "domains" -> "domain"
+                "sourceIP" -> "source"
+                else -> key
+            }
             // Xray adds no matcher for [], but [""] still installs a matcher that never succeeds.
-            if (field in unsupportedLists && value.isEmptyArray()) {
+            if ((field in optionalLists && value.isEmptyArray()) || (field != key && value is JsonNull)) {
                 ignoredEmptyList = true
                 continue
             }
@@ -62,7 +75,10 @@ internal object XrayRouting {
             val values = if (field in setOf("port", "sourcePort") && value is JsonPrimitive && value.intOrNull != null) {
                 listOf(value.content)
             } else strings(value)?.ifEmpty { return null } ?: return null
-            val terms = values.flatMap { if (field in setOf("port", "sourcePort", "network")) it.split(',') else listOf(it) }
+            // StringList splits comma-separated scalar input only. Arrays may
+            // contain regexes with literal commas.
+            val split = field in setOf("port", "sourcePort", "network") || value is JsonPrimitive
+            val terms = values.flatMap { if (split) it.split(',') else listOf(it) }
                 .map { predicate(field, it.trim(), asIs) ?: return null }
             clauses.add(combine("OR", terms))
         }

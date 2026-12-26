@@ -141,7 +141,10 @@ class AndroidReaderTest(unittest.TestCase):
         import re
         names=dict(re.findall(r'const val (\w+) = "([^"\n]+)"',source))
         supported=re.search(r'val supported = setOf\(([^)]+)\)',source)[1].replace(' ','').split(',')
-        self.assertEqual(android.CAPABILITIES,{names[name] for name in supported})
+        # The decoder can know optional features absent from the pinned native image.
+        optional_dns = {'mihomet.dns.xray-capture', 'mihomet.dns.xray-non-ip-query'}
+        self.assertTrue(android.CAPABILITIES.isdisjoint(optional_dns))
+        self.assertEqual(android.CAPABILITIES | optional_dns, {names[name] for name in supported})
         self.assertIn('setOf("meta", "version", "schemaVersion", "implementation", "capabilities")',source)
         self.assertIn('root["meta"] == JsonPrimitive(true)',source)
         self.assertIn('root["schemaVersion"] == JsonPrimitive(1)',source)

@@ -7,6 +7,20 @@ import org.mihomet.app.ui.screens.profiles.anonymizeDiagnosticSource
 
 /** Project-authored redaction regressions; no production subscription data. */
 class DiagnosticSourceSemanticsTest {
+    @Test fun `routing source aliases retain CIDR shape without exposing addresses`() {
+        val text = """{"outbounds":[{"protocol":"blackhole","tag":"deny"}],"routing":{"rules":[{
+            "source":"10.12.34.56","sourceIP":["172.20.16.0/20","fd42:abcd::1/64"],
+            "domains":["full:PRIVATE.example"],"outboundTag":"deny"}]}}"""
+        val output = requireNotNull(anonymizeDiagnosticSource(text))
+        for (privateValue in listOf("10.12.34.56", "172.20.16.0", "fd42", "PRIVATE")) {
+            assertFalse(output.contains(privateValue))
+        }
+        val routing = Json.parseToJsonElement(output).jsonObject.getValue("routing").jsonObject
+        val rule = routing.getValue("rules").jsonArray.single().jsonObject
+        assertEquals(JsonPrimitive("192.0.2.1"), rule["source"])
+        assertEquals(Json.parseToJsonElement("""["192.0.2.1/20","2001:db8::1/64"]"""), rule["sourceIP"])
+    }
+
     @Test fun `only DNS settings expose bounded non-IP policy modes, never resolver or rule data`() {
         for (mode in listOf("skip", "reject", "drop", "")) {
             val text = """[{"outbounds":[{"protocol":"dns","settings":{"nonIPQuery":"$mode",

@@ -317,7 +317,11 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                     else -> childKey.takeIf { it in schemaKeys } ?: field(childKey)
                 }
                 val nativeObserver = path == "xrayobservatories"
-                val valueKey = if (nativeObserver || key.normalized() == "headers") "" else childKey
+                val valueKey = when {
+                    nativeObserver || key.normalized() == "headers" -> ""
+                    path == "routing/rules" && childKey in setOf("source", "sourceIP") -> "ip"
+                    else -> childKey
+                }
                 val childPath = if (nativeObserver) "xrayobservatories/declaration" else listOf(path, childKey.normalized()).filter(String::isNotEmpty).joinToString("/")
                 val redacted = when {
                     schemaContext && path == "outbounds" && childKey == "settings" && value["protocol"] == JsonPrimitive("dns") ->
@@ -763,7 +767,7 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
             tcpFastOpen tcpMptcp tcpKeepAliveIdle tcpKeepAliveInterval sockopt bindInterface sendThrough mark
             interface peers otherSections fields malformedLines options unknownOptions optionName value protocol
             dns listen listenPort listen_port listen_port_range nameserver nameserver-policy nameserver-policy fallback fake-ip-range
-            domainStrategy domainMatcher source sourcePort destinationPort source_ip_cidr ip_cidr rule_set ruleset action
+            domainStrategy domainMatcher source sourceIP sourcePort destinationPort source_ip_cidr ip_cidr rule_set ruleset action
             ruleSet geosite geoip process_name package_name interface_name rule-providers route-options
             cert certs private_key public_key pre_shared_key preshared-key private-key public-key allowed-ips keepalive
             local-address servername reserved udp-relay-mode congestion-controller disable-sni disableSni

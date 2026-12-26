@@ -1,5 +1,9 @@
 package org.mihomet.app
 
+import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
+import org.mihomet.app.core.capabilities.CapabilityDiscovery
+
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,19 +27,64 @@ class XrayRoutingConditionsTest {
     private fun convert(vararg rules: String) = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source(*rules))
     private fun ConversionOutcome.rules() = Yaml().load<Map<String, Any>>(yaml).getValue("rules")
 
+    @Test fun `preferred Xray fields replace legacy fields in either order and preserve OR inside AND`() = runBlocking {
+        val result = convert(
+            """{"domain":["full:old.example"],"domains":"full:a.example,domain:b.example","network":"udp","outboundTag":"deny"}""",
+            """{"domains":["full:c.example"],"domain":["full:old.example"],"outboundTag":"hop1"}""",
+            """{"source":"192.0.2.1","sourceIP":["198.51.100.0/24","2001:db8::1"],"port":443,"outboundTag":"deny"}""",
+            """{"sourceIP":"192.0.2.2,192.0.2.3","source":"192.0.2.1","outboundTag":"hop1"}""",
+            """{"sourceIP":null,"source":"192.0.2.4","domains":null,$domain,"outboundTag":"deny"}"""
+        )
+        assertEquals(listOf(
+            "AND,((OR,((DOMAIN,a.example),(DOMAIN-SUFFIX,b.example))),(NETWORK,UDP)),REJECT",
+            "DOMAIN,c.example,hop1",
+            "AND,((OR,((SRC-IP-CIDR,198.51.100.0/24),(SRC-IP-CIDR,2001:db8::1/128))),(DST-PORT,443)),REJECT",
+            "OR,((SRC-IP-CIDR,192.0.2.2/32),(SRC-IP-CIDR,192.0.2.3/32)),hop1",
+            "AND,((SRC-IP-CIDR,192.0.2.4/32),(DOMAIN,shared.example)),REJECT",
+            fallback
+        ), result.rules())
+        assertEquals(5, result.report!!.importedRules)
+        assertTrue(result.warnings.isEmpty())
+        val core = System.getenv("MIHOMET_TEST_CORE") ?: return@runBlocking
+        val directory = Files.createTempDirectory("xray-routing-fields").toFile()
+        try {
+            val file = directory.resolve("routing.yaml")
+            file.writeText(result.yaml + "\ndns: {enable: false}\nprofile: {store-selected: false}\n")
+            CapabilityDiscovery.checkConfig(listOf(core, "-t", "-d", directory.path, "-f", file.path))
+        } finally {
+            directory.deleteRecursively()
+        }
+        Unit
+    }
+
+    @Test fun `invalid preferred fields never fall back to a legacy matcher or unconditional action`() {
+        val result = convert(
+            """{$domain,"domains":[],"outboundTag":"deny"}""",
+            """{$domain,"domains":["full:a.example","ext:missing.dat:test"],"outboundTag":"deny"}""",
+            """{"sourceIP":["192.0.2.1","bad"],"source":"192.0.2.2","outboundTag":"deny"}""",
+            """{"source":"192.0.2.2","sourceIP":[],"outboundTag":"deny"}""",
+            """{"sourceIP":null,"domains":null,"outboundTag":"deny"}""",
+            """{"domains":["full:a.example"],"protocol":["http"],"outboundTag":"deny"}"""
+        )
+        assertEquals(listOf(fallback), result.rules())
+        assertEquals(6, result.report!!.skippedRules)
+    }
+
     @Test fun `empty arrays keep a real condition and preserve its position and boolean grouping`() {
         val outcome = convert(
             """{"inboundTag":[],$domain,"outboundTag":"deny"}""",
             """{"domain":["full:second.example"],"protocol":[],"outboundTag":"hop1"}""",
-            """{"type":"field","protocol":[],"domain":["full:a.example","full:b.example"],"inboundTag":[],"network":"tcp","outboundTag":"deny"}"""
+            """{"type":"field","protocol":[],"domain":["full:a.example","full:b.example"],"inboundTag":[],"network":"tcp","outboundTag":"deny"}""",
+            """{"ip":[],"user":[],"sourceIP":[],"network":[],"domains":[],"port":443,"outboundTag":"hop1"}"""
         )
         assertEquals(listOf(
             "DOMAIN,shared.example,REJECT",
             "DOMAIN,second.example,hop1",
             "AND,((OR,((DOMAIN,a.example),(DOMAIN,b.example))),(NETWORK,TCP)),REJECT",
+            "DST-PORT,443,hop1",
             fallback
         ), outcome.rules())
-        assertEquals(3, outcome.report!!.importedRules)
+        assertEquals(4, outcome.report!!.importedRules)
         assertTrue(outcome.warnings.isEmpty())
     }
 

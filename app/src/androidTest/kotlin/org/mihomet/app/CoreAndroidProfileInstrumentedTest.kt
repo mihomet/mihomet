@@ -129,8 +129,9 @@ class CoreAndroidProfileInstrumentedTest {
         val fallback = "balancer:PASS-RULE"
         assertNotEquals("PASS-RULE", name)
         assertEquals(fallback, group["fallback"])
-        val rules = (root["rules"] as List<*>).map { it.toString().substringAfterLast(',') }
-        assertTrue(rules.containsAll(listOf(name, fallback)))
+        val rules = (root["rules"] as List<*>).map { it.toString() }
+        assertEquals("IP-CIDR,192.0.2.0/24,$fallback,no-resolve", rules.first())
+        assertEquals(listOf(fallback, name), rules.take(2).map(MihomoProfileChecks::ruleTarget))
         val aliases = CoreManager(context).runTemporaryCoreProbe(yaml) { client ->
             val proxies = client.getProxies().getOrThrow().proxies
             assertTrue(fallback in proxies)

@@ -11,6 +11,9 @@
   their meaning under capture. The bundled core pin is unchanged.
 
 ### Subscription import
+- Read Xray `domains` and `sourceIP` with their original precedence. Preserve
+  comma-separated alternatives and keep the remaining conditions when a list
+  is empty. Empty selectors alone never become a catch-all.
 - Honor Xray's default and explicit `AsIs` when matching destination IPs.
   An IP rule no longer requests a DNS lookup just to decide how to route a domain.
 - Group repeated conversion warnings by cause. Expand a group to see the exact
