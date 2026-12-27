@@ -160,7 +160,7 @@ class XrayDnsSubscriptionTest {
             .replace(""""inboundTag":["two"]""", """"inboundTag":["two","three"]""")
             .replace("""dns-query"}]}""", """dns-query"},
                 {"tag":"three","address":"192.0.2.53"},
-                {"tag":"four","address":"192.0.2.54","domains":["full:last.test"]}]}""")
+                {"tag":"four","address":"192.0.2.54","domains":["geosite:fixture"]}]}""")
         val result = XrayJsonConverter.convert(grouped)
         val report = requireNotNull(result.report)
         if (!BuildConfig.XRAY_DNS_ORDER) {
@@ -184,7 +184,13 @@ class XrayDnsSubscriptionTest {
             assertEquals(listOf("udp://192.0.2.52#$local", "udp://192.0.2.54#$local"),
                 (dns["nameserver-policy"] as Map<*, *>).values.toList())
         }
-        for (bad in listOf(grouped.replace("four", "one"), grouped.replace("three", "two"))) {
+        val providers = profile["rule-providers"] as Map<*, *>
+        assertEquals(listOf("GEOSITE,fixture"), (providers.values.last() as Map<*, *>)["payload"])
+        for (bad in listOf(
+            grouped.replace("four", "one"), grouped.replace("three", "two"),
+            grouped.replace("geosite:fixture", "geosite:"),
+            grouped.replace("geosite:fixture", "geosite:fixture,other")
+        )) {
             assertNotEquals(grouped, bad)
             assertFalse("nameserver-policy" in XrayJsonConverter.convert(bad).yaml)
         }

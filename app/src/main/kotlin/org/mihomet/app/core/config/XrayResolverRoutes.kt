@@ -39,6 +39,7 @@ internal class XrayResolverRoutes private constructor(
 
     companion object {
         private const val PREFIX = "mihomet-xray-resolver-"
+        private val geosite = Regex("geosite:[A-Za-z0-9_-]+(?:@!?[A-Za-z0-9_-]+)?")
         private val serverFields = setOf("address", "tag", "domains")
         private val ruleFields = setOf("type", "inboundTag", "outboundTag", "balancerTag")
 
@@ -120,7 +121,8 @@ internal class XrayResolverRoutes private constructor(
                 val name = if (scope === model.routingScope) PREFIX + index else "${PREFIX}s${scope.index}-$index"
                 val payload = domains.map {
                     val value = (it as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
-                    if (value.startsWith("geosite:") || value != value.trim() || value == "regexp:") return null
+                    if (value != value.trim() || value == "regexp:") return null
+                    if (value.startsWith("geosite:") && !geosite.matches(value)) return null
                     XrayRouting.domainTerm(value) ?: return null
                 }
                 providers[name] = mapOf("type" to "inline", "behavior" to "classical", "payload" to payload)
