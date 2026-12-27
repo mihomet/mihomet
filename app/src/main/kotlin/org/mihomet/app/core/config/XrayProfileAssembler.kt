@@ -71,6 +71,7 @@ internal object XrayProfileAssembler {
         // Only materialize DNS for a rule in the winning routing scope. At this point
         // selectors, fallback and chains are final, and DNS cannot become a server.
         val dnsTargets = mutableMapOf<String, String>()
+        val resolvers = routingScope?.let { XrayResolverRoutes.read(it, model) }
         var capture: String? = null
         val rules = linkedSetOf<String>()
         for (scope in model.scopes) {
@@ -81,6 +82,10 @@ internal object XrayProfileAssembler {
             val inbounds = XrayInboundRoutes(scope.item, nativeBitTorrent)
             sourceRules.forEachIndexed { index, element ->
                 val path = "configs[${scope.index}].routing.rules[$index]"
+                if (scope === routingScope && resolvers != null && index < resolvers.count) {
+                    importedRules++
+                    return@forEachIndexed
+                }
                 val rule = element as? JsonObject
                 val balancer = rule?.text("balancerTag")?.takeIf { it.isNotBlank() }
                 val outbound = rule?.text("outboundTag")?.takeIf { it.isNotBlank() }
@@ -146,7 +151,13 @@ internal object XrayProfileAssembler {
                     rawRules != null && rawRules !is JsonArray || sourceRules.any { it !is JsonObject })) {
                 issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${scope.index}].routing.domainStrategy")
             }
-            if (scope.item["dns"] != null) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${scope.index}].dns")
+            val dnsPath = "configs[${scope.index}].dns"
+            if (scope === routingScope && resolvers != null) {
+                issue(ConversionIssueCode.DNS_ROUTING_APPROXIMATION, "$dnsPath.servers")
+                for (field in scope.item.obj("dns").keys - "servers") {
+                    issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$dnsPath.$field")
+                }
+            } else if (scope.item["dns"] != null) issue(ConversionIssueCode.UNSUPPORTED_FIELD, dnsPath)
         }
         if (rules.none { it.startsWith("MATCH,") }) rules.add("MATCH,$mainName")
         val output = linkedMapOf<String, Any>(
@@ -154,6 +165,7 @@ internal object XrayProfileAssembler {
             "proxy-groups" to (listOf(groups.getValue(mainName)) + groups.filterKeys { it != mainName }.values),
             "rules" to rules.toList()
         )
+        resolvers?.emit(output)
         capture?.let { output[DnsNonIpPolicy.CAPTURE] = it }
         if (model.observatories.isNotEmpty()) output["xray-observatories"] = model.observatories
         org.mihomet.app.core.capabilities.CoreRequirements.apply(output)

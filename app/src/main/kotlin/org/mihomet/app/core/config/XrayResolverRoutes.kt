@@ -1,0 +1,123 @@
+package org.mihomet.app.core.config
+
+import java.net.URI
+import java.net.URISyntaxException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * Resolver tags describe calls made by Xray itself. They must never become
+ * packet rules. Only consume a complete, unambiguous prefix of routing rules.
+ */
+internal class XrayResolverRoutes private constructor(
+    val count: Int,
+    private val defaultServer: String,
+    private val policies: Map<String, String>,
+    private val providers: Map<String, Any>
+) {
+    fun emit(output: MutableMap<String, Any>) {
+        output["dns"] = mapOf("nameserver" to listOf(defaultServer), "nameserver-policy" to policies)
+        output["rule-providers"] = providers
+    }
+
+    companion object {
+        private const val PREFIX = "mihomet-xray-resolver-"
+        private val serverFields = setOf("address", "tag", "domains")
+        private val ruleFields = setOf("type", "inboundTag", "outboundTag", "balancerTag")
+
+        fun read(scope: XrayConfigScope, model: XrayGraphModel): XrayResolverRoutes? {
+            val dns = scope.item.obj("dns")
+            if (dns.keys.any { it !in setOf("servers", "hosts", "queryStrategy") }) return null
+            val servers = dns.array("servers")
+            val routing = scope.item.obj("routing")
+            if (servers.size < 2 || "script" in routing) return null
+            val listeners = scope.item.array("inbounds").mapNotNull { (it as? JsonObject)?.text("tag") }.toSet()
+            val routes = mutableMapOf<String, String>()
+            for (element in routing.array("rules").take(servers.size)) {
+                val rule = element as? JsonObject ?: return null
+                if (rule.keys.any { it !in ruleFields } || ("type" in rule && rule.text("type") != "field")) return null
+                val tag = (rule.array("inboundTag").singleOrNull() as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    ?: return null
+                if (tag.isBlank() || tag in listeners || tag == scope.item.obj("api").text("tag")) return null
+                val target = when {
+                    "outboundTag" in rule && "balancerTag" !in rule -> scope.targets[rule.string("outboundTag") ?: return null]
+                    "balancerTag" in rule && "outboundTag" !in rule -> scope.balancerTargets[rule.string("balancerTag") ?: return null]
+                    else -> null
+                } ?: return null
+                // Mihomo interprets unknown names as interfaces, RULES as a directive,
+                // and '&' or '=' as additional options after URL decoding.
+                if (!model.exists(target) || target in setOf("RULES", "REJECT") ||
+                    target.any { it.isISOControl() || it in "&=" }) return null
+                if (routes.put(tag, target) != null) return null
+            }
+            val policies = linkedMapOf<String, String>()
+            val providers = linkedMapOf<String, Any>()
+            var defaultServer: String? = null
+            for ((index, element) in servers.withIndex()) {
+                val server = element as? JsonObject ?: return null
+                if (server.keys.any { it !in serverFields }) return null
+                val target = routes.remove(server.string("tag") ?: return null) ?: return null
+                val address = endpoint(server.string("address") ?: return null) ?: return null
+                val upstream = address + "#" + try {
+                    URI(null, null, null, target).rawFragment
+                } catch (_: URISyntaxException) {
+                    return null
+                }
+                if ("domains" !in server) {
+                    if (defaultServer != null) return null
+                    defaultServer = upstream
+                    continue
+                }
+                val domains = server.array("domains")
+                if (domains.isEmpty()) return null
+                val name = PREFIX + index
+                val payload = domains.map {
+                    val value = (it as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+                    if (value.startsWith("geosite:") || value != value.trim() || value == "regexp:") return null
+                    XrayRouting.domainTerm(value) ?: return null
+                }
+                providers[name] = mapOf("type" to "inline", "behavior" to "classical", "payload" to payload)
+                policies["rule-set:$name"] = upstream
+            }
+            return XrayResolverRoutes(servers.size, defaultServer ?: return null, policies, providers)
+        }
+
+        private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+        private fun endpoint(value: String): String? {
+            val parts = value.split('.', limit = 5)
+            if (parts.size == 4 && parts.all { part ->
+                    val byte = part.toIntOrNull()
+                    byte != null && byte in 0..255 && byte.toString() == part
+                }) {
+                return "udp://$value"
+            }
+            val uri = try {
+                URI(value)
+            } catch (_: URISyntaxException) {
+                return null
+            }
+            return value.takeIf {
+                uri.scheme == "https" && uri.host != null && uri.userInfo == null &&
+                    uri.rawQuery == null && uri.rawFragment == null && uri.path.isNotEmpty() &&
+                    uri.rawPath == uri.path && (uri.port == -1 || uri.port in 1..65535)
+            }
+        }
+
+        // A manual resolver supersedes both halves of a converted split DNS policy.
+        fun runtimeServers(dns: MutableMap<String, Any>, custom: Boolean): List<String>? {
+            val policies = dns["nameserver-policy"] as? Map<*, *> ?: return null
+            val remaining = policies.filterKeys { it !is String || !it.startsWith("rule-set:$PREFIX") }
+            if (remaining.size == policies.size) return null
+            if (custom) {
+                if (remaining.isEmpty()) dns.remove("nameserver-policy") else dns["nameserver-policy"] = remaining
+                return null
+            }
+            val server = (dns["nameserver"] as? List<*>)?.singleOrNull() as? String ?: return null
+            val address = server.substringBefore('#')
+            if (server.substringAfter('#', "").isBlank() || endpoint(address.removePrefix("udp://")) != address) return null
+            return listOf(server)
+        }
+    }
+}
