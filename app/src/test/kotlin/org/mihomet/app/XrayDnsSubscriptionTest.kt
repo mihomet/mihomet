@@ -242,4 +242,33 @@ class XrayDnsSubscriptionTest {
         }
         Unit
     }
+
+    @Test fun `alternative resolver routes and caches are scoped to a manual node`() {
+        fun source(n: Int) = """{"outbounds":[${edge(n)},$services],
+            "dns":{"servers":[{"address":"192.0.2.5$n","tag":"preferred","domains":["full:shared.test"]},
+              {"address":"192.0.2.6$n","tag":"default"}]},
+            "routing":{"rules":[{"inboundTag":["preferred"],"outboundTag":"local"},
+              {"inboundTag":["default"],"outboundTag":"first/$n/"},
+              {"domain":["full:edge-$n.test"],"outboundTag":"block"}]}}"""
+        val result = XrayJsonConverter.convert("[${source(1)},${source(2)}]")
+        val report = requireNotNull(result.report)
+        val enabled = BuildConfig.XRAY_DNS_SCOPES && BuildConfig.XRAY_DNS_ORDER && BuildConfig.XRAY_ROUTING_SCOPES
+        assertEquals(report.toJson(), if (enabled) 0 else 3, report.alternativeRules)
+        assertEquals(enabled, "mihomet.dns.xray-scopes" in result.yaml)
+        if (!enabled) return
+        fun runtime(custom: String) = ConverterSupport.newYaml().load<Map<String, Any>>(
+            ConfigGenerator.generateRuntimeConfig(result.yaml, AppSettings(customDns = custom))
+        )
+        val profile = runtime("")
+        val member = (profile["sub-rules"] as Map<*, *>).keys.single()
+        val dns = profile["dns"] as Map<*, *>
+        val branch = (dns["xray-scopes"] as Map<*, *>)[member] as Map<*, *>
+        assertEquals(listOf("udp://192.0.2.62#$member"), branch["nameserver"])
+        assertEquals("udp://192.0.2.52#DIRECT", (branch["nameserver-policy"] as Map<*, *>).values.single())
+        assertFalse("xray-scopes" in (runtime("192.0.2.77")["dns"] as Map<*, *>))
+        val incompatible = source(2).replace("\"servers\":", "\"queryStrategy\":\"UseIPv4\",\"servers\":")
+        val rejected = XrayJsonConverter.convert("[${source(1)},$incompatible]")
+        assertEquals(3, rejected.report!!.alternativeRules)
+        assertFalse("XRAY-SCOPE" in rejected.yaml)
+    }
 }

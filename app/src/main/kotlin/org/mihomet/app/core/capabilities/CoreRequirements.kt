@@ -13,7 +13,7 @@ import java.io.StringReader
 /** Storage is offline: retain requested semantics; executable admission happens on every use. */
 internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
-    private val featureKeys = setOf("xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive")
+    private val featureKeys = setOf("xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive")
 
     private fun isFeatureKey(key: String?) = key in featureKeys || DnsNonIpPolicy.matches(key) || DnsNonIpPolicy.matchesCapture(key)
 
@@ -199,13 +199,21 @@ internal object CoreRequirements {
             }
         }
         val resolver = root["dns"] as? Map<*, *>
-        if (resolver != null && "xray-default-index" in resolver) {
-            val position = resolver["xray-default-index"] as? Int ?: CoreCapabilities.refuse()
-            val policies = resolver["nameserver-policy"] as? Map<*, *> ?: CoreCapabilities.refuse()
+        fun ordered(section: Map<*, *>) {
+            val position = section["xray-default-index"] as? Int ?: CoreCapabilities.refuse()
+            val policies = section["nameserver-policy"] as? Map<*, *> ?: CoreCapabilities.refuse()
             requireFeature(policies.size in 1..31 && position in 0..policies.size)
-            val servers = resolver["nameserver"] as? List<*> ?: CoreCapabilities.refuse()
-            requireFeature(servers.size in 1..(32 - policies.size) && "fallback" !in resolver)
+            val servers = section["nameserver"] as? List<*> ?: CoreCapabilities.refuse()
+            requireFeature(servers.size in 1..(32 - policies.size) && "fallback" !in section)
             feature(CoreCapabilities.DNS_ORDER)
+        }
+        if (resolver != null && "xray-default-index" in resolver) ordered(resolver)
+        if (resolver != null && "xray-scopes" in resolver) {
+            val branches = resolver["xray-scopes"] as? Map<*, *> ?: CoreCapabilities.refuse()
+            requireFeature(branches.size in 1..64 && branches.keys == (root["sub-rules"] as? Map<*, *>)?.keys)
+            requireFeature(CoreCapabilities.ROUTING_SCOPES in required)
+            branches.values.forEach { ordered(it as? Map<*, *> ?: CoreCapabilities.refuse()) }
+            feature(CoreCapabilities.DNS_SCOPES)
         }
         val dns = DnsNonIpPolicy.policies(root)
         if (dns.isNotEmpty()) feature(CoreCapabilities.DNS_NON_IP)
