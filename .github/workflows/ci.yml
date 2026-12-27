@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mihomet/core
-          ref: faeee5d01efe649f5c332214b9a87028ddc53ef4
+          ref: 7287ef5169a633db5a3b1c6e422bb10f53df26e6
           path: candidate-core
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -61,7 +61,7 @@ jobs:
           git -C interop-mihomo apply --check "$PWD/candidate-core/core-patch/mihomo-android-nonroot.patch"
           git -C interop-mihomo apply "$PWD/candidate-core/core-patch/mihomo-android-nonroot.patch"
           docker run --rm -v "$PWD/interop-mihomo:/src" -w /src -e GOMAXPROCS=3 -e GOMEMLIMIT=3GiB golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f sh -ec '
-            go test -p 2 -mod=readonly ./adapter ./adapter/outbound ./tunnel ./dns -run "^Test(FreedomUseIP|XrayOrder|ManualGETProbe|HealthCheckRaw|XrayRouteIPs)" -count=3 -timeout=40s -v
+            go test -p 2 -mod=readonly ./adapter ./adapter/outbound ./tunnel ./dns -run "^Test(PlatformAddress|FreedomUseIP|XrayOrder|ManualGETProbe|HealthCheckRaw|XrayRouteIPs)" -count=3 -timeout=40s -v
             go build -mod=readonly -p 2 -buildvcs=false -ldflags "-X github.com/metacubex/mihomo/constant.Version=v1.19.36-mihomet.0" -o /src/route-core .'
       - name: Verify the controller sends GET over a real connection
         run: |
