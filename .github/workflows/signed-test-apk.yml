@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mihomet/core
-          ref: 293d37c465dd1779737c0931afbcb19dfec09760
+          ref: 464706de91619cf092ce1b33068d078a5de68c51
           path: candidate-core
           persist-credentials: false
 
@@ -61,7 +61,7 @@ jobs:
           UPSTREAM_COMMIT: d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0
         run: |
           set -euo pipefail
-          echo "d5d28410778f7f6a11b4e7b94ee81f84eaa857603708b240af3a502a9c0826d6  candidate-core/core-patch/mihomo-android-nonroot.patch" | sha256sum -c -
+          echo "292d0311924316377ebcbc7f5e265a2ddfc34ed09b6492d4ec42f9fb1b5d8f7f  candidate-core/core-patch/mihomo-android-nonroot.patch" | sha256sum -c -
           cd candidate-core/core-build
           test "$(cat candidate-version.txt)" = v1.19.36-mihomet.1
           # End the pinned production recipe immediately after its first ABI.
@@ -71,6 +71,10 @@ jobs:
           core=candidate-core/core-build/dist/libmihomo-arm64-v8a.so
           grep -aq 'v1.19.36-mihomet.1' "$core"
           grep -aq 'mihomet.routing.xray-bittorrent' "$core"
+          grep -aq 'mihomet.tcp.xray-keep-alive' "$core"
+          grep -aq 'mihomet.tls.xray-fragment' "$core"
+          grep -aq 'mihomet.vless.xray-mux' "$core"
+          grep -aq 'mihomet.reality.spider-path' "$core"
           readelf -h "$core" | grep 'AArch64'
           sha256sum "$core"
           install -Dm755 "$core" app/src/main/jniLibs/arm64-v8a/libmihomo.so
@@ -78,6 +82,10 @@ jobs:
             echo test.arm64Only=true
             echo version=core-v1.19.36-mihomet.1
             echo capability.mihomet.routing.xray-bittorrent=1
+            echo capability.mihomet.tcp.xray-keep-alive=1
+            echo capability.mihomet.tls.xray-fragment=1
+            echo capability.mihomet.vless.xray-mux=1
+            echo capability.mihomet.reality.spider-path=1
             echo "size.arm64-v8a=$(stat -c%s "$core")"
             echo "checksum.arm64-v8a=$(sha256sum "$core" | cut -d' ' -f1)"
           } > gradle/mihomo-core.properties
@@ -101,6 +109,10 @@ jobs:
           apk=app/build/outputs/apk/release/app-arm64-v8a-release.apk
           unzip -p "$apk" lib/arm64-v8a/libmihomo.so | cmp - candidate-core/core-build/dist/libmihomo-arm64-v8a.so
           grep -F 'XRAY_BITTORRENT = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'XRAY_KEEP_ALIVE = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'XRAY_FRAGMENT = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'XRAY_MUX = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'REALITY_SPIDER_PATH = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
 
       - name: Upload signed APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
