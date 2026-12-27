@@ -13,7 +13,7 @@ import java.io.StringReader
 /** Storage is offline: retain requested semantics; executable admission happens on every use. */
 internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
-    private val featureKeys = setOf("required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path")
+    private val featureKeys = setOf("required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux")
 
     private fun isFeatureKey(key: String?) = key in featureKeys || DnsNonIpPolicy.matches(key) || DnsNonIpPolicy.matchesCapture(key)
 
@@ -137,6 +137,9 @@ internal object CoreRequirements {
                                 key.anchor == null && target.tag == Tag.STR && target.anchor == null)
                         }
                     }
+                    if (node.value.any { (it.keyNode as? ScalarNode)?.value == "xray-mux" }) {
+                        strict(node, 0, mutableSetOf(), intArrayOf(8192))
+                    }
                     if (node.value.any { DnsNonIpPolicy.matches((it.keyNode as? ScalarNode)?.value) }) {
                         // Check the source before YAML construction can collapse duplicate options or aliases.
                         require(staticProxy && node.value.all {
@@ -178,7 +181,9 @@ internal object CoreRequirements {
         if (needsProtocol(root["rules"]) ||
             (root["sub-rules"] as? Map<*, *>)?.values?.any(::needsProtocol) == true
         ) feature(CoreCapabilities.BITTORRENT)
-        if (RealityVerification.validateTree(root) { feature(CoreCapabilities.SPIDER_PATH) }) feature(CoreCapabilities.REALITY)
+        if (RealityVerification.validateTree(
+                root, onMux = { feature(CoreCapabilities.XRAY_MUX) }, onSpiderPath = { feature(CoreCapabilities.SPIDER_PATH) }
+            )) feature(CoreCapabilities.REALITY)
         val dns = DnsNonIpPolicy.policies(root)
         if (dns.isNotEmpty()) feature(CoreCapabilities.DNS_NON_IP)
         if (DnsNonIpPolicy.capture(root, dns) != null) feature(CoreCapabilities.DNS_CAPTURE)

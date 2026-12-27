@@ -61,7 +61,7 @@ internal object XrayNodeConverter {
             issue(ConversionIssueCode.UNSUPPORTED_TRANSPORT, "$path.streamSettings.realitySettings")
             return null
         }
-        outbound["mux"]?.let { XraySourceFields.auditMux(it, "$path.mux", issue) }
+        outbound["mux"]?.let { XraySourceFields.auditMux(it, "$path.mux", issue, proxy) }
         val dialer = outbound.obj("proxySettings").text("tag")
             .ifBlank { stream.obj("sockopt").text("dialerProxy") }
         if (dialer.isNotBlank()) proxy["dialer-proxy"] = dialer

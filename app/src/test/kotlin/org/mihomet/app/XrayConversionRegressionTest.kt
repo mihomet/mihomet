@@ -332,7 +332,8 @@ class XrayConversionRegressionTest {
     @Test fun `Xray Mux is not silently translated to a different server protocol`() {
         val result = outcome(config(node(extra = """, "mux":{"enabled":true,"concurrency":8}""")))
         assertFalse(result.yaml.contains("smux"))
-        assertTrue(result.report!!.issues.any { it.code == ConversionIssueCode.MUX_UNSUPPORTED })
+        assertEquals(!BuildConfig.XRAY_MUX, result.report!!.issues.any { it.code == ConversionIssueCode.MUX_UNSUPPORTED })
+        assertEquals(BuildConfig.XRAY_MUX, result.yaml.contains("mihomet.vless.xray-mux"))
     }
 
     @Test fun `first rejecting outbound remains the default instead of silently proxying`() {

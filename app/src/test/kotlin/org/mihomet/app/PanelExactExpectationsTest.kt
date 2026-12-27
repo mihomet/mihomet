@@ -52,6 +52,11 @@ class PanelExactExpectationsTest {
         output.writeText(Json { prettyPrint = true }.encodeToString(JsonElement.serializer(), actual))
         val expected = File(directory, "expectations.json")
         assertTrue("Review $output and commit expectations.json", expected.isFile)
-        assertEquals(Json.parseToJsonElement(expected.readText()), actual)
+        val baseline = Json.parseToJsonElement(expected.readText()).jsonObject
+        val reviewed = if (BuildConfig.REALITY_SPIDER_PATH) {
+            val override = File(directory, "expectations-spider-path.json")
+            JsonObject(baseline + Json.parseToJsonElement(override.readText()).jsonObject)
+        } else baseline
+        assertEquals(reviewed, actual)
     }
 }

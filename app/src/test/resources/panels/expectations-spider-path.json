@@ -1,0 +1,115 @@
+{
+    "3x-ui/subscription_json.txt": {
+        "sourceSha256": "e664dc0d057292a4e43c2fa529cbff5e61c2aefac9929e9fdc3116a9132806b9",
+        "nodesSha256": "3637cff65df6252f14719a4e19f0051b8534fcbd3b9904ce78e471dc530d5cc9",
+        "groupsSha256": "cb212cecb0cc3a5be62787979c89e852dd64f9e3d4e0182223f41a144b0c7b46",
+        "rulesSha256": "e8d7221c804f05c41dda633bb8d813d1da93cdd23ab62c7ef5af206e8d5b6cbe",
+        "report": {
+            "format": "xray",
+            "sourceNodes": 4,
+            "importedNodes": 3,
+            "duplicateNodes": 0,
+            "sourceRules": 1,
+            "importedRules": 1,
+            "issues": [
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].inbounds"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[3].inbounds"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[1].routing"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[2].routing"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[3].routing"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[1].settings.noises"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[1].settings.redirect"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].outbounds[0].settings[0].settings.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].outbounds[1].settings.noises"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].outbounds[1].settings.redirect"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[1].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].outbounds[0].settings[0].settings.servers.level"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].outbounds[1].settings.noises"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].outbounds[1].settings.redirect"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[2].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[3].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[3].outbounds[1].settings.noises"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[3].outbounds[1].settings.redirect"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[3].outbounds[2].settings.response"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].dns"
+                }
+            ],
+            "alternativeRules": 3
+        }
+    }
+}
