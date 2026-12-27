@@ -18,13 +18,21 @@ internal class XrayResolverRoutes private constructor(
 ) {
     val ordered = org.mihomet.app.BuildConfig.XRAY_DNS_ORDER && defaultServers.size + policies.size <= 32
 
-    fun emit(output: MutableMap<String, Any>) {
-        output["dns"] = buildMap<String, Any> {
-            put("nameserver", defaultServers)
-            put("nameserver-policy", policies)
-            if (ordered) put("xray-default-index", defaultIndex)
+    private fun settings() = buildMap<String, Any> {
+        put("nameserver", defaultServers)
+        put("nameserver-policy", policies)
+        if (ordered) put("xray-default-index", defaultIndex)
+    }
+
+    fun emit(output: MutableMap<String, Any>, branches: Map<String, XrayResolverRoutes>) {
+        val dns = settings().toMutableMap()
+        val combined = providers.toMutableMap()
+        if (branches.isNotEmpty()) {
+            dns["xray-scopes"] = branches.mapValues { it.value.settings() }
+            branches.values.forEach { combined.putAll(it.providers) }
         }
-        output["rule-providers"] = providers
+        output["dns"] = dns
+        output["rule-providers"] = combined
     }
 
     companion object {
@@ -86,7 +94,7 @@ internal class XrayResolverRoutes private constructor(
                 }
                 val domains = server.array("domains")
                 if (domains.isEmpty()) return null
-                val name = PREFIX + index
+                val name = if (scope === model.routingScope) PREFIX + index else "${PREFIX}s${scope.index}-$index"
                 val payload = domains.map {
                     val value = (it as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
                     if (value.startsWith("geosite:") || value != value.trim() || value == "regexp:") return null
@@ -128,6 +136,7 @@ internal class XrayResolverRoutes private constructor(
             val remaining = policies.filterKeys { it !is String || !it.startsWith("rule-set:$PREFIX") }
             if (remaining.size == policies.size) return null
             if (custom) {
+                dns.remove("xray-scopes")
                 dns.remove("xray-default-index")
                 if (remaining.isEmpty()) dns.remove("nameserver-policy") else dns["nameserver-policy"] = remaining
                 return null

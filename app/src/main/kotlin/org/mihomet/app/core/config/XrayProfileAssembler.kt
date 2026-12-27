@@ -83,6 +83,7 @@ internal object XrayProfileAssembler {
         val ipv4Only = strategy == XrayDnsStrategy.IPV4 && hosts.values.all { ips -> ips.any { ':' !in it } }
         var capture: String? = null
         val rules = linkedSetOf<String>()
+        val branchDns = linkedMapOf<String, XrayResolverRoutes>()
         val branches = linkedMapOf<String, List<String>>()
         for (scope in model.scopes) {
             val routing = scope.item.obj("routing")
@@ -91,10 +92,18 @@ internal object XrayProfileAssembler {
                 val member = scope.defaultTarget
                 if (org.mihomet.app.BuildConfig.XRAY_ROUTING_SCOPES && member != null &&
                     member in mainMembers && member in model.nodeSignatures && branches.size < 256 &&
-                    model.scopes.count { it.defaultTarget == member } == 1 &&
-                    scope.item["dns"] == routingScope?.item?.get("dns") && "dns" !in scope.item
+                    model.scopes.count { it.defaultTarget == member } == 1
                 ) {
-                    XrayScopeRules.translate(scope, member, nativeBitTorrent)?.let { branch ->
+                    val child = if ("dns" in scope.item || routingScope?.item?.containsKey("dns") == true) {
+                        // Hosts and IP-family selection are still global. Never borrow different values.
+                        val localDns = scope.item.obj("dns")
+                        if (!org.mihomet.app.BuildConfig.XRAY_DNS_SCOPES || resolvers?.ordered != true ||
+                            branchDns.size >= 64 || localDns["hosts"] != selectedDns?.get("hosts") ||
+                            localDns["queryStrategy"] != selectedDns?.get("queryStrategy")) continue
+                        XrayResolverRoutes.read(scope, model)?.takeIf { it.ordered } ?: continue
+                    } else null
+                    XrayScopeRules.translate(scope, member, nativeBitTorrent, child?.count ?: 0)?.let { branch ->
+                        if (child != null) branchDns[member] = child
                         branches[member] = branch
                         unmerged -= sourceRules.size
                         issues.remove(ConversionIssue(ConversionIssueCode.ALTERNATIVE_RULES_NOT_MERGED, "configs[${scope.index}].routing"))
@@ -218,7 +227,7 @@ internal object XrayProfileAssembler {
             output["sub-rules"] = branches
             output["rules"] = listOf("XRAY-SCOPE,$mainName,REJECT") + rules
         }
-        resolvers?.emit(output)
+        resolvers?.emit(output, branchDns)
         if (hosts.isNotEmpty() || ipv4Only) {
             val dns = (output["dns"] as? Map<*, *>).orEmpty().toMutableMap()
             if (hosts.isNotEmpty()) {
