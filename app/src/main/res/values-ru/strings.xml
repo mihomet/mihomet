@@ -37,6 +37,7 @@
 
     <!-- Latency -->
     <string name="latency_ms">%1$d мс</string>
+    <string name="latency_probe_failed">Нет замера</string>
     <string name="latency_timeout">Таймаут</string>
 
     <!-- Proxy modes -->
@@ -110,7 +111,7 @@
     <string name="proxies_status_close_failed">Сервер выбран, но старые соединения могут остаться на прежнем сервере. Переподключитесь.</string>
     <string name="proxies_status_save_failed">Не удалось сохранить выбор сервера.</string>
     <string name="proxies_status_test_done">%1$s тест завершен (лучший: %2$s ms)</string>
-    <string name="proxies_status_unavailable">%1$s: серверы недоступны</string>
+    <string name="proxies_status_unavailable">Не удалось измерить задержку по %1$s</string>
     <string name="proxies_status_ping_done">%1$s пинг завершен</string>
     <string name="proxies_status_ping_done_min">%1$s пинг завершен (мин. %2$s ms)</string>
 

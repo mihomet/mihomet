@@ -48,6 +48,7 @@ object NodePingTester {
      * usable on this device (no `ping` binary or the OS refuses the exec) —
      * distinct from the ordinary `-1` "node did not answer" failure.
      */
+    const val PROBE_FAILED: Long = -3L
     const val ICMP_UNAVAILABLE: Long = -2L
 
     /** Outcome of one `/system/bin/ping` probe (audit P2.8: honest ICMP). */

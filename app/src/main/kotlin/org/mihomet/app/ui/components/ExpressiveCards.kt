@@ -171,6 +171,7 @@ fun ExpressiveLatencyBadge(
         isTesting -> "..."
         delayMs > 0 -> stringResource(R.string.latency_ms, delayMs)
         delayMs == NodePingTester.ICMP_UNAVAILABLE -> stringResource(R.string.latency_icmp_unavailable)
+        delayMs == NodePingTester.PROBE_FAILED -> stringResource(R.string.latency_probe_failed)
         delayMs < 0 -> stringResource(R.string.latency_timeout)
         else -> "—"
     }

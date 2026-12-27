@@ -262,6 +262,36 @@ class MihomoApiClientStrictTest {
         assertTrue("network error must surface as Result.failure, got $result", result.isFailure)
     }
 
+    @Test fun `failed built-in probe retries the same node on another destination`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(jsonOk("""{"delay":344}"""))
+        client().use { assertEquals(344L, it.measureProxyDelay("🇩🇪 A/B +", "", 5000)) }
+        val first = requireNotNull(recordedOrNull()?.requestUrl)
+        val second = requireNotNull(recordedOrNull()?.requestUrl)
+        assertEquals(listOf("proxies", "🇩🇪 A/B +", "delay"), first.pathSegments)
+        assertEquals(first.encodedPath, second.encodedPath)
+        assertEquals("https://www.gstatic.com/generate_204", first.queryParameter("url"))
+        assertEquals("https://cp.cloudflare.com/generate_204", second.queryParameter("url"))
+    }
+
+    @Test fun `controller errors and private test URLs do not trigger alternate sites`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(MockResponse().setResponseCode(504))
+        client().use {
+            assertEquals(-3L, it.measureProxyDelay("missing", "", 5000))
+            assertEquals(-3L, it.measureProxyDelay("custom", "https://probe.invalid/", 5000))
+            assertEquals(-1L, it.measureProxyDelay("custom", "https://probe.invalid/", 5000))
+        }
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test fun `only two actual gateway timeouts imply a built-in probe timeout`() = runTest {
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(504)) }
+        client().use { assertEquals(-1L, it.measureProxyDelay("balancer", "", 5000)) }
+        assertEquals(2, server.requestCount)
+    }
+
     // --------------------------------------------------------- testGroupDelay
 
     @Test
