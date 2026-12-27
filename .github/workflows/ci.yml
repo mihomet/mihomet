@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mihomet/core
-          ref: 7287ef5169a633db5a3b1c6e422bb10f53df26e6
+          ref: d38f3a58a4ac35fc36e8ab5ec5c7dc68557f0650
           path: candidate-core
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -105,7 +105,7 @@ jobs:
                   core.wait(timeout=5)
                   server.shutdown()
           PYTHON
-      - name: Verify serial resolver traffic with three UDP upstreams
+      - name: Verify serial resolver traffic with four UDP upstreams
         run: python3 scripts/ci/dns_order_loopback.py
       - name: Check converter with native routing
         run: |

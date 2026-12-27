@@ -17,11 +17,11 @@ def answer(sock,label):
         sock.sendto(packet[:2]+struct.pack('!HHHHH',0x8180,1,int(bool(record)),0,0)+packet[12:end]+record,client)
 
 calls=[]
-a,b,c,listener = [udp() for _ in range(4)]
-for sock,label in zip((a,b,c),"ABC"):
+a,b,c,other,listener = [udp() for _ in range(5)]
+for sock,label in zip((a,b,c,other),"ABCD"):
     threading.Thread(target=answer,args=(sock,label),daemon=True).start()
 uri=lambda s:'udp://'+endpoint(s)+'#DIRECT'
-config={'dns':{'enable':True,'listen':endpoint(listener),'enhanced-mode':'redir-host','nameserver':[uri(b)],'xray-default-index':1,
+config={'dns':{'enable':True,'listen':endpoint(listener),'enhanced-mode':'redir-host','nameserver':[uri(b),uri(other)],'xray-default-index':1,
                'nameserver-policy':{'rule-set:first':uri(a),'rule-set:last':uri(c)}},
         'rule-providers':{key:{'type':'inline','behavior':'classical','payload':['DOMAIN,'+name+'.test']} for key,name in [('first','first'),('last','last')]},
         'rules':['MATCH,DIRECT']}
@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as d:
     try:
         with udp() as client:
             client.settimeout(1)
-            for name,want in [('last','C'),('first','ABC'),('none','ABC')]:
+            for name,want in [('last','C'),('first','ABDC'),('none','ABDC')]:
                 calls.clear()
                 packet=struct.pack('!HHHHHHB',100,256,1,0,0,0,len(name))+name.encode()+b'\x04test\0\0\x01\0\x01'
                 for _ in range(5):
