@@ -270,8 +270,16 @@ class MihomoApiClientStrictTest {
         val second = requireNotNull(recordedOrNull()?.requestUrl)
         assertEquals(listOf("proxies", "🇩🇪 A/B +", "delay"), first.pathSegments)
         assertEquals(first.encodedPath, second.encodedPath)
+        assertEquals("GET", first.queryParameter("method"))
+        assertEquals("GET", second.queryParameter("method"))
         assertEquals("https://www.gstatic.com/generate_204", first.queryParameter("url"))
         assertEquals("https://cp.cloudflare.com/generate_204", second.queryParameter("url"))
+    }
+
+    @Test fun `HEAD protocol keeps native default method`() = runTest {
+        server.enqueue(jsonOk("""{"delay":123}"""))
+        client().use { assertEquals(123L, it.measureProxyDelay("A", "", 5000, useGet = false)) }
+        assertNull(requireNotNull(recordedOrNull()?.requestUrl).queryParameter("method"))
     }
 
     @Test fun `controller errors and private test URLs do not trigger alternate sites`() = runTest {

@@ -55,7 +55,8 @@ data class ServerNodeItem(
     val port: Int = 0,
     val delayMs: Long = 0, // 0 = not tested, -1 = timeout, >0 = latency ms
     val isAutoSelect: Boolean = false,
-    val network: String = ""
+    val network: String = "",
+    val manuallyTested: Boolean = false
 )
 
 data class ProxyGroupUiModel(
@@ -310,6 +311,8 @@ class ProxiesViewModel(
 
             val updatedServers = state.allServers.map { item ->
                 val apiData = allProxies[item.name]
+                // Background checks can use a different URL and method.
+                if (item.manuallyTested) return@map item
                 val apiDelay = apiData?.history?.lastOrNull()?.delay?.toLong() ?: item.delayMs
                 item.copy(delayMs = if (apiDelay > 0) apiDelay else item.delayMs)
             }
@@ -429,7 +432,7 @@ class ProxiesViewModel(
 
     fun testSingleServer(node: ServerNodeItem) {
         val snapshot = _uiState.value
-        if (snapshot.isTestingAll || node.name in snapshot.testingNodeNames) return
+        if (snapshot.isLoading || snapshot.isTestingAll || node.name in snapshot.testingNodeNames) return
         val protocol = snapshot.pingProtocol
         val load = loadServersJob
         viewModelScope.launch {
@@ -442,12 +445,12 @@ class ProxiesViewModel(
                         PingProtocol.ICMP -> if (node.isAutoSelect) NodePingTester.PROBE_FAILED
                             else NodePingTester.testIcmpPing(node.server, 2500)
                         PingProtocol.HTTP_GET, PingProtocol.HTTP_HEAD -> withProbeClient {
-                            it.measureProxyDelay(node.name, probeUrl(protocol), currentTestTimeoutMs)
+                            it.measureProxyDelay(node.name, probeUrl(protocol), currentTestTimeoutMs, protocol == PingProtocol.HTTP_GET)
                         } ?: NodePingTester.PROBE_FAILED
                     }
                 }
                 if (load === loadServersJob) _uiState.update { state ->
-                    state.copy(allServers = state.allServers.map { if (it.name == node.name) it.copy(delayMs = delay) else it })
+                    state.copy(allServers = state.allServers.map { if (it.name == node.name) it.copy(delayMs = delay, manuallyTested = true) else it })
                 }
             } finally {
                 _uiState.update { it.copy(testingNodeNames = it.testingNodeNames - node.name) }
@@ -471,7 +474,7 @@ class ProxiesViewModel(
 
     fun testAllServers() {
         val snapshot = _uiState.value
-        if (snapshot.isTestingAll || snapshot.testingNodeNames.isNotEmpty()) return
+        if (snapshot.isLoading || snapshot.isTestingAll || snapshot.testingNodeNames.isNotEmpty()) return
         val protocol = snapshot.pingProtocol
         val load = loadServersJob
         viewModelScope.launch {
@@ -489,10 +492,10 @@ class ProxiesViewModel(
                     withContext(Dispatchers.IO) {
                         snapshot.allServers.map { node ->
                             async {
-                                val delay = probeSlots.withPermit { client.measureProxyDelay(node.name, url, timeout) }
+                                val delay = probeSlots.withPermit { client.measureProxyDelay(node.name, url, timeout, protocol == PingProtocol.HTTP_GET) }
                                 if (load === loadServersJob) _uiState.update { state ->
                                     state.copy(allServers = state.allServers.map {
-                                        if (it.name == node.name) it.copy(delayMs = delay) else it
+                                        if (it.name == node.name) it.copy(delayMs = delay, manuallyTested = true) else it
                                     })
                                 }
                                 delay
@@ -505,7 +508,7 @@ class ProxiesViewModel(
                 _uiState.update { state ->
                     state.copy(
                         allServers = if (results == null) state.allServers.map {
-                            it.copy(delayMs = NodePingTester.PROBE_FAILED)
+                            it.copy(delayMs = NodePingTester.PROBE_FAILED, manuallyTested = true)
                         } else state.allServers,
                         statusMessage = ProxiesStatus(
                             if (best != null) R.string.proxies_status_test_done else R.string.proxies_status_unavailable,
@@ -530,7 +533,7 @@ class ProxiesViewModel(
             onProgress = { name, delay ->
                 _uiState.update { state ->
                     val updated = state.allServers.map { item ->
-                        if (item.name == name) item.copy(delayMs = delay) else item
+                        if (item.name == name) item.copy(delayMs = delay, manuallyTested = true) else item
                     }
                     state.copy(allServers = updated)
                 }
@@ -541,7 +544,7 @@ class ProxiesViewModel(
         _uiState.update { state ->
             val updated = state.allServers.map { item ->
                 if (item.isAutoSelect) {
-                    item.copy(delayMs = 0L)
+                    item.copy(delayMs = 0L, manuallyTested = false)
                 } else {
                     val latency = results[item.name] ?: item.delayMs
                     item.copy(delayMs = if (latency != 0L) latency else item.delayMs)
