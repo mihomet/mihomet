@@ -181,6 +181,12 @@ object ConfigGenerator {
             throw AppException(AppErrorCode.PROFILE_YAML_INVALID, e.message ?: "unknown parse error", cause = e)
         }
 
+        // Strip converted static answers before merging user overrides. Native YAML hosts stay intact.
+        val importedDns = configMap["dns"] as? MutableMap<*, *>
+        if (importedDns?.remove(XrayDnsHosts.MARKER) == true && settings.customDns.isNotBlank()) {
+            configMap.remove("hosts")
+        }
+
         val retainedRequirements = CoreRequirements.read(profileYamlContent)
         val retainedDns = DnsNonIpPolicy.policies(configMap)
         val retainedCapture = DnsNonIpPolicy.capture(configMap, retainedDns)

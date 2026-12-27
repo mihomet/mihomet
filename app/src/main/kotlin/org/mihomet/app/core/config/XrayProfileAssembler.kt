@@ -72,6 +72,9 @@ internal object XrayProfileAssembler {
         // selectors, fallback and chains are final, and DNS cannot become a server.
         val dnsTargets = mutableMapOf<String, String>()
         val resolvers = routingScope?.let { XrayResolverRoutes.read(it, model) }
+        val hosts = XrayDnsHosts.read(routingScope?.item?.obj("dns")?.get("hosts")) {
+            issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${routingScope?.index}].dns.hosts")
+        }
         var capture: String? = null
         val rules = linkedSetOf<String>()
         for (scope in model.scopes) {
@@ -154,9 +157,11 @@ internal object XrayProfileAssembler {
             val dnsPath = "configs[${scope.index}].dns"
             if (scope === routingScope && resolvers != null) {
                 issue(ConversionIssueCode.DNS_ROUTING_APPROXIMATION, "$dnsPath.servers")
-                for (field in scope.item.obj("dns").keys - "servers") {
+                for (field in scope.item.obj("dns").keys - "servers" - "hosts") {
                     issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$dnsPath.$field")
                 }
+            } else if (scope === routingScope && scope.item.obj("dns").keys == setOf("hosts")) {
+                // Already handled independently of tagged upstreams.
             } else if (scope.item["dns"] != null) issue(ConversionIssueCode.UNSUPPORTED_FIELD, dnsPath)
         }
         if (rules.none { it.startsWith("MATCH,") }) rules.add("MATCH,$mainName")
@@ -166,6 +171,12 @@ internal object XrayProfileAssembler {
             "rules" to rules.toList()
         )
         resolvers?.emit(output)
+        if (hosts.isNotEmpty()) {
+            output["hosts"] = hosts
+            val dns = (output["dns"] as? Map<*, *>).orEmpty().toMutableMap()
+            dns[XrayDnsHosts.MARKER] = true
+            output["dns"] = dns
+        }
         capture?.let { output[DnsNonIpPolicy.CAPTURE] = it }
         if (model.observatories.isNotEmpty()) output["xray-observatories"] = model.observatories
         org.mihomet.app.core.capabilities.CoreRequirements.apply(output)
