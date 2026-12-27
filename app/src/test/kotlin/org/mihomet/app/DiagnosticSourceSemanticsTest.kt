@@ -40,6 +40,21 @@ class DiagnosticSourceSemanticsTest {
         assertFalse(requireNotNull(anonymizeDiagnosticSource(source.replace("use_ip_v4", "PRIVATE"))).contains("PRIVATE"))
     }
 
+    @Test fun `DNS server switches retain only typed public values in their own scope`() {
+        val source = """{"outbounds":[{"protocol":"blackhole"}],"dns":{"enableParallelQuery":true,
+            "servers":[{"queryStrategy":"UseIPv4","skipFallback":false,"finalQuery":"PRIVATE",
+            "clientIp":"PRIVATE","headers":{"serveStale":true}},{"disableCache":true}]}}"""
+        val output = requireNotNull(anonymizeDiagnosticSource(source))
+        assertFalse(output.contains("PRIVATE"))
+        assertFalse(output.contains("serveStale"))
+        val dns = Json.parseToJsonElement(output).jsonObject.getValue("dns").jsonObject
+        assertEquals(JsonPrimitive(true), dns["enableParallelQuery"])
+        val servers = dns.getValue("servers").jsonArray
+        assertEquals(JsonPrimitive("UseIPv4"), servers[0].jsonObject["queryStrategy"])
+        assertEquals(JsonPrimitive(false), servers[0].jsonObject["skipFallback"])
+        assertEquals(JsonPrimitive(true), servers[1].jsonObject["disableCache"])
+    }
+
     @Test fun `routing source aliases retain CIDR shape without exposing addresses`() {
         val text = """{"outbounds":[{"protocol":"blackhole","tag":"deny"}],"routing":{"rules":[{
             "source":"10.12.34.56","sourceIP":["172.20.16.0/20","fd42:abcd::1/64"],
