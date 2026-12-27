@@ -89,16 +89,18 @@ internal object XrayProfileAssembler {
             val routeStrategy = if ("domainStrategy" in routing)
                 XraySourceFields.strategy(routing["domainStrategy"], routing = true) else "AsIs"
             val inbounds = XrayInboundRoutes(scope.item, nativeBitTorrent)
+            val allIPs = org.mihomet.app.BuildConfig.XRAY_ROUTING_IPS &&
+                (routeStrategy == "IPIfNonMatch" || routeStrategy == "IPOnDemand")
             val retry = linkedSetOf<String>()
             var resolves = false
             // Xray tries every rule without DNS first for IPIfNonMatch. Only destination
             // IP predicates can change on retry. Count the source rule exactly once.
             fun translate(rule: JsonObject, target: String): String? {
                 val deferred = routeStrategy == "IPIfNonMatch"
-                val first = XrayRouting.convert(rule, target, deferred || routeStrategy == "AsIs", inbounds) ?: return null
+                val first = XrayRouting.convert(rule, target, deferred || routeStrategy == "AsIs", inbounds, allIPs) ?: return null
                 if ("ip" in rule && rule["ip"] != JsonArray(emptyList())) {
                     resolves = true
-                    if (deferred) retry.add(XrayRouting.convert(rule, target, false, inbounds) ?: return null)
+                    if (deferred) retry.add(XrayRouting.convert(rule, target, false, inbounds, allIPs) ?: return null)
                 }
                 return first
             }
@@ -173,7 +175,7 @@ internal object XrayProfileAssembler {
             if ("domainStrategy" in routing && (routeStrategy == null || "script" in routing ||
                     rawRules != null && rawRules !is JsonArray || sourceRules.any { it !is JsonObject })) {
                 issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${scope.index}].routing.domainStrategy")
-            } else if (resolves && routeStrategy != "AsIs") {
+            } else if (resolves && !allIPs && routeStrategy != "AsIs") {
                 issue(ConversionIssueCode.ROUTING_IP_APPROXIMATION, "configs[${scope.index}].routing.domainStrategy")
             }
             val dnsPath = "configs[${scope.index}].dns"

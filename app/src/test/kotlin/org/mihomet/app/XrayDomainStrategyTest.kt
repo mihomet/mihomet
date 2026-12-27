@@ -48,8 +48,9 @@ class XrayDomainStrategyTest {
     @Test fun `other strategies stay visible and do not inherit AsIs`() {
         for (strategy in listOf("\"IPOnDemand\"", "\" AsIs\"", "null", "false", "{}")) {
             val result = convert(strategy, "$single,$nested")
-            assertTrue(strategy, requireNotNull(result.report).issues.any { it.path == "configs[0].routing.domainStrategy" })
-            assertEquals("IP-CIDR,192.0.2.1/32,REJECT", rules(result.yaml).first())
+            val native = strategy == "\"IPOnDemand\"" && BuildConfig.XRAY_ROUTING_IPS
+            assertEquals(strategy, !native, requireNotNull(result.report).issues.any { it.path == "configs[0].routing.domainStrategy" })
+            assertEquals((if (native) "XRAY-" else "") + "IP-CIDR,192.0.2.1/32,REJECT", rules(result.yaml).first())
             assertFalse(result.yaml.contains("no-resolve"))
         }
     }
@@ -60,12 +61,21 @@ class XrayDomainStrategyTest {
             val report = requireNotNull(result.report)
             assertEquals(3, report.importedRules)
             assertEquals(3, report.sourceRules)
-            assertEquals(ConversionIssueCode.ROUTING_IP_APPROXIMATION, report.issues.single().code)
+            val prefix = if (BuildConfig.XRAY_ROUTING_IPS) {
+                assertTrue(report.issues.toString(), report.issues.isEmpty())
+                assertTrue(result.yaml.contains("mihomet.routing.xray-ips"))
+                assertTrue(ProfileValidation.isValidRuntime(result.yaml, AppSettings()))
+                "XRAY-"
+            } else {
+                assertEquals(ConversionIssueCode.ROUTING_IP_APPROXIMATION, report.issues.single().code)
+                ""
+            }
             val actual = rules(result.yaml)
             assertEquals(6, actual.size)
-            assertEquals("IP-CIDR,192.0.2.1/32,REJECT,no-resolve", actual[0])
+            assertTrue(actual[2].toString().contains(prefix + "IP-CIDR6,"))
+            assertEquals(prefix + "IP-CIDR,192.0.2.1/32,REJECT,no-resolve", actual[0])
             assertEquals("DOMAIN,route.invalid,DIRECT", actual[1])
-            assertEquals("IP-CIDR,192.0.2.1/32,REJECT", actual[3])
+            assertEquals(prefix + "IP-CIDR,192.0.2.1/32,REJECT", actual[3])
             assertEquals(actual[2].toString().replace(",no-resolve", ""), actual[4])
             assertTrue(actual[5].toString().startsWith("MATCH,"))
         }

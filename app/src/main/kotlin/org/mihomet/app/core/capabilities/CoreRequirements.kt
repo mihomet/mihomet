@@ -170,17 +170,18 @@ internal object CoreRequirements {
     } catch (e: org.mihomet.app.core.AppException) { throw e }
       catch (_: Exception) { CoreCapabilities.refuse() }
 
+    private val ipRule = Regex("""(?:^|[(])\s*XRAY-(?:IP-CIDR6?|(?:NOT-)?GEOIP)\s*,""", RegexOption.IGNORE_CASE)
     private val protocolRule = Regex("""(?:^|[(])\s*XRAY-PROTOCOL\s*,""")
 
     fun derive(root: Map<*, *>): Map<String, Long> {
         val required = linkedMapOf<String, Long>()
         fun feature(id: String) { required[id] = 1L }
-        fun needsProtocol(rules: Any?) = (rules as? List<*>)?.any {
-            it is String && protocolRule.containsMatchIn(it)
-        } == true
-        if (needsProtocol(root["rules"]) ||
-            (root["sub-rules"] as? Map<*, *>)?.values?.any(::needsProtocol) == true
-        ) feature(CoreCapabilities.BITTORRENT)
+        fun needs(pattern: Regex): Boolean {
+            fun matches(rules: Any?) = (rules as? List<*>)?.any { it is String && pattern.containsMatchIn(it) } == true
+            return matches(root["rules"]) || (root["sub-rules"] as? Map<*, *>)?.values?.any(::matches) == true
+        }
+        if (needs(protocolRule)) feature(CoreCapabilities.BITTORRENT)
+        if (needs(ipRule)) feature(CoreCapabilities.ROUTING_IPS)
         if (RealityVerification.validateTree(
                 root, onKeepAlive = { feature(CoreCapabilities.XRAY_KEEP_ALIVE) },
                 onFragment = { feature(CoreCapabilities.XRAY_FRAGMENT) },
