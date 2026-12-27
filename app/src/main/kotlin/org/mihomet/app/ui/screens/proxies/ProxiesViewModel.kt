@@ -442,7 +442,7 @@ class ProxiesViewModel(
                         PingProtocol.ICMP -> if (node.isAutoSelect) NodePingTester.PROBE_FAILED
                             else NodePingTester.testIcmpPing(node.server, 2500)
                         PingProtocol.HTTP_GET, PingProtocol.HTTP_HEAD -> withProbeClient {
-                            it.measureProxyDelay(node.name, probeUrl(protocol), currentTestTimeoutMs)
+                            it.measureProxyDelay(node.name, probeUrl(protocol), currentTestTimeoutMs, protocol == PingProtocol.HTTP_GET)
                         } ?: NodePingTester.PROBE_FAILED
                     }
                 }
@@ -489,7 +489,7 @@ class ProxiesViewModel(
                     withContext(Dispatchers.IO) {
                         snapshot.allServers.map { node ->
                             async {
-                                val delay = probeSlots.withPermit { client.measureProxyDelay(node.name, url, timeout) }
+                                val delay = probeSlots.withPermit { client.measureProxyDelay(node.name, url, timeout, protocol == PingProtocol.HTTP_GET) }
                                 if (load === loadServersJob) _uiState.update { state ->
                                     state.copy(allServers = state.allServers.map {
                                         if (it.name == node.name) it.copy(delayMs = delay) else it
