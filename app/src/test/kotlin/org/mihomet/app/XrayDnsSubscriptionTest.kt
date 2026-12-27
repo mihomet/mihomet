@@ -59,6 +59,64 @@ class XrayDnsSubscriptionTest {
         return "[$primary,$others]"
     }
 
+    private fun splitSource(): String {
+        val dns = """{"queryStrategy":"UseIPv4","servers":[
+            {"tag":"one","address":"192.0.2.52","domains":["regexp:^(.+\\.)?blue\\.test$","full:green.test"]},
+            {"tag":"two","address":"https://resolver.invalid/dns-query"}]}"""
+        return subscription().replaceFirst(""""burstObservatory":""", """"dns":$dns,"burstObservatory":""")
+    }
+
+    @Test fun `resolver tags stay in DNS and follow the selected scope through runtime generation`() {
+        val result = XrayJsonConverter.convert(splitSource())
+        val report = requireNotNull(result.report)
+        assertEquals(report.toJson(), 10, report.importedRules)
+        assertEquals(2, report.issues.count { it.code == ConversionIssueCode.UNSUPPORTED_RULE })
+        assertTrue(report.issues.any { it.code == ConversionIssueCode.DNS_ROUTING_APPROXIMATION })
+        assertTrue(report.issues.any { it.path == "configs[0].dns.queryStrategy" })
+        assertFalse(report.toJson().contains("resolver.invalid"))
+        fun parse(yaml: String) = ConverterSupport.newYaml().load<Map<String, Any>>(yaml)
+        val profile = parse(result.yaml)
+        assertEquals(parse(XrayJsonConverter.convert(subscription()).yaml)["rules"], profile["rules"])
+        val groups = (profile["proxy-groups"] as List<*>).filterIsInstance<Map<*, *>>()
+        val pool = groups.single { it["type"] == "load-balance" }["name"]
+        val proxies = (profile["proxies"] as List<*>).filterIsInstance<Map<*, *>>()
+        val local = proxies.single { it["type"] == "direct" }["name"]
+        for (fd in listOf(null, 17)) {
+            val runtime = parse(ConfigGenerator.generateRuntimeConfig(result.yaml, AppSettings(), tunFd = fd))
+            val dns = runtime["dns"] as Map<*, *>
+            assertEquals(listOf("https://resolver.invalid/dns-query#$pool"), dns["nameserver"])
+            val policy = (dns["nameserver-policy"] as Map<*, *>).entries.single()
+            assertEquals("udp://192.0.2.52#$local", policy.value)
+            val providers = runtime["rule-providers"] as Map<*, *>
+            val provider = providers[policy.key.toString().removePrefix("rule-set:")] as Map<*, *>
+            assertEquals(listOf("""DOMAIN-REGEX,(?-i:^(.+\.)?blue\.test$)""", "DOMAIN,green.test"), provider["payload"])
+            val manual = AppSettings(customDns = "192.0.2.77")
+            val custom = parse(ConfigGenerator.generateRuntimeConfig(result.yaml, manual, tunFd = fd))["dns"] as Map<*, *>
+            assertEquals(listOf(manual.customDns), custom["nameserver"])
+            assertFalse("nameserver-policy" in custom)
+        }
+    }
+
+    @Test fun `incomplete ambiguous or conditional DNS routes never install a partial policy`() {
+        val source = splitSource()
+        for (invalid in listOf(
+            source.replace(""""tag":"one"""", """"tag":"two""""),
+            source.replace(""""inboundTag":["one"]""", """"inboundTag":["one"],"network":"udp""""),
+            source.replace(""""inboundTag":["two"]""", """"inboundTag":["two","other"]"""),
+            source.replace(""""tag":"two"""", """"tag":"other""""),
+            source.replace("dns-query", "dns-query#DIRECT"),
+            source.replace("full:green.test", "regexp:["),
+            source.replaceFirst(""""dns":""", """"inbounds":[{"tag":"one","protocol":"http"}],"dns":"""),
+            source.replace(""""queryStrategy":"UseIPv4"""", """"disableFallback":true""")
+        )) {
+            assertNotEquals(source, invalid)
+            val result = XrayJsonConverter.convert(invalid)
+            assertFalse(result.yaml.contains("nameserver-policy"))
+            assertFalse(result.yaml.contains("resolver.invalid"))
+            assertEquals(8, requireNotNull(result.report).importedRules)
+        }
+    }
+
     @Test fun `18 scopes retain one DNS route and 14 measured servers without widening rules`() = runBlocking {
         val result = UniversalConfigConverter.convertToMihomoYamlWithOutcome(subscription())
         val report = requireNotNull(result.report)

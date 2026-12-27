@@ -104,6 +104,8 @@ internal object XrayRouting {
         else -> null
     }
 
+    internal fun domainTerm(value: String): String? = term("domain", value)
+
     private fun term(field: String, value: String): String? {
         if (value.isBlank() || value.any { it.isISOControl() } || ',' in value && !(field == "domain" && value.startsWith("regexp:"))) return null
         if (field == "domain" && !value.startsWith("regexp:") &&
