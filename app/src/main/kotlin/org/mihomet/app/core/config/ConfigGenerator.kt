@@ -187,6 +187,7 @@ object ConfigGenerator {
             configMap.remove("hosts")
         }
 
+        val importedIpv4Only = importedDns?.remove(XrayDnsStrategy.IPV4_MARKER) == true && settings.customDns.isBlank()
         val retainedRequirements = CoreRequirements.read(profileYamlContent)
         val retainedDns = DnsNonIpPolicy.policies(configMap)
         val retainedCapture = DnsNonIpPolicy.capture(configMap, retainedDns)
@@ -323,7 +324,7 @@ object ConfigGenerator {
         existingDns["enable"] = true
         if (forProbe) existingDns.remove("listen")
         else existingDns["listen"] = "${CoreConstants.DEFAULT_CONTROLLER_HOST}:${settings.dnsPort}"
-        existingDns["ipv6"] = settings.ipv6Enabled
+        existingDns["ipv6"] = settings.ipv6Enabled && !importedIpv4Only
         if (isRootRuntime) {
             existingDns["enhanced-mode"] = "redir-host"
             existingDns.remove("fake-ip-range")

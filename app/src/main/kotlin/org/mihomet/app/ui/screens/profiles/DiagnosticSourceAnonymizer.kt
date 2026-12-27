@@ -386,6 +386,8 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     // Never promote these keys to the global schema (headers, arbitrary metadata, etc.).
     // Preserve exact defaults, not private paths, mask contents or provider-specific numbers.
     private fun xrayOption(path: String, protocol: String, key: String, value: JsonElement): JsonElement? = when {
+        key == "queryStrategy" && path == "dns" ->
+            org.mihomet.app.core.config.XrayDnsStrategy.parse(value)?.let { JsonPrimitive(it.wireName) } ?: redactedValue
         key == "domainStrategy" && (path == "routing" || path == "outbounds/settings" && protocol == "freedom") ->
             if (XraySourceFields.asIs(value)) JsonPrimitive("AsIs") else redactedValue
         key == "script" && path == "routing" -> redactedValue

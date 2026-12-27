@@ -66,9 +66,32 @@ class XrayDnsSubscriptionTest {
         return subscription().replaceFirst(""""burstObservatory":""", """"dns":$dns,"burstObservatory":""")
     }
 
+    @Test fun `IPv4 query strategy restricts DNS and static answers only and manual DNS takes precedence`() {
+        val source = splitSource().replace("UseIPv4", "use_ip_v4")
+            .replaceFirst(""""servers":""", """"hosts":{"one.test":["192.0.2.1","2001:db8::1"]},"servers":""")
+        val result = XrayJsonConverter.convert(source)
+        assertFalse(requireNotNull(result.report).issues.any { it.path.endsWith("queryStrategy") })
+        for (manual in listOf("", "192.0.2.3")) {
+            val settings = AppSettings(ipv6Enabled = true, customDns = manual)
+            val runtime = ConverterSupport.newYaml().load<Map<String, Any>>(ConfigGenerator.generateRuntimeConfig(result.yaml, settings))
+            assertEquals(true, runtime["ipv6"])
+            val dns = runtime["dns"] as Map<*, *>
+            assertEquals(manual.isNotBlank(), dns["ipv6"])
+            assertFalse(XrayDnsStrategy.IPV4_MARKER in dns)
+            if (manual.isBlank()) assertEquals(mapOf("one.test" to listOf("192.0.2.1")), runtime["hosts"])
+            else assertNull(runtime["hosts"])
+        }
+        for (unsupported in listOf("UseIPv6", "UseSys", "unknown")) {
+            val report = requireNotNull(XrayJsonConverter.convert(source.replace("use_ip_v4", unsupported)).report)
+            assertTrue(report.issues.any { it.path.endsWith(".dns.queryStrategy") })
+        }
+        val onlyV6 = XrayJsonConverter.convert(source.replace("""["192.0.2.1","2001:db8::1"]""", """["2001:db8::1"]"""))
+        assertTrue(requireNotNull(onlyV6.report).issues.any { it.path.endsWith(".dns.queryStrategy") })
+    }
+
     @Test fun `exact hosts support single and multiple IPs without overriding manual DNS or patch`() {
         val records = """{"full:ONE.test":"192.0.2.1","two.test":["192.0.2.2","2001:db8::2"]}"""
-        val result = XrayJsonConverter.convert(splitSource().replaceFirst(""""servers":""", """"hosts":$records,"servers":"""))
+        val result = XrayJsonConverter.convert(splitSource().replace("UseIPv4", "UseIP").replaceFirst(""""servers":""", """"hosts":$records,"servers":"""))
         assertFalse(requireNotNull(result.report).issues.any { it.path.endsWith(".hosts") })
         for (fd in listOf(null, 17)) {
             fun runtime(custom: String = "", patch: String = "") = ConverterSupport.newYaml().load<Map<String, Any>>(
@@ -103,7 +126,7 @@ class XrayDnsSubscriptionTest {
         assertEquals(report.toJson(), 10, report.importedRules)
         assertEquals(2, report.issues.count { it.code == ConversionIssueCode.UNSUPPORTED_RULE })
         assertTrue(report.issues.any { it.code == ConversionIssueCode.DNS_ROUTING_APPROXIMATION })
-        assertTrue(report.issues.any { it.path == "configs[0].dns.queryStrategy" })
+        assertFalse(report.issues.any { it.path == "configs[0].dns.queryStrategy" })
         assertFalse(report.toJson().contains("resolver.invalid"))
         fun parse(yaml: String) = ConverterSupport.newYaml().load<Map<String, Any>>(yaml)
         val profile = parse(result.yaml)
