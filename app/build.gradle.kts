@@ -142,6 +142,9 @@ android {
         // the build supplies an Aptabase app key.
         buildConfigField("String", "APTABASE_APP_KEY", aptabaseAppKey.asBuildConfigString())
         // Opt in only with a verified pin. Executable admission also checks the exact revision.
+        buildConfigField("boolean", "XRAY_MUX", coreProperties.getProperty(
+            "capability.mihomet.vless.xray-mux", "0"
+        ).equals("1").toString())
         buildConfigField("boolean", "REALITY_SPIDER_PATH", coreProperties.getProperty(
             "capability.mihomet.reality.spider-path", "0"
         ).equals("1").toString())

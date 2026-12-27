@@ -15,7 +15,8 @@ internal object CoreCapabilities {
     const val DNS_CAPTURE = "mihomet.dns.xray-capture"
     const val BITTORRENT = "mihomet.routing.xray-bittorrent"
     const val SPIDER_PATH = "mihomet.reality.spider-path"
-    val supported = setOf(SPIDER_PATH, BITTORRENT, NATIVE, REALITY, FINITE, SCOPED, ANDROID_OWNER, DNS_NON_IP, DNS_CAPTURE)
+    const val XRAY_MUX = "mihomet.vless.xray-mux"
+    val supported = setOf(XRAY_MUX, SPIDER_PATH, BITTORRENT, NATIVE, REALITY, FINITE, SCOPED, ANDROID_OWNER, DNS_NON_IP, DNS_CAPTURE)
     val idPattern = Regex("[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*")
     const val MAX_REPORT_BYTES = 16 * 1024
 

@@ -201,6 +201,44 @@ class XrayExplicitDefaultsTest {
         assertFalse(enabled.yaml.contains("smux"))
     }
 
+    @Test fun `active VLESS mux requires explicit core support and an exact transport mapping`() {
+        fun source(fields: String, stream: String = "") = config(stream, """ ,"mux":{"enabled":true$fields} """)
+        for ((fields, option) in listOf(
+            "" to "0:0:reject",
+            """ ,"concurrency":32767,"xudpConcurrency":32767""" to "32767:32767:reject",
+            """ ,"concurrency":8,"xudpConcurrency":16""" to "8:16:reject",
+            """ ,"xudpProxyUDP443":"allow" """ to "0:0:allow"
+        )) {
+            for (network in listOf("tcp", "ws")) {
+                val result = imported(source(fields, """ "network":"$network" """))
+                assertEquals(BuildConfig.XRAY_MUX, result.yaml.contains(option))
+                assertEquals(BuildConfig.XRAY_MUX, result.yaml.contains("mihomet.vless.xray-mux"))
+                assertEquals(!BuildConfig.XRAY_MUX, result.report!!.issues.any { it.code == ConversionIssueCode.MUX_UNSUPPORTED })
+            }
+        }
+        for (invalid in listOf(
+            source(""" ,"concurrency":-1"""), source(""" ,"xudpProxyUDP443":"skip" """),
+            source(""" ,"concurrency":"8" """), source(""" ,"unrecognized":0"""),
+            source("", """ "network":"grpc" """)
+        )) {
+            val result = imported(invalid)
+            assertFalse(result.yaml.contains("xray-mux"))
+            assertTrue(result.report!!.issues.any { it.code == ConversionIssueCode.MUX_UNSUPPORTED })
+        }
+    }
+
+    @Test fun `native mux only belongs on compatible VLESS outbounds`() {
+        val requirements = org.mihomet.app.core.capabilities.CoreRequirements
+        val proxy = mapOf("type" to "vless", "xray-mux" to "8:16:reject")
+        fun profile(node: Map<String, String>) = mapOf("proxies" to listOf(node))
+        assertEquals(1L, requirements.derive(profile(proxy))["mihomet.vless.xray-mux"])
+        assertTrue(runCatching { requirements.derive(proxy) }.isFailure)
+        for (pair in listOf("type" to "vmess", "flow" to "xtls-rprx-vision", "network" to "grpc",
+            "xray-mux" to "8:32768:allow", "xray-mux" to "8:16:skip", "xray-mux" to "8:01:allow")) {
+            assertTrue(runCatching { requirements.derive(profile(proxy + pair)) }.isFailure)
+        }
+    }
+
     @Test fun `service outbounds cannot silently discard active or invalid mux`() {
         fun service(mux: String) = config().replace("\"protocol\":\"freedom\"", "\"protocol\":\"freedom\",\"mux\":$mux")
         sameAsOmitted(config(), service("""{"enabled":false,"xudpProxyUDP443":"skip"}"""))
@@ -252,7 +290,8 @@ class XrayExplicitDefaultsTest {
             for (root in listOf(outbounds.first(), outbounds)) {
                 val original = convert(root.toString())
                 assertEquals(1, requireNotNull(original.report).importedNodes)
-                assertEquals(if (enabled) 2 else 0, original.warnings.size)
+                val expected = if (!enabled) 0 else if (BuildConfig.XRAY_MUX) 1 else 2
+                assertEquals(expected, original.warnings.size)
                 val safe = requireNotNull(anonymizeDiagnosticSource(root.toString()))
                 for (secret in listOf("19371", "edge.invalid", "11111111-2222")) assertFalse(safe.contains(secret))
                 assertEquals(root is JsonArray, Json.parseToJsonElement(safe) is JsonArray)

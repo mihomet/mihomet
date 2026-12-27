@@ -34,27 +34,37 @@ internal object XraySourceFields {
 
     // Xray builds the configuration even when disabled. Only enabled mux creates managers
     // or changes UDP/443 handling, and Mihomo smux is not a compatible implementation.
-    fun auditMux(value: JsonElement, path: String, issue: (ConversionIssueCode, String) -> Unit) {
+    fun auditMux(
+        value: JsonElement, path: String, issue: (ConversionIssueCode, String) -> Unit,
+        proxy: MutableMap<String, Any>? = null
+    ) {
         if (value !is JsonObject) {
             issue(ConversionIssueCode.UNSUPPORTED_FIELD, path)
             return
         }
+        var valid = true
         for ((key, setting) in value) {
             val field = when (key) {
-                "enabled" -> when (setting) {
-                    JsonPrimitive(false) -> continue
-                    JsonPrimitive(true) -> {
-                        issue(ConversionIssueCode.MUX_UNSUPPORTED, path)
-                        continue
-                    }
-                    else -> key
-                }
+                "enabled" -> if (setting == JsonPrimitive(false) || setting == JsonPrimitive(true)) continue else key
                 "concurrency", "xudpConcurrency" -> if (muxInteger(setting)) continue else key
                 "xudpProxyUDP443" -> if (muxPolicy(setting)) continue else key
                 else -> "unmapped"
             }
+            valid = false
             issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.$field")
         }
+        if (value["enabled"] != JsonPrimitive(true)) return
+        if (valid && proxy != null && org.mihomet.app.BuildConfig.XRAY_MUX) {
+            val tcp = value["concurrency"]?.jsonPrimitive?.int ?: 0
+            val udp = value["xudpConcurrency"]?.jsonPrimitive?.int ?: 0
+            val policy = value.text("xudpProxyUDP443").ifEmpty { "reject" }
+            val option = "$tcp:$udp:$policy"
+            if (org.mihomet.app.core.capabilities.XrayMuxOptions.valid(proxy, option)) {
+                proxy["xray-mux"] = option
+                return
+            }
+        }
+        issue(ConversionIssueCode.MUX_UNSUPPORTED, path)
     }
 
     fun safeName(key: String): String = key.takeIf { it in setOf("redirect", "domainStrategy", "userLevel", "fragment", "noises",
