@@ -1,0 +1,75 @@
+{
+  "marzneshin/subscription_xray.json": {
+    "sourceSha256": "4ce96f24de0e403c601ad714ee01b0f59865985c79ba880c3a3a862e5356621b",
+    "nodesSha256": "cca42fe14d0ee5e1699324cabad38f1c361385bbfc2309053179df26ae6a8469",
+    "groupsSha256": "bdca2b54d2c37d328d1d94e3cf59a266b6d589da3265aadf73b3eb8fd5591fd5",
+    "rulesSha256": "d676720f44a38d6b45d03a74e104dae0fd8fdb54e38b42cbd1c3f95965696530",
+    "report": {
+      "format": "xray",
+      "sourceNodes": 6,
+      "importedNodes": 5,
+      "duplicateNodes": 0,
+      "sourceRules": 3,
+      "importedRules": 3,
+      "issues": [
+        {
+          "code": "UNSUPPORTED_FIELD",
+          "path": "configs[0].inbounds"
+        },
+        {
+          "code": "UNSUPPORTED_FIELD",
+          "path": "configs[1].inbounds"
+        },
+        {
+          "code": "UNSUPPORTED_FIELD",
+          "path": "configs[2].inbounds"
+        },
+        {
+          "code": "UNSUPPORTED_FIELD",
+          "path": "configs[3].inbounds"
+        },
+        {
+          "code": "UNSUPPORTED_FIELD",
+          "path": "configs[4].inbounds"
+        },
+        {
+          "code": "UNSUPPORTED_FIELD",
+          "path": "configs[5].inbounds"
+        },
+        {
+          "code": "ALTERNATIVE_RULES_NOT_MERGED",
+          "path": "configs[1].routing"
+        },
+        {
+          "code": "ALTERNATIVE_RULES_NOT_MERGED",
+          "path": "configs[2].routing"
+        },
+        {
+          "code": "ALTERNATIVE_RULES_NOT_MERGED",
+          "path": "configs[3].routing"
+        },
+        {
+          "code": "ALTERNATIVE_RULES_NOT_MERGED",
+          "path": "configs[4].routing"
+        },
+        {
+          "code": "ALTERNATIVE_RULES_NOT_MERGED",
+          "path": "configs[5].routing"
+        },
+        {
+          "code": "UNSUPPORTED_FIELD",
+          "path": "configs[2].outbounds[0].settings[0].settings.servers.unmapped"
+        },
+        {
+          "code": "INVALID_NODE",
+          "path": "configs[5].outbounds[0].settings[0]"
+        },
+        {
+          "code": "UNSUPPORTED_FIELD",
+          "path": "configs[0].dns"
+        }
+      ],
+      "alternativeRules": 15
+    }
+  }
+}
