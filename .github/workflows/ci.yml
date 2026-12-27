@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mihomet/core
-          ref: 5d8b53f6799416cc44cce0d9063880c35bca21a4
+          ref: 00745058a302fcee44aeed60f06915dd567f4d73
           path: candidate-core
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -61,8 +61,50 @@ jobs:
           git -C interop-mihomo apply --check "$PWD/candidate-core/core-patch/mihomo-android-nonroot.patch"
           git -C interop-mihomo apply "$PWD/candidate-core/core-patch/mihomo-android-nonroot.patch"
           docker run --rm -v "$PWD/interop-mihomo:/src" -w /src -e GOMAXPROCS=3 -e GOMEMLIMIT=3GiB golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f sh -ec '
-            go test -p 2 -mod=readonly ./tunnel -run "^TestXrayRouteIPs" -count=3 -timeout=40s -v
+            go test -p 2 -mod=readonly ./adapter ./tunnel -run "^Test(ManualGETProbe|HealthCheckRaw|XrayRouteIPs)" -count=3 -timeout=40s -v
             go build -mod=readonly -p 2 -buildvcs=false -ldflags "-X github.com/metacubex/mihomo/constant.Version=v1.19.36-mihomet.0" -o /src/route-core .'
+      - name: Verify the controller sends GET over a real connection
+        run: |
+          python3 - <<'PYTHON'
+          import http.server, threading, urllib.request, urllib.error, subprocess, socket, time, tempfile, pathlib, json, secrets
+          requests = []
+          class Target(http.server.BaseHTTPRequestHandler):
+              def do_HEAD(self):
+                  requests.append("HEAD")
+                  self.close_connection = True
+              def do_GET(self):
+                  requests.append("GET")
+                  self.send_response(204)
+                  self.end_headers()
+          with tempfile.TemporaryDirectory() as d, http.server.ThreadingHTTPServer(("127.0.0.1",0),Target) as server:
+              threading.Thread(target=server.serve_forever,daemon=True).start()
+              with socket.socket() as sock:
+                  sock.bind(("127.0.0.1",0))
+                  port=sock.getsockname()[1]
+              secret=secrets.token_hex(24)
+              pathlib.Path(d,"config.yaml").write_text(json.dumps({"external-controller":f"127.0.0.1:{port}","secret":secret,"unified-delay":False,"rules":["MATCH,REJECT"]}))
+              core=subprocess.Popen(["interop-mihomo/route-core","-d",d])
+              try:
+                  for _ in range(100):
+                      try:
+                          socket.create_connection(("127.0.0.1",port),.1).close()
+                          break
+                      except OSError: time.sleep(.05)
+                  for method, expected in [("",503),("GET",200),("POST",400),("HEAD",503)]:
+                      url=f"http://127.0.0.1:{port}/proxies/DIRECT/delay?timeout=3000&url=http://127.0.0.1:{server.server_port}/&method={method}"
+                      req=urllib.request.Request(url,headers={"Authorization":"Bearer "+secret})
+                      try:
+                          with urllib.request.urlopen(req,timeout=5) as r:
+                              code=r.status
+                              assert json.load(r)["delay"]>0
+                      except urllib.error.HTTPError as ex: code=ex.code
+                      assert code==expected,(code,expected)
+                  assert requests==["HEAD","GET","HEAD"],requests
+              finally:
+                  core.terminate()
+                  core.wait(timeout=5)
+                  server.shutdown()
+          PYTHON
       - name: Check converter with native routing
         run: |
           for feature in routing.xray-ips tcp.xray-keep-alive tls.xray-fragment vless.xray-mux reality.spider-path; do
