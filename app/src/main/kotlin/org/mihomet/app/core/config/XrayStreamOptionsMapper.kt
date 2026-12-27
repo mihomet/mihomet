@@ -22,7 +22,6 @@ internal object XrayStreamOptionsMapper {
             omitted("streamSettings.${XraySourceFields.safeName(key)}")
         }
         XrayTlsOptionsMapper.apply(proxy, protocol, stream, omitted)
-        XraySocketOptions.apply(proxy, stream.obj("sockopt"), omitted)
 
         val network = XrayTransportOptions.network(stream)
         val normalizedNetwork = when (network) {
@@ -33,6 +32,7 @@ internal object XrayStreamOptionsMapper {
         if (protocol in setOf("vless", "vmess", "trojan")) {
             XrayStreamTransportMapper.apply(proxy, normalizedNetwork, stream)
         }
+        XraySocketOptions.apply(proxy, stream.obj("sockopt"), omitted)
         stream["finalmask"]?.let { mask ->
             if (!XraySourceFields.emptyMask(mask) && !XrayFragment.apply(proxy, mask)) omitted("streamSettings.finalmask")
         }

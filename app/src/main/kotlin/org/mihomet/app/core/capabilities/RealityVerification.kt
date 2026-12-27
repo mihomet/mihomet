@@ -21,13 +21,24 @@ internal object RealityVerification {
         path.length in 1..2048 && path.startsWith('/') && !path.startsWith("//") &&
             path.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "/._~-" }
 
-    fun validateTree(root: Map<*, *>, onMux: () -> Unit = {}, onFragment: () -> Unit = {}, onSpiderPath: () -> Unit = {}): Boolean {
+    fun validateTree(
+        root: Map<*, *>,
+        onMux: () -> Unit = {},
+        onFragment: () -> Unit = {},
+        onKeepAlive: () -> Unit = {},
+        onSpiderPath: () -> Unit = {}
+    ): Boolean {
         var verified = false
         var remaining = 200_000
         fun visit(value: Any?, depth: Int, placement: Placement) {
             if (depth > 24 || --remaining < 0) CoreCapabilities.refuse()
             when (value) {
                 is Map<*, *> -> {
+                    if ("xray-keep-alive" in value) {
+                        val setting = value["xray-keep-alive"] as? String ?: CoreCapabilities.refuse()
+                        if (placement != Placement.OUTBOUND || !XrayKeepAlive.valid(value, setting)) CoreCapabilities.refuse()
+                        onKeepAlive()
+                    }
                     if ("xray-fragment" in value) {
                         val setting = value["xray-fragment"] as? String ?: CoreCapabilities.refuse()
                         if (placement != Placement.OUTBOUND || !XrayFragmentOptions.valid(value, setting)) CoreCapabilities.refuse()

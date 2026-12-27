@@ -527,7 +527,7 @@
     <string name="conv_xray_field">Setting is not portable and was omitted: %1$s</string>
     <string name="conv_xray_direct_dns">DIRECT uses Mihomo DNS for UseIP. System DNS fallback may differ from Xray. (%1$s)</string>
     <string name="conv_xray_routing_ip">Mihomo checks one resolved address. Xray may match any address returned by DNS. (%1$s)</string>
-    <string name="conv_xray_dns_resolver">DNS rules use the app’s resolver. Responses to queries other than A and AAAA may differ from Xray: %1$s</string>
+    <string name="conv_xray_dns_resolver">DNS uses the app resolver. In fake-IP mode HTTPS and SVCB records may be empty. Other non-A/AAAA answers may also differ from Xray (%1$s).</string>
     <string name="conv_xray_dns_routes">DNS uses the first matching domain policy or the unfiltered resolver. Xray fallback retries are unavailable. A manual DNS setting overrides both (%1$s).</string>
     <string name="conv_xray_dns_policy">The app resolves A and AAAA queries. Blocking other query types requires a compatible core. If the core cannot enforce this rule, the profile will not start: %1$s</string>
     <string name="conv_xray_rule">Rule could not be preserved and was skipped entirely: %1$s</string>

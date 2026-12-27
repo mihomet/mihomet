@@ -43,6 +43,9 @@ internal object XrayNodeConverter {
             XraySourceFields.reportUnmappedFields(outbound, settings) { field ->
                 issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.$field")
             }
+            val dialer = outbound.obj("proxySettings").text("tag")
+                .ifBlank { stream.obj("sockopt").text("dialerProxy") }
+            if (dialer.isNotBlank()) proxy["dialer-proxy"] = dialer
             XrayStreamOptionsMapper.apply(proxy, protocol, settings, stream) { field ->
                 issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.$field")
             }
@@ -62,9 +65,6 @@ internal object XrayNodeConverter {
             return null
         }
         outbound["mux"]?.let { XraySourceFields.auditMux(it, "$path.mux", issue, proxy) }
-        val dialer = outbound.obj("proxySettings").text("tag")
-            .ifBlank { stream.obj("sockopt").text("dialerProxy") }
-        if (dialer.isNotBlank()) proxy["dialer-proxy"] = dialer
         if ((outbound.obj("proxySettings")["transportLayer"] as? JsonPrimitive)?.booleanOrNull == false) {
             issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.proxySettings.transportLayer")
         }
