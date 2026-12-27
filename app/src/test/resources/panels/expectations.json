@@ -2452,7 +2452,7 @@
         "sourceSha256": "4ce96f24de0e403c601ad714ee01b0f59865985c79ba880c3a3a862e5356621b",
         "nodesSha256": "cca42fe14d0ee5e1699324cabad38f1c361385bbfc2309053179df26ae6a8469",
         "groupsSha256": "bdca2b54d2c37d328d1d94e3cf59a266b6d589da3265aadf73b3eb8fd5591fd5",
-        "rulesSha256": "8e4c8fdd6b6443a22afced06497c83647459180ad2fce3b61f557830f3499f50",
+        "rulesSha256": "566be15bd767af84ea6e675aecb1f2da330c4622cf275ef5c4a1c6980955b948",
         "report": {
             "format": "xray",
             "sourceNodes": 6,
@@ -2514,7 +2514,7 @@
                     "path": "configs[5].outbounds[0].settings[0]"
                 },
                 {
-                    "code": "UNSUPPORTED_FIELD",
+                    "code": "ROUTING_IP_APPROXIMATION",
                     "path": "configs[0].routing.domainStrategy"
                 },
                 {
@@ -2705,10 +2705,6 @@
                 {
                     "code": "UNSUPPORTED_RULE",
                     "path": "configs[0].routing.rules[0].protocol"
-                },
-                {
-                    "code": "UNSUPPORTED_FIELD",
-                    "path": "configs[0].routing.domainStrategy"
                 },
                 {
                     "code": "UNSUPPORTED_FIELD",

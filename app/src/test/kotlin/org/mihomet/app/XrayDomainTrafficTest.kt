@@ -29,7 +29,7 @@ class XrayDomainTrafficTest {
             "nested" to """"network":"tcp","ip":["192.0.2.1","2001:db8::/32"]""",
             "inverse" to """"ip":["geoip:!lan"]"""
         )) {
-            for (strategy in listOf(null, "AsIs", "IPOnDemand")) {
+            for (strategy in listOf(null, "AsIs", "IPOnDemand", "IPIfNonMatch")) {
                 val label = "$name-${strategy ?: "default"}"
                 val resolve = strategy == "IPOnDemand"
                 val queries = CopyOnWriteArrayList<String>()
@@ -43,6 +43,10 @@ class XrayDomainTrafficTest {
                                 assertEquals(label, if (resolve) listOf("route.invalid") else emptyList<String>(), queries.toList())
                                 route(mixed, "192.0.2.1", ip)
                                 assertEquals(label, if (resolve) 1 else 0, queries.size)
+                                if (strategy == "IPIfNonMatch") {
+                                    route(mixed, "retry.invalid", ip)
+                                    assertEquals(label, listOf("retry.invalid"), queries.toList())
+                                }
                                 results += "$label domain=${if (resolve) "ip" else "domain"} literal=ip DNS=${queries.size}"
                             }
                         } }
@@ -117,17 +121,20 @@ class XrayDomainTrafficTest {
     }
 
     private fun answer(socket: DatagramSocket, queries: MutableList<String>) {
-        val question = "\u0005route\u0007invalid\u0000\u0000\u0001\u0000\u0001".toByteArray()
+        val questions = listOf("route", "retry").associateWith { name -> "\u0005$name\u0007invalid\u0000\u0000\u0001\u0000\u0001".toByteArray() }
         val record = byteArrayOf(0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 30, 0, 4, 192.toByte(), 0, 2, 1)
         while (!socket.isClosed) {
             val packet = DatagramPacket(ByteArray(2048), 2048)
             try { socket.receive(packet) } catch (e: SocketException) { if (socket.isClosed) return else throw e }
-            if (packet.length < 12 + question.size || !packet.data.copyOfRange(12, 12 + question.size).contentEquals(question)) {
+            val entry = questions.entries.firstOrNull { (_, data) ->
+                packet.length >= 12 + data.size && packet.data.copyOfRange(12, 12 + data.size).contentEquals(data)
+            }
+            if (entry == null) {
                 queries += "unexpected question"
                 continue
             }
-            queries += "route.invalid"
-            val response = packet.data.copyOf(2) + byteArrayOf(0x81.toByte(), 0x80.toByte(), 0, 1, 0, 1, 0, 0, 0, 0) + question + record
+            queries += "${entry.key}.invalid"
+            val response = packet.data.copyOf(2) + byteArrayOf(0x81.toByte(), 0x80.toByte(), 0, 1, 0, 1, 0, 0, 0, 0) + entry.value + record
             socket.send(DatagramPacket(response, response.size, packet.socketAddress))
         }
     }

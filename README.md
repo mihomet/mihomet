@@ -62,10 +62,12 @@ Widget development notes and verification scope: [home-screen widget and icon](d
   - Conversion coverage is explicit: WebSocket hosts, HTTPUpgrade headers, gRPC user agents, XHTTP options, authentication, Reality keys and supported routing conditions are preserved when the pinned core has a compatible field.
   - Supported Xray `leastLoad` costs, scoped outbound subjects and observatories
     use Mihomet core extensions. The selected executable must advertise the
-    required capabilities. Unsupported fields such as `mux`,
-    `realitySettings.spiderX`, TLS session resumption, some inbound/DNS settings
-    and routing conditions remain credential-free warnings, with no claim of
-    an exact conversion for those options.
+    required capabilities. Simple REALITY `spiderX` paths also need a compatible
+    bundled core. Paths with query parameters still produce a warning.
+  - Xray imports support exact DNS host mappings and `UseIP` / `UseIPv4`.
+    `IPIfNonMatch` retries destination IP rules after the initial pass without DNS.
+    Reports flag differences in multi-address matching and direct DNS fallback,
+    active `mux`, `finalmask` and other unsupported options without including secrets.
 - **Connection backend hardening:**
   - VPN and root mode accept only physical networks with Internet capability; VPN interfaces are never selected as their own upstream. Wi-Fi/mobile changes refresh routing and close stale core connections.
   - Readiness requires a usable controller response (and TUN-enabled `/configs` in VPN mode), not merely a live process or PID. Watchdogs keep a bounded restart budget until the core is stable.

@@ -86,8 +86,22 @@ internal object XrayProfileAssembler {
             val routing = scope.item.obj("routing")
             val sourceRules = routing.array("rules")
             if (scope !== routingScope && sourceRules.isNotEmpty()) continue
-            val asIs = routing["domainStrategy"]?.let(XraySourceFields::asIs) ?: true
+            val routeStrategy = if ("domainStrategy" in routing)
+                XraySourceFields.strategy(routing["domainStrategy"], routing = true) else "AsIs"
             val inbounds = XrayInboundRoutes(scope.item, nativeBitTorrent)
+            val retry = linkedSetOf<String>()
+            var resolves = false
+            // Xray tries every rule without DNS first for IPIfNonMatch. Only destination
+            // IP predicates can change on retry. Count the source rule exactly once.
+            fun translate(rule: JsonObject, target: String): String? {
+                val deferred = routeStrategy == "IPIfNonMatch"
+                val first = XrayRouting.convert(rule, target, deferred || routeStrategy == "AsIs", inbounds) ?: return null
+                if ("ip" in rule && rule["ip"] != JsonArray(emptyList())) {
+                    resolves = true
+                    if (deferred) retry.add(XrayRouting.convert(rule, target, false, inbounds) ?: return null)
+                }
+                return first
+            }
             sourceRules.forEachIndexed { index, element ->
                 val path = "configs[${scope.index}].routing.rules[$index]"
                 if (scope === routingScope && resolvers != null && index < resolvers.count) {
@@ -110,7 +124,7 @@ internal object XrayProfileAssembler {
                             nodes[it] = proxy
                         }
                     }
-                    val translated = XrayRouting.convert(rule, name, asIs, inbounds) ?: throw NativeMappingRejected(XrayRouting.unsupportedPath(rule, path))
+                    val translated = translate(rule, name) ?: throw NativeMappingRejected(XrayRouting.unsupportedPath(rule, path))
                     if (DnsNonIpPolicy.KEY in nodes.getValue(name)) {
                         // Even a discarded earlier rule could have narrowed the original scope.
                         // A conditional DNS policy must never become a device-wide restriction.
@@ -136,7 +150,7 @@ internal object XrayProfileAssembler {
                         (balancer == null && outbound in scope.rejectedProofTags)
                     )
                 if (rule != null && lostTarget) {
-                    val guard = XrayRouting.convert(rule, "REJECT", asIs, inbounds) ?: throw NativeMappingRejected(path)
+                    val guard = translate(rule, "REJECT") ?: throw NativeMappingRejected(path)
                     rules.add(guard)
                     issue(ConversionIssueCode.BLOCKED_RULE, path)
                     return@forEachIndexed
@@ -147,7 +161,7 @@ internal object XrayProfileAssembler {
                     for (field in listOf("ruleTag", "domainMatcher")) {
                         if (field in rule) issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.$field")
                     }
-                    val translated = XrayRouting.convert(rule, target, asIs, inbounds)
+                    val translated = translate(rule, target)
                     if (translated == null) issue(ConversionIssueCode.UNSUPPORTED_RULE, XrayRouting.unsupportedPath(rule, path))
                     else { rules.add(translated); importedRules++ }
                 }
@@ -155,9 +169,12 @@ internal object XrayProfileAssembler {
             // IP rules already use no-resolve for AsIs. A malformed rules value, however,
             // must not look like an empty rule set just because array() returned an empty list.
             val rawRules = routing["rules"]
-            if ("domainStrategy" in routing && (!asIs || "script" in routing ||
+            rules.addAll(retry)
+            if ("domainStrategy" in routing && (routeStrategy == null || "script" in routing ||
                     rawRules != null && rawRules !is JsonArray || sourceRules.any { it !is JsonObject })) {
                 issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${scope.index}].routing.domainStrategy")
+            } else if (resolves && routeStrategy != "AsIs") {
+                issue(ConversionIssueCode.ROUTING_IP_APPROXIMATION, "configs[${scope.index}].routing.domainStrategy")
             }
             val dnsPath = "configs[${scope.index}].dns"
             if (scope === routingScope && !selectedDns.isNullOrEmpty()) {
