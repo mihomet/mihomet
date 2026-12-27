@@ -56,7 +56,11 @@ internal class XrayResolverRoutes private constructor(
             return mapOf("hosts" to records, "xray-ipv4-only" to ipv4)
         }
 
-        fun read(scope: XrayConfigScope, model: XrayGraphModel): XrayResolverRoutes? {
+        fun read(
+            scope: XrayConfigScope,
+            model: XrayGraphModel,
+            direct: Map<String, String> = emptyMap()
+        ): XrayResolverRoutes? {
             val dns = scope.item.obj("dns")
             if (dns.keys.any { it !in setOf("servers", "hosts", "queryStrategy") }) return null
             val servers = dns.array("servers")
@@ -73,13 +77,16 @@ internal class XrayResolverRoutes private constructor(
                 val tags = rule.array("inboundTag")
                 if (tags.isEmpty() || tags.size > servers.size - routes.size) return null
                 val target = when {
-                    "outboundTag" in rule && "balancerTag" !in rule -> scope.targets[rule.string("outboundTag") ?: return null]
+                    "outboundTag" in rule && "balancerTag" !in rule -> {
+                        val tag = rule.string("outboundTag") ?: return null
+                        direct[tag] ?: scope.targets[tag]
+                    }
                     "balancerTag" in rule && "outboundTag" !in rule -> scope.balancerTargets[rule.string("balancerTag") ?: return null]
                     else -> null
                 } ?: return null
                 // Mihomo interprets unknown names as interfaces, RULES as a directive,
                 // and '&' or '=' as additional options after URL decoding.
-                if (!model.exists(target) || target in setOf("RULES", "REJECT") ||
+                if ((!model.exists(target) && target !in direct.values) || target in setOf("RULES", "REJECT") ||
                     target.any { it.isISOControl() || it in "&=" }) return null
                 for (value in tags) {
                     val tag = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null

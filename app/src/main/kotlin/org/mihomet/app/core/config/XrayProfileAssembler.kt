@@ -85,21 +85,34 @@ internal object XrayProfileAssembler {
         val rules = linkedSetOf<String>()
         val branchDns = linkedMapOf<String, XrayResolverRoutes>()
         val branches = linkedMapOf<String, List<String>>()
-        for (scope in model.scopes) {
+        // Resolve shared route-only services before processing any alternative, regardless of input order.
+        for (scope in model.scopes.sortedBy { it !== routingScope }) {
             val routing = scope.item.obj("routing")
             val sourceRules = routing.array("rules")
             if (scope !== routingScope && sourceRules.isNotEmpty()) {
                 val member = scope.defaultTarget
-                if (org.mihomet.app.BuildConfig.XRAY_ROUTING_SCOPES && member != null &&
+                if (capture == null && org.mihomet.app.BuildConfig.XRAY_ROUTING_SCOPES && member != null &&
                     member in mainMembers && member in model.nodeSignatures && branches.size < 256 &&
                     model.scopes.count { it.defaultTarget == member } == 1
                 ) {
+                    val tags = scope.outbounds.mapNotNull { (it as? JsonObject)?.text("tag") }.filter { it.isNotBlank() }
+                    if (tags.distinct().size != tags.size) continue
+                    val referenced = sourceRules.mapNotNull { (it as? JsonObject)?.text("outboundTag") }.toSet()
+                    val direct = scope.pendingUseIp.keys.filter { it in referenced }.associateWith {
+                        model.nameAllocator.allocate("UseIP")
+                    }
                     val child = if ("dns" in scope.item || routingScope?.item?.containsKey("dns") == true) {
                         if (!org.mihomet.app.BuildConfig.XRAY_DNS_SCOPES || resolvers?.ordered != true ||
                             branchDns.size >= 64) continue
-                        XrayResolverRoutes.read(scope, model)?.takeIf { it.ordered } ?: continue
+                        XrayResolverRoutes.read(scope, model, direct)?.takeIf { it.ordered } ?: continue
                     } else null
-                    XrayScopeRules.translate(scope, member, nativeBitTorrent, child?.count ?: 0)?.let { branch ->
+                    val shared = sharedDns(scope, routingScope, dnsTargets)
+                    XrayScopeRules.translate(scope, member, nativeBitTorrent, child?.count ?: 0, direct + shared)?.let { branch ->
+                        // Commit adapters only after the entire branch (including DNS routes) is usable.
+                        for ((tag, name) in direct) {
+                            nodes[name] = linkedMapOf("name" to name, "type" to "direct", "xray-use-ip" to true)
+                            issues.remove(ConversionIssue(ConversionIssueCode.DIRECT_DNS_APPROXIMATION, scope.pendingUseIp.getValue(tag)))
+                        }
                         if (child != null) branchDns[member] = child
                         branches[member] = branch
                         unmerged -= sourceRules.size
@@ -251,6 +264,30 @@ internal object XrayProfileAssembler {
     private data class DnsPolicy(val path: String, val mode: String? = null)
 
     /** Xray's legacy defaults apply only when at least one of the two fields is non-null. */
+    // A shared skip adapter keeps the primary substitution warning. Never alias a
+    // rewrite, a conditional policy or a device-wide capture into a branch.
+    private fun sharedDns(
+        scope: XrayConfigScope,
+        primary: XrayConfigScope?,
+        targets: Map<String, String>
+    ): Map<String, String> {
+        if (primary == null || targets.isEmpty()) return emptyMap()
+        fun skip(ob: JsonObject) = ob.obj("settings")["nonIPQuery"] == JsonPrimitive("skip")
+        val adapter = targets.entries.firstOrNull { (tag, _) ->
+            skip(primary.outbounds[primary.dnsOutbounds.getValue(tag)] as JsonObject)
+        }?.value ?: return emptyMap()
+        return buildMap {
+            for ((tag, index) in scope.dnsOutbounds) {
+                if (!skip(scope.outbounds[index] as JsonObject)) continue
+                try {
+                    if (dnsPolicy(scope, index).mode == null) put(tag, adapter)
+                } catch (_: NativeMappingRejected) {
+                    // A reference to this tag will reject the whole alternative.
+                }
+            }
+        }
+    }
+
     private fun dnsPolicy(scope: XrayConfigScope, index: Int): DnsPolicy {
         val ob = scope.outbounds[index] as JsonObject
         val path = "configs[${scope.index}].outbounds[$index]"
