@@ -32,7 +32,7 @@ class XrayExplicitDefaultsTest {
         "network":"xhttp","address":"down.invalid","port":443,$stream}}"""
     private fun convert(source: String) = UniversalConfigConverter.convertToMihomoYamlWithOutcome(source)
 
-    private fun imported(source: String): ConversionOutcome {
+    private fun imported(source: String, expectedProxies: Int = 1): ConversionOutcome {
         val result = convert(source)
         val report = requireNotNull(result.report)
         assertEquals(report.toJson(), listOf(1, 1, 0, 1, 1), listOf(report.sourceNodes, report.importedNodes,
@@ -40,7 +40,7 @@ class XrayExplicitDefaultsTest {
         assertEquals(report.issues.map { ConversionWarning.XrayLoss(it) }, result.warnings)
         assertFalse(report.toJson().contains("PRIVATE"))
         val yaml = Yaml().load<Map<String, Any>>(result.yaml)
-        assertEquals(1, (yaml["proxies"] as List<*>).size)
+        assertEquals(expectedProxies, (yaml["proxies"] as List<*>).size)
         assertEquals(2, (yaml["rules"] as List<*>).size) // explicit rule and fallback
         return result
     }
@@ -69,10 +69,21 @@ class XrayExplicitDefaultsTest {
 
     @Test fun `UseIP on DIRECT keeps fallback differences explicit and respects overrides`() {
         val field = """"domainStrategy":"UseIP""""
-        val outcome = imported(config(freedom = field))
-        assertEquals(imported(config()).yaml, outcome.yaml)
-        assertEquals(listOf(ConversionIssue(ConversionIssueCode.DIRECT_DNS_APPROXIMATION,
-            "$direct.settings.domainStrategy")), outcome.report!!.issues)
+        val outcome = imported(config(freedom = field), if (BuildConfig.XRAY_USE_IP) 2 else 1)
+        if (BuildConfig.XRAY_USE_IP) {
+            assertTrue(outcome.report!!.issues.isEmpty())
+            assertTrue("mihomet.direct.xray-use-ip" in outcome.yaml)
+            val root = Yaml().load<Map<String, Any>>(outcome.yaml)
+            val service = (root["proxies"] as List<*>).filterIsInstance<Map<*, *>>().single { it["type"] == "direct" }
+            assertEquals(true, service["xray-use-ip"])
+            assertEquals("DOMAIN,synthetic.invalid," + service["name"], (root["rules"] as List<*>).first())
+            val group = (root["proxy-groups"] as List<*>).first() as Map<*, *>
+            assertFalse(service["name"] in (group["proxies"] as List<*>))
+        } else {
+            assertEquals(imported(config()).yaml, outcome.yaml)
+            assertEquals(listOf(ConversionIssue(ConversionIssueCode.DIRECT_DNS_APPROXIMATION,
+                "$direct.settings.domainStrategy")), outcome.report!!.issues)
+        }
         losses(config(freedom = """$field,"targetStrategy":"ForceIP""""), "$direct.settings.domainStrategy",
             "$direct.settings.unmapped")
         losses(config(freedom = """"domainStrategy":"ForceIP""""), "$direct.settings.domainStrategy")
