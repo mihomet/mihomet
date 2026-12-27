@@ -131,7 +131,13 @@ class XrayDnsSubscriptionTest {
         assertFalse(report.toJson().contains("resolver.invalid"))
         fun parse(yaml: String) = ConverterSupport.newYaml().load<Map<String, Any>>(yaml)
         val profile = parse(result.yaml)
-        assertEquals(parse(XrayJsonConverter.convert(subscription()).yaml)["rules"], profile["rules"])
+        // Only the primary has a resolver policy. A branch without its own DNS must
+        // not inherit this policy, even when the packet rules would be translatable.
+        assertEquals(235, report.alternativeRules)
+        assertFalse("sub-rules" in profile)
+        val plain = parse(XrayJsonConverter.convert(subscription()).yaml)["rules"] as List<*>
+        if (BuildConfig.XRAY_ROUTING_SCOPES) assertEquals("XRAY-SCOPE,PROXY,REJECT", plain.first())
+        assertEquals(if (BuildConfig.XRAY_ROUTING_SCOPES) plain.drop(1) else plain, profile["rules"])
         val groups = (profile["proxy-groups"] as List<*>).filterIsInstance<Map<*, *>>()
         val pool = groups.single { it["type"] == "load-balance" }["name"]
         val proxies = (profile["proxies"] as List<*>).filterIsInstance<Map<*, *>>()
