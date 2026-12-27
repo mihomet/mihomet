@@ -37,6 +37,16 @@ with ExitStack() as stack, tempfile.TemporaryDirectory() as work:
     def branch(number):
         return {"xray-ipv4-only": number == 3, "hosts": {"fixed.test": [f"192.0.2.{10+number}", "2001:db8::2"]}, "nameserver": [primary], "nameserver-policy": {"rule-set:chosen": upstream(number)}, "xray-default-index": 0}
 
+    # Synthetic protobuf GeoSiteList with one Full match. CN is required by core verification.
+    def field(key, value):
+        assert len(value) < 128
+        return bytes([key, len(value)]) + value
+
+    def site(label, host):
+        domain = b'\x08\x03' + field(18, host)
+        return field(10, field(10, label) + field(18, domain))
+
+    pathlib.Path(work, "GeoSite.dat").write_bytes(site(b"CN", b"unused.test") + site(b"FIXTURE", b"geo.test"))
     primary = upstream(1)
     listener = udp()
     addr = listener.getsockname()
@@ -51,7 +61,7 @@ with ExitStack() as stack, tempfile.TemporaryDirectory() as work:
         "proxy-groups": [{"name": "choice", "type": "select", "proxies": ["DIRECT", "east", "west"]}],
         "sub-rules": {"east": ["MATCH,east"], "west": ["MATCH,west"]},
         "rules": ["XRAY-SCOPE,choice,REJECT", "MATCH,DIRECT"],
-        "rule-providers": {"chosen": {"type": "inline", "behavior": "classical", "payload": ["DOMAIN,shared.test"]}},
+        "rule-providers": {"chosen": {"type": "inline", "behavior": "classical", "payload": ["DOMAIN,shared.test", "GEOSITE,fixture"]}},
         "hosts": {"fixed.test": ["192.0.2.11"], "base.test": ["192.0.2.20"]},
         "ipv6": True, "dns": {"ipv6": True, "xray-ipv4-only": True, "enable": True, "listen": f"127.0.0.1:{addr[1]}", "enhanced-mode": "redir-host",
                 "nameserver": [primary], "xray-scopes": {"east": branch(2), "west": branch(3)}},
@@ -73,7 +83,7 @@ with ExitStack() as stack, tempfile.TemporaryDirectory() as work:
                          {"Authorization": "Bearer " + secret, "Content-Type": "application/json"})
             assert conn.getresponse().status == 204
             conn.close()
-            for domain, answer_ip in [(b"shared", want), (b"fixed", want + 10), (b"base", 20 if want == 1 else 1)]:
+            for domain, answer_ip in [(b"shared", want), (b"geo", want), (b"other", 1), (b"fixed", want + 10), (b"base", 20 if want == 1 else 1)]:
                 query = struct.pack("!HHHHHHB", i, 256, 1, 0, 0, 0, len(domain)) + domain + b"\x04test\0\0\x01\0\x01"
                 client.sendto(query, addr)
                 data, source = client.recvfrom(4096)
