@@ -154,6 +154,42 @@ class XrayDnsSubscriptionTest {
         }
     }
 
+    @Test fun `grouped resolver tags preserve rule counts and consecutive default order`() {
+        val grouped = splitSource()
+            .replace(""""inboundTag":["one"]""", """"inboundTag":["one","four"]""")
+            .replace(""""inboundTag":["two"]""", """"inboundTag":["two","three"]""")
+            .replace("""dns-query"}]}""", """dns-query"},
+                {"tag":"three","address":"192.0.2.53"},
+                {"tag":"four","address":"192.0.2.54","domains":["full:last.test"]}]}""")
+        val result = XrayJsonConverter.convert(grouped)
+        val report = requireNotNull(result.report)
+        if (!BuildConfig.XRAY_DNS_ORDER) {
+            assertFalse("nameserver-policy" in result.yaml)
+            assertTrue(report.issues.any { it.path == "configs[0].dns" })
+            return
+        }
+        assertEquals(report.toJson(), 10, report.importedRules)
+        fun parse(yaml: String) = ConverterSupport.newYaml().load<Map<String, Any>>(yaml)
+        val profile = parse(result.yaml)
+        assertEquals(parse(XrayJsonConverter.convert(splitSource()).yaml)["rules"], profile["rules"])
+        val groups = (profile["proxy-groups"] as List<*>).filterIsInstance<Map<*, *>>()
+        val pool = groups.single { it["type"] == "load-balance" }["name"]
+        val proxies = (profile["proxies"] as List<*>).filterIsInstance<Map<*, *>>()
+        val local = proxies.single { it["type"] == "direct" }["name"]
+        for (fd in listOf(null, 17)) {
+            val runtime = parse(ConfigGenerator.generateRuntimeConfig(result.yaml, AppSettings(), tunFd = fd))
+            val dns = runtime["dns"] as Map<*, *>
+            assertEquals(1, dns["xray-default-index"])
+            assertEquals(listOf("https://resolver.invalid/dns-query#$pool", "udp://192.0.2.53#$pool"), dns["nameserver"])
+            assertEquals(listOf("udp://192.0.2.52#$local", "udp://192.0.2.54#$local"),
+                (dns["nameserver-policy"] as Map<*, *>).values.toList())
+        }
+        for (bad in listOf(grouped.replace("four", "one"), grouped.replace("three", "two"))) {
+            assertNotEquals(grouped, bad)
+            assertFalse("nameserver-policy" in XrayJsonConverter.convert(bad).yaml)
+        }
+    }
+
     @Test fun `incomplete ambiguous or conditional DNS routes never install a partial policy`() {
         val source = splitSource()
         for (invalid in listOf(

@@ -11,16 +11,16 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 internal class XrayResolverRoutes private constructor(
     val count: Int,
-    private val defaultServer: String,
+    private val defaultServers: List<String>,
     private val defaultIndex: Int,
     private val policies: Map<String, String>,
     private val providers: Map<String, Any>
 ) {
-    val ordered = org.mihomet.app.BuildConfig.XRAY_DNS_ORDER && count <= 32
+    val ordered = org.mihomet.app.BuildConfig.XRAY_DNS_ORDER && defaultServers.size + policies.size <= 32
 
     fun emit(output: MutableMap<String, Any>) {
         output["dns"] = buildMap<String, Any> {
-            put("nameserver", listOf(defaultServer))
+            put("nameserver", defaultServers)
             put("nameserver-policy", policies)
             if (ordered) put("xray-default-index", defaultIndex)
         }
@@ -40,12 +40,14 @@ internal class XrayResolverRoutes private constructor(
             if (servers.size < 2 || "script" in routing) return null
             val listeners = scope.item.array("inbounds").mapNotNull { (it as? JsonObject)?.text("tag") }.toSet()
             val routes = mutableMapOf<String, String>()
-            for (element in routing.array("rules").take(servers.size)) {
+            var ruleCount = 0
+            for (element in routing.array("rules")) {
+                if (routes.size == servers.size) break
+                ruleCount++
                 val rule = element as? JsonObject ?: return null
                 if (rule.keys.any { it !in ruleFields } || ("type" in rule && rule.text("type") != "field")) return null
-                val tag = (rule.array("inboundTag").singleOrNull() as? JsonPrimitive)?.takeIf { it.isString }?.content
-                    ?: return null
-                if (tag.isBlank() || tag in listeners || tag == scope.item.obj("api").text("tag")) return null
+                val tags = rule.array("inboundTag")
+                if (tags.isEmpty() || tags.size > servers.size - routes.size) return null
                 val target = when {
                     "outboundTag" in rule && "balancerTag" !in rule -> scope.targets[rule.string("outboundTag") ?: return null]
                     "balancerTag" in rule && "outboundTag" !in rule -> scope.balancerTargets[rule.string("balancerTag") ?: return null]
@@ -55,11 +57,15 @@ internal class XrayResolverRoutes private constructor(
                 // and '&' or '=' as additional options after URL decoding.
                 if (!model.exists(target) || target in setOf("RULES", "REJECT") ||
                     target.any { it.isISOControl() || it in "&=" }) return null
-                if (routes.put(tag, target) != null) return null
+                for (value in tags) {
+                    val tag = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+                    if (tag.isBlank() || tag in listeners || tag == scope.item.obj("api").text("tag")) return null
+                    if (routes.put(tag, target) != null) return null
+                }
             }
             val policies = linkedMapOf<String, String>()
             val providers = linkedMapOf<String, Any>()
-            var defaultServer: String? = null
+            val defaults = mutableListOf<String>()
             var defaultIndex = -1
             for ((index, element) in servers.withIndex()) {
                 val server = element as? JsonObject ?: return null
@@ -72,9 +78,10 @@ internal class XrayResolverRoutes private constructor(
                     return null
                 }
                 if ("domains" !in server) {
-                    if (defaultServer != null) return null
-                    defaultServer = upstream
-                    defaultIndex = index
+                    if (defaults.isEmpty()) defaultIndex = index
+                    // A single insertion point cannot encode interleaved defaults.
+                    if (index != defaultIndex + defaults.size) return null
+                    defaults.add(upstream)
                     continue
                 }
                 val domains = server.array("domains")
@@ -88,7 +95,9 @@ internal class XrayResolverRoutes private constructor(
                 providers[name] = mapOf("type" to "inline", "behavior" to "classical", "payload" to payload)
                 policies["rule-set:$name"] = upstream
             }
-            return XrayResolverRoutes(servers.size, defaultServer ?: return null, defaultIndex, policies, providers)
+            if (defaults.isEmpty() || policies.isEmpty() || routes.isNotEmpty()) return null
+            val result = XrayResolverRoutes(ruleCount, defaults, defaultIndex, policies, providers)
+            return result.takeIf { defaults.size == 1 || it.ordered }
         }
 
         private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -123,10 +132,14 @@ internal class XrayResolverRoutes private constructor(
                 if (remaining.isEmpty()) dns.remove("nameserver-policy") else dns["nameserver-policy"] = remaining
                 return null
             }
-            val server = (dns["nameserver"] as? List<*>)?.singleOrNull() as? String ?: return null
-            val address = server.substringBefore('#')
-            if (server.substringAfter('#', "").isBlank() || endpoint(address.removePrefix("udp://")) != address) return null
-            return listOf(server)
+            val servers = dns["nameserver"] as? List<*> ?: return null
+            if (servers.isEmpty() || servers.size > 1 && "xray-default-index" !in dns) return null
+            return servers.map {
+                val server = it as? String ?: return null
+                val address = server.substringBefore('#')
+                if (server.substringAfter('#', "").isBlank() || endpoint(address.removePrefix("udp://")) != address) return null
+                server
+            }
         }
     }
 }
