@@ -77,6 +77,14 @@ Widget development notes and verification scope: [home-screen widget and icon](d
     support a single TCP `finalmask` fragment for `tlshello` on TCP, WebSocket
     and gRPC. Both scalar and list lengths and delays are supported, along
     with `maxSplit`. Legacy `interval` produces a warning and does not set `delay`.
+  - With `mihomet.tcp.xray-keep-alive` revision 1, VLESS and Trojan can use
+    per-outbound `tcpKeepAliveIdle` and `tcpKeepAliveInterval` on TCP, WebSocket
+    and gRPC without a dialer proxy. When only one timer is set, the other
+    defaults to 45 seconds. A negative value disables probes unless paired
+    with a positive value, which is invalid.
+  - With DNS `nonIPQuery: skip`, Mihomet uses the app resolver. Xray sends
+    non-A/AAAA requests to the original destination. In fake-IP mode,
+    HTTPS and SVCB records can be empty, so the warning remains.
 - **Connection backend hardening:**
   - VPN and root mode accept only physical networks with Internet capability; VPN interfaces are never selected as their own upstream. Wi-Fi/mobile changes refresh routing and close stale core connections.
   - Readiness requires a usable controller response (and TUN-enabled `/configs` in VPN mode), not merely a live process or PID. Watchdogs keep a bounded restart budget until the core is stable.

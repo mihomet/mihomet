@@ -529,7 +529,7 @@
     <string name="conv_xray_field">Настройка не переносится и была пропущена: %1$s</string>
     <string name="conv_xray_direct_dns">Для UseIP прямые подключения используют DNS Mihomo. При ошибке обращение к системному DNS может отличаться от Xray. (%1$s)</string>
     <string name="conv_xray_routing_ip">Mihomo проверяет один IP-адрес. В Xray правило может сработать для любого адреса из ответа DNS. (%1$s)</string>
-    <string name="conv_xray_dns_resolver">Правила DNS используют резолвер приложения. Для запросов, кроме A и AAAA, ответы могут отличаться от Xray: %1$s</string>
+    <string name="conv_xray_dns_resolver">Используется DNS приложения. В режиме fake-IP ответы HTTPS и SVCB могут быть пустыми. Кроме A и AAAA, ответы на другие запросы тоже могут отличаться от Xray (%1$s).</string>
     <string name="conv_xray_dns_routes">DNS использует первое совпавшее правило домена или сервер без фильтра. Повторные запросы к резервным серверам Xray не переносятся. Ручной выбор DNS заменяет оба маршрута (%1$s).</string>
     <string name="conv_xray_dns_policy">Запросы A и AAAA обрабатывает приложение. Для блокировки остальных типов запросов нужно совместимое ядро. Если ядро не поддерживает это правило, профиль не запустится: %1$s</string>
     <string name="conv_xray_rule">Правило нельзя сохранить точно; оно пропущено целиком: %1$s</string>

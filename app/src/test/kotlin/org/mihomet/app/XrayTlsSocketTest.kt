@@ -38,7 +38,7 @@ class XrayTlsSocketTest {
             val proxy = proxies(result.yaml).single()
             assertEquals(true, proxy["tfo"])
             assertEquals(true, proxy["mptcp"])
-            assertTrue(result.report!!.issues.any { it.path.endsWith(".tcpKeepAliveIdle") })
+            assertEquals(!BuildConfig.XRAY_KEEP_ALIVE, result.report!!.issues.any { it.path.endsWith(".tcpKeepAliveIdle") })
             assertFalse(result.report!!.issues.any { it.path.endsWith(".tcpFastOpen") || it.path.endsWith(".tcpMptcp") })
         }
         for (tfo in listOf("false", "-1")) assertEquals(false, proxies(convert(sockopt = """"tcpFastOpen":$tfo,"tcpMptcp":false""").yaml).single()["tfo"])
@@ -66,6 +66,25 @@ class XrayTlsSocketTest {
         assertEquals("certificate.fixture.invalid", mapped["name-cert-verify"])
     }
 
+    @Test fun `TCP timers are scoped and invalid settings stay visible`() {
+        for (protocol in listOf("vless", "trojan")) {
+            for ((fields, timers) in listOf(
+                """"tcpKeepAliveIdle":30,"tcpKeepAliveInterval":10""" to "30:10",
+                """"tcpKeepAliveInterval":10""" to "0:10", """"tcpKeepAliveIdle":-1""" to "-1:0"
+            )) {
+                val result = convert(sockopt = fields, protocol = protocol, network = "grpc")
+                assertEquals(if (BuildConfig.XRAY_KEEP_ALIVE) timers else null, proxies(result.yaml).single()["xray-keep-alive"])
+                assertEquals(BuildConfig.XRAY_KEEP_ALIVE, result.yaml.contains("mihomet.tcp.xray-keep-alive"))
+            }
+        }
+        for (fields in listOf(""""tcpKeepAliveIdle":1,"tcpKeepAliveInterval":-1""",
+            """"tcpKeepAliveIdle":32768""", """"tcpKeepAliveIdle":"5" """, """"tcpKeepAliveIdle":true""")) {
+            val result = convert(sockopt = fields)
+            assertFalse(result.yaml.contains("xray-keep-alive"))
+            assertTrue(result.report!!.issues.any { it.path.endsWith(".tcpKeepAliveIdle") })
+        }
+    }
+
     @Test fun `real Remnawave matrix preserves eleven nodes and rejects unsupported multiple pins`() {
         val input = javaClass.getResource("/xray-public/remnawave-matrix.jsonc")!!.readText()
         val result = UniversalConfigConverter.convertToMihomoYamlWithOutcome(input)
@@ -80,6 +99,6 @@ class XrayTlsSocketTest {
             assertEquals(true, proxies.getValue(name)["mptcp"])
         }
         assertFalse(proxies.containsKey("vless-multipin"))
-        assertTrue(result.report!!.issues.any { it.path.endsWith(".tcpKeepAliveIdle") })
+        assertEquals(!BuildConfig.XRAY_KEEP_ALIVE, result.report!!.issues.any { it.path.endsWith(".tcpKeepAliveIdle") })
     }
 }
