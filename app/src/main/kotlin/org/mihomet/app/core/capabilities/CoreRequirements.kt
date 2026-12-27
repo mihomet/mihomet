@@ -13,7 +13,7 @@ import java.io.StringReader
 /** Storage is offline: retain requested semantics; executable admission happens on every use. */
 internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
-    private val featureKeys = setOf("xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive")
+    private val featureKeys = setOf("xray-ipv4-only", "xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive")
 
     private fun isFeatureKey(key: String?) = key in featureKeys || DnsNonIpPolicy.matches(key) || DnsNonIpPolicy.matchesCapture(key)
 
@@ -212,7 +212,12 @@ internal object CoreRequirements {
             val branches = resolver["xray-scopes"] as? Map<*, *> ?: CoreCapabilities.refuse()
             requireFeature(branches.size in 1..64 && branches.keys == (root["sub-rules"] as? Map<*, *>)?.keys)
             requireFeature(CoreCapabilities.ROUTING_SCOPES in required)
-            branches.values.forEach { ordered(it as? Map<*, *> ?: CoreCapabilities.refuse()) }
+            branches.values.forEach {
+                val section = it as? Map<*, *> ?: CoreCapabilities.refuse()
+                ordered(section)
+                if ("hosts" in section || "xray-ipv4-only" in section) feature(CoreCapabilities.DNS_SCOPED_HOSTS)
+            }
+            if ("xray-ipv4-only" in resolver) feature(CoreCapabilities.DNS_SCOPED_HOSTS)
             feature(CoreCapabilities.DNS_SCOPES)
         }
         val dns = DnsNonIpPolicy.policies(root)

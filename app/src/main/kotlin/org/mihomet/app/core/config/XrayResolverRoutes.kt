@@ -14,11 +14,13 @@ internal class XrayResolverRoutes private constructor(
     private val defaultServers: List<String>,
     private val defaultIndex: Int,
     private val policies: Map<String, String>,
-    private val providers: Map<String, Any>
+    private val providers: Map<String, Any>,
+    private val scopedSettings: Map<String, Any>
 ) {
     val ordered = org.mihomet.app.BuildConfig.XRAY_DNS_ORDER && defaultServers.size + policies.size <= 32
 
     private fun settings() = buildMap<String, Any> {
+        putAll(scopedSettings)
         put("nameserver", defaultServers)
         put("nameserver-policy", policies)
         if (ordered) put("xray-default-index", defaultIndex)
@@ -39,6 +41,20 @@ internal class XrayResolverRoutes private constructor(
         private const val PREFIX = "mihomet-xray-resolver-"
         private val serverFields = setOf("address", "tag", "domains")
         private val ruleFields = setOf("type", "inboundTag", "outboundTag", "balancerTag")
+
+        private fun scopedSettings(dns: JsonObject, primary: JsonObject): Map<String, Any>? {
+            if (dns["hosts"] == primary["hosts"] && dns["queryStrategy"] == primary["queryStrategy"]) return emptyMap()
+            if (!org.mihomet.app.BuildConfig.XRAY_DNS_SCOPED_HOSTS) return null
+            val strategy = if ("queryStrategy" in dns) XrayDnsStrategy.parse(dns["queryStrategy"]) else XrayDnsStrategy.IP
+            if (strategy != XrayDnsStrategy.IP && strategy != XrayDnsStrategy.IPV4) return null
+            var invalid = false
+            val hosts = XrayDnsHosts.read(dns["hosts"]) { invalid = true }
+            if (invalid || hosts.size > 256 || hosts.values.any { it.size > 64 }) return null
+            val ipv4 = strategy == XrayDnsStrategy.IPV4
+            val records = if (ipv4) hosts.mapValues { (_, ips) -> ips.filterNot { ':' in it } } else hosts
+            if (records.values.any { it.isEmpty() }) return null
+            return mapOf("hosts" to records, "xray-ipv4-only" to ipv4)
+        }
 
         fun read(scope: XrayConfigScope, model: XrayGraphModel): XrayResolverRoutes? {
             val dns = scope.item.obj("dns")
@@ -104,7 +120,9 @@ internal class XrayResolverRoutes private constructor(
                 policies["rule-set:$name"] = upstream
             }
             if (defaults.isEmpty() || policies.isEmpty() || routes.isNotEmpty()) return null
-            val result = XrayResolverRoutes(ruleCount, defaults, defaultIndex, policies, providers)
+            val settings = if (scope === model.routingScope) emptyMap() else
+                scopedSettings(dns, model.routingScope?.item?.obj("dns") ?: return null) ?: return null
+            val result = XrayResolverRoutes(ruleCount, defaults, defaultIndex, policies, providers, settings)
             return result.takeIf { defaults.size == 1 || it.ordered }
         }
 
@@ -136,6 +154,7 @@ internal class XrayResolverRoutes private constructor(
             val remaining = policies.filterKeys { it !is String || !it.startsWith("rule-set:$PREFIX") }
             if (remaining.size == policies.size) return null
             if (custom) {
+                dns.remove("xray-ipv4-only")
                 dns.remove("xray-scopes")
                 dns.remove("xray-default-index")
                 if (remaining.isEmpty()) dns.remove("nameserver-policy") else dns["nameserver-policy"] = remaining

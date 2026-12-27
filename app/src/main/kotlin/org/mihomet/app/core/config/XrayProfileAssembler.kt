@@ -95,11 +95,8 @@ internal object XrayProfileAssembler {
                     model.scopes.count { it.defaultTarget == member } == 1
                 ) {
                     val child = if ("dns" in scope.item || routingScope?.item?.containsKey("dns") == true) {
-                        // Hosts and IP-family selection are still global. Never borrow different values.
-                        val localDns = scope.item.obj("dns")
                         if (!org.mihomet.app.BuildConfig.XRAY_DNS_SCOPES || resolvers?.ordered != true ||
-                            branchDns.size >= 64 || localDns["hosts"] != selectedDns?.get("hosts") ||
-                            localDns["queryStrategy"] != selectedDns?.get("queryStrategy")) continue
+                            branchDns.size >= 64) continue
                         XrayResolverRoutes.read(scope, model)?.takeIf { it.ordered } ?: continue
                     } else null
                     XrayScopeRules.translate(scope, member, nativeBitTorrent, child?.count ?: 0)?.let { branch ->
@@ -235,8 +232,12 @@ internal object XrayProfileAssembler {
                 dns[XrayDnsHosts.MARKER] = true
             }
             if (ipv4Only) {
-                dns["ipv6"] = false
-                dns[XrayDnsStrategy.IPV4_MARKER] = true
+                if (branchDns.isNotEmpty() && org.mihomet.app.BuildConfig.XRAY_DNS_SCOPED_HOSTS) {
+                    dns["xray-ipv4-only"] = true
+                } else {
+                    dns["ipv6"] = false
+                    dns[XrayDnsStrategy.IPV4_MARKER] = true
+                }
             }
             output["dns"] = dns
         }

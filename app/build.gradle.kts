@@ -146,6 +146,9 @@ android {
         buildConfigField("boolean", "XRAY_DNS_SCOPES", coreProperties.getProperty(
             "capability.mihomet.dns.xray-scopes", "0"
         ).equals("1").toString())
+        buildConfigField("boolean", "XRAY_DNS_SCOPED_HOSTS", coreProperties.getProperty(
+            "capability.mihomet.dns.xray-scoped-hosts", "0"
+        ).equals("1").toString())
         buildConfigField("boolean", "XRAY_ROUTING_IPS", coreProperties.getProperty(
             "capability.mihomet.routing.xray-ips", "0"
         ).let { (it == "1").toString() })
