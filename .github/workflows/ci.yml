@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mihomet/core
-          ref: 05c75c0e05397c7a78ba133ad33c76359659aeea
+          ref: ad09b163737e3aae84655f54ed78a9741abe1643
           path: candidate-core
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -109,9 +109,11 @@ jobs:
         run: python3 scripts/ci/dns_order_loopback.py
       - name: Verify live selector dispatch and reload
         run: python3 scripts/ci/scope_loopback.py
+      - name: Check DNS cache isolation across live branches
+        run: python3 scripts/ci/scope_dns_loopback.py
       - name: Check converter with native routing
         run: |
-          for feature in direct.xray-use-ip dns.xray-order routing.xray-ips routing.xray-scopes tcp.xray-keep-alive tls.xray-fragment vless.xray-mux reality.spider-path; do
+          for feature in direct.xray-use-ip dns.xray-order dns.xray-scopes routing.xray-ips routing.xray-scopes tcp.xray-keep-alive tls.xray-fragment vless.xray-mux reality.spider-path; do
             printf '\ncapability.mihomet.%s=1\n' "$feature" >> gradle/mihomo-core.properties
           done
           MIHOMET_TEST_CORE="$PWD/interop-mihomo/route-core" ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:detekt --continue
