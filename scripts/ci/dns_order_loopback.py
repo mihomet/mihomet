@@ -1,0 +1,51 @@
+import json, socket, struct, tempfile, subprocess, pathlib, threading, time
+
+def udp():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1",0))
+    return sock
+
+def endpoint(sock):
+    return "127.0.0.1:%s" % sock.getsockname()[1]
+
+def answer(sock,label):
+    while True:
+        packet,client = sock.recvfrom(4096)
+        end = packet.index(b'\0',12)+5
+        calls.append(label)
+        record = b'\xc0\x0c'+struct.pack('!HHIH',1,1,60,4)+socket.inet_aton('192.0.2.13') if label=='C' else b''
+        sock.sendto(packet[:2]+struct.pack('!HHHHH',0x8180,1,int(bool(record)),0,0)+packet[12:end]+record,client)
+
+calls=[]
+a,b,c,listener = [udp() for _ in range(4)]
+for sock,label in zip((a,b,c),"ABC"):
+    threading.Thread(target=answer,args=(sock,label),daemon=True).start()
+uri=lambda s:'udp://'+endpoint(s)+'#DIRECT'
+config={'dns':{'enable':True,'listen':endpoint(listener),'enhanced-mode':'redir-host','nameserver':[uri(b)],'xray-default-index':1,
+               'nameserver-policy':{'rule-set:first':uri(a),'rule-set:last':uri(c)}},
+        'rule-providers':{key:{'type':'inline','behavior':'classical','payload':['DOMAIN,'+name+'.test']} for key,name in [('first','first'),('last','last')]},
+        'rules':['MATCH,DIRECT']}
+port=listener.getsockname()
+listener.close()
+with tempfile.TemporaryDirectory() as d:
+    pathlib.Path(d,'config.yaml').write_text(json.dumps(config))
+    core=subprocess.Popen(['interop-mihomo/route-core','-d',d])
+    try:
+        with udp() as client:
+            client.settimeout(1)
+            for name,want in [('last','C'),('first','ABC'),('none','ABC')]:
+                calls.clear()
+                packet=struct.pack('!HHHHHHB',100,256,1,0,0,0,len(name))+name.encode()+b'\x04test\0\0\x01\0\x01'
+                for _ in range(5):
+                    assert core.poll() is None
+                    client.sendto(packet,port)
+                    try:
+                        data=client.recv(4096)
+                        break
+                    except socket.timeout: pass
+                else: raise AssertionError('no DNS response')
+                print(name,calls)
+                assert ''.join(calls)==want and socket.inet_aton('192.0.2.13') in data
+    finally:
+        core.terminate()
+        core.wait(timeout=5)
