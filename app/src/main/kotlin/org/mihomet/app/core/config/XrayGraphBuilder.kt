@@ -113,7 +113,13 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
                         name
                     } else "DIRECT"
                     scope.registerTarget(index, tag, target)
-                    if (useIp && !native) issue(ConversionIssueCode.DIRECT_DNS_APPROXIMATION, "$path.settings.domainStrategy")
+                    if (useIp && !native) {
+                        val field = "$path.settings.domainStrategy"
+                        issue(ConversionIssueCode.DIRECT_DNS_APPROXIMATION, field)
+                        if (!activeRules && tag.isNotBlank() && target == "DIRECT" && org.mihomet.app.BuildConfig.XRAY_USE_IP) {
+                            scope.pendingUseIp[tag] = field
+                        }
+                    }
                     settings.filterNot { (key, value) ->
                         key == "domainStrategy" && (useIp || XraySourceFields.asIs(value)) ||
                             key == "userLevel" && (value as? JsonPrimitive)?.intOrNull == 0

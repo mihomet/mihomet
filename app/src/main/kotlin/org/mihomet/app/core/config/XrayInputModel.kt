@@ -14,6 +14,7 @@ internal class XrayConfigScope(val index: Int, val item: JsonObject) {
     val balancerTargets = linkedMapOf<String, String>()
     val members = linkedMapOf<String, List<String>>()
     // Route-only services have no server identity, dialer target or default selection.
+    val pendingUseIp = mutableMapOf<String, String>()
     val dnsOutbounds = mutableMapOf<String, Int>()
     val rejectedProofTags = mutableSetOf<String>()
     val unavailableBalancers = mutableSetOf<String>()
