@@ -35,7 +35,7 @@ with ExitStack() as stack, tempfile.TemporaryDirectory() as work:
         return f"udp://127.0.0.1:{sock.getsockname()[1]}#DIRECT"
 
     def branch(number):
-        return {"nameserver": [primary], "nameserver-policy": {"rule-set:chosen": upstream(number)}, "xray-default-index": 0}
+        return {"xray-ipv4-only": number == 3, "hosts": {"fixed.test": [f"192.0.2.{10+number}", "2001:db8::2"]}, "nameserver": [primary], "nameserver-policy": {"rule-set:chosen": upstream(number)}, "xray-default-index": 0}
 
     primary = upstream(1)
     listener = udp()
@@ -52,7 +52,8 @@ with ExitStack() as stack, tempfile.TemporaryDirectory() as work:
         "sub-rules": {"east": ["MATCH,east"], "west": ["MATCH,west"]},
         "rules": ["XRAY-SCOPE,choice,REJECT", "MATCH,DIRECT"],
         "rule-providers": {"chosen": {"type": "inline", "behavior": "classical", "payload": ["DOMAIN,shared.test"]}},
-        "dns": {"enable": True, "listen": f"127.0.0.1:{addr[1]}", "enhanced-mode": "redir-host",
+        "hosts": {"fixed.test": ["192.0.2.11"], "base.test": ["192.0.2.20"]},
+        "ipv6": True, "dns": {"ipv6": True, "xray-ipv4-only": True, "enable": True, "listen": f"127.0.0.1:{addr[1]}", "enhanced-mode": "redir-host",
                 "nameserver": [primary], "xray-scopes": {"east": branch(2), "west": branch(3)}},
     }
     pathlib.Path(work, "config.yaml").write_text(json.dumps(config))
@@ -72,10 +73,17 @@ with ExitStack() as stack, tempfile.TemporaryDirectory() as work:
                          {"Authorization": "Bearer " + secret, "Content-Type": "application/json"})
             assert conn.getresponse().status == 204
             conn.close()
-            query = struct.pack("!HHHHHH", i, 256, 1, 0, 0, 0) + b"\x06shared\x04test\0\0\x01\0\x01"
+            for domain, answer_ip in [(b"shared", want), (b"fixed", want + 10), (b"base", 20 if want == 1 else 1)]:
+                query = struct.pack("!HHHHHHB", i, 256, 1, 0, 0, 0, len(domain)) + domain + b"\x04test\0\0\x01\0\x01"
+                client.sendto(query, addr)
+                data, source = client.recvfrom(4096)
+                assert source == addr and data[:2] == query[:2] and data[-4:] == bytes([192, 0, 2, answer_ip]), (name, domain, data)
+            query = struct.pack("!HHHHHH", i, 256, 1, 0, 0, 0) + b"\x05fixed\x04test\0\0\x1c\0\x01"
             client.sendto(query, addr)
             data, source = client.recvfrom(4096)
-            assert source == addr and data[:2] == query[:2] and data[-4:] == bytes([192, 0, 2, want]), (name, data)
+            assert data[6:8] == struct.pack("!H", int(name == "east")), (name, data)
+            if name == "east":
+                assert data[-16:] == socket.inet_pton(socket.AF_INET6, "2001:db8::2")
     finally:
         core.terminate()
         core.wait(timeout=5)
