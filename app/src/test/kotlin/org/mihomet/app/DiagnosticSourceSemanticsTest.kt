@@ -7,6 +7,15 @@ import org.mihomet.app.ui.screens.profiles.anonymizeDiagnosticSource
 
 /** Project-authored redaction regressions; no production subscription data. */
 class DiagnosticSourceSemanticsTest {
+    @Test fun `only public DNS strategy values survive export in DNS context`() {
+        val source = """{"outbounds":[{"protocol":"blackhole"}],"dns":{"queryStrategy":"use_ip_v4"},
+            "extra":{"queryStrategy":"PRIVATE"}}"""
+        val output = requireNotNull(anonymizeDiagnosticSource(source))
+        assertFalse(output.contains("PRIVATE"))
+        assertEquals(JsonPrimitive("UseIPv4"), Json.parseToJsonElement(output).jsonObject["dns"]?.jsonObject?.get("queryStrategy"))
+        assertFalse(requireNotNull(anonymizeDiagnosticSource(source.replace("use_ip_v4", "PRIVATE"))).contains("PRIVATE"))
+    }
+
     @Test fun `routing source aliases retain CIDR shape without exposing addresses`() {
         val text = """{"outbounds":[{"protocol":"blackhole","tag":"deny"}],"routing":{"rules":[{
             "source":"10.12.34.56","sourceIP":["172.20.16.0/20","fd42:abcd::1/64"],

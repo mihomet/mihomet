@@ -72,9 +72,14 @@ internal object XrayProfileAssembler {
         // selectors, fallback and chains are final, and DNS cannot become a server.
         val dnsTargets = mutableMapOf<String, String>()
         val resolvers = routingScope?.let { XrayResolverRoutes.read(it, model) }
-        val hosts = XrayDnsHosts.read(routingScope?.item?.obj("dns")?.get("hosts")) {
+        val selectedDns = routingScope?.item?.obj("dns")
+        val hosts = XrayDnsHosts.read(selectedDns?.get("hosts")) {
             issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${routingScope?.index}].dns.hosts")
         }
+        val strategy = XrayDnsStrategy.parse(selectedDns?.get("queryStrategy"))
+        // Mihomo checks hosts before the DNS IPv6 switch. Never drop an IPv6-only record
+        // and thereby cause an upstream lookup where Xray would give an empty answer.
+        val ipv4Only = strategy == XrayDnsStrategy.IPV4 && hosts.values.all { ips -> ips.any { ':' !in it } }
         var capture: String? = null
         val rules = linkedSetOf<String>()
         for (scope in model.scopes) {
@@ -155,13 +160,17 @@ internal object XrayProfileAssembler {
                 issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${scope.index}].routing.domainStrategy")
             }
             val dnsPath = "configs[${scope.index}].dns"
-            if (scope === routingScope && resolvers != null) {
-                issue(ConversionIssueCode.DNS_ROUTING_APPROXIMATION, "$dnsPath.servers")
-                for (field in scope.item.obj("dns").keys - "servers" - "hosts") {
-                    issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$dnsPath.$field")
+            if (scope === routingScope && !selectedDns.isNullOrEmpty()) {
+                val remaining = selectedDns.keys.toMutableSet()
+                remaining.remove("hosts")
+                if (remaining.remove("queryStrategy") && !ipv4Only && strategy != XrayDnsStrategy.IP) {
+                    issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$dnsPath.queryStrategy")
                 }
-            } else if (scope === routingScope && scope.item.obj("dns").keys == setOf("hosts")) {
-                // Already handled independently of tagged upstreams.
+                if (resolvers != null) {
+                    issue(ConversionIssueCode.DNS_ROUTING_APPROXIMATION, "$dnsPath.servers")
+                    remaining.remove("servers")
+                }
+                if (remaining.isNotEmpty()) issue(ConversionIssueCode.UNSUPPORTED_FIELD, dnsPath)
             } else if (scope.item["dns"] != null) issue(ConversionIssueCode.UNSUPPORTED_FIELD, dnsPath)
         }
         if (rules.none { it.startsWith("MATCH,") }) rules.add("MATCH,$mainName")
@@ -171,10 +180,16 @@ internal object XrayProfileAssembler {
             "rules" to rules.toList()
         )
         resolvers?.emit(output)
-        if (hosts.isNotEmpty()) {
-            output["hosts"] = hosts
+        if (hosts.isNotEmpty() || ipv4Only) {
             val dns = (output["dns"] as? Map<*, *>).orEmpty().toMutableMap()
-            dns[XrayDnsHosts.MARKER] = true
+            if (hosts.isNotEmpty()) {
+                output["hosts"] = if (ipv4Only) hosts.mapValues { (_, ips) -> ips.filterNot { ':' in it } } else hosts
+                dns[XrayDnsHosts.MARKER] = true
+            }
+            if (ipv4Only) {
+                dns["ipv6"] = false
+                dns[XrayDnsStrategy.IPV4_MARKER] = true
+            }
             output["dns"] = dns
         }
         capture?.let { output[DnsNonIpPolicy.CAPTURE] = it }
