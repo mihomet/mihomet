@@ -66,6 +66,37 @@ class XrayDnsSubscriptionTest {
         return subscription().replaceFirst(""""burstObservatory":""", """"dns":$dns,"burstObservatory":""")
     }
 
+    @Test fun `exact hosts support single and multiple IPs without overriding manual DNS or patch`() {
+        val records = """{"full:ONE.test":"192.0.2.1","two.test":["192.0.2.2","2001:db8::2"]}"""
+        val result = XrayJsonConverter.convert(splitSource().replaceFirst(""""servers":""", """"hosts":$records,"servers":"""))
+        assertFalse(requireNotNull(result.report).issues.any { it.path.endsWith(".hosts") })
+        for (fd in listOf(null, 17)) {
+            fun runtime(custom: String = "", patch: String = "") = ConverterSupport.newYaml().load<Map<String, Any>>(
+                ConfigGenerator.generateRuntimeConfig(result.yaml, AppSettings(customDns = custom), tunFd = fd, overridePatch = patch)
+            )
+            val profile = runtime()
+            val hosts = profile["hosts"] as Map<*, *>
+            assertEquals(listOf("192.0.2.1"), hosts["one.test"])
+            assertEquals(listOf("192.0.2.2", "2001:db8::2"), hosts["two.test"])
+            assertFalse(XrayDnsHosts.MARKER in (profile["dns"] as Map<*, *>))
+            assertNull(runtime("192.0.2.5")["hosts"])
+            assertEquals(mapOf("patch.test" to "192.0.2.10"), runtime("192.0.2.5", "hosts: {patch.test: 192.0.2.10}")["hosts"])
+        }
+    }
+
+    @Test fun `ambiguous names invalid arrays and patterns stay out of hosts and reports`() {
+        val source = """{"outbounds":[${edge(1)}],"dns":{"hosts":{"ok.test":"192.0.2.8",
+            "domain:private.test":"192.0.2.1","a.test":"192.0.2.2","full:A.test":"192.0.2.3",
+            "bad.test":["192.0.2.1","bad"],"*.wild.test":"192.0.2.1","empty.test":[],
+            "broken.test":"2001:::1","alias.test":"lan","octal.test":"010.0.0.1"}}}"""
+        val result = XrayJsonConverter.convert(source)
+        val profile = ConverterSupport.newYaml().load<Map<String, Any>>(result.yaml)
+        assertEquals(mapOf("ok.test" to listOf("192.0.2.8")), profile["hosts"])
+        val report = requireNotNull(result.report)
+        assertEquals(1, report.issues.count { it.path == "configs[0].dns.hosts" })
+        assertFalse(report.toJson().contains("private.test"))
+    }
+
     @Test fun `resolver tags stay in DNS and follow the selected scope through runtime generation`() {
         val result = XrayJsonConverter.convert(splitSource())
         val report = requireNotNull(result.report)
