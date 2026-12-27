@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://mihomet.github.io/mihomet/sitemap.xml
+Sitemap: https://mihomet.cmd.page/sitemap.xml
