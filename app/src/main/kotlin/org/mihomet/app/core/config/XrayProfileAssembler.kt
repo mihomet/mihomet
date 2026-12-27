@@ -263,7 +263,6 @@ internal object XrayProfileAssembler {
 
     private data class DnsPolicy(val path: String, val mode: String? = null)
 
-    /** Xray's legacy defaults apply only when at least one of the two fields is non-null. */
     // A shared skip adapter keeps the primary substitution warning. Never alias a
     // rewrite, a conditional policy or a device-wide capture into a branch.
     private fun sharedDns(
@@ -288,6 +287,7 @@ internal object XrayProfileAssembler {
         }
     }
 
+    /** Xray's legacy defaults apply only when at least one of the two fields is non-null. */
     private fun dnsPolicy(scope: XrayConfigScope, index: Int): DnsPolicy {
         val ob = scope.outbounds[index] as JsonObject
         val path = "configs[${scope.index}].outbounds[$index]"

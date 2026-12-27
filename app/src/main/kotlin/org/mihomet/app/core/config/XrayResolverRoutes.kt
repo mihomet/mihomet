@@ -39,7 +39,22 @@ internal class XrayResolverRoutes private constructor(
 
     companion object {
         private const val PREFIX = "mihomet-xray-resolver-"
-        private val serverFields = setOf("address", "tag", "domains")
+        private val geosite = Regex("geosite:[A-Za-z0-9_-]+(?:@!?[A-Za-z0-9_-]+)?")
+        // The parent cannot override cache/fallback flags here (read rejects those keys).
+        // UseIP inherits the enabled address families. UseIPv4 can only be redundant on IPv4.
+        private fun compatibleServer(server: JsonObject, dns: JsonObject): Boolean = server.all { (key, value) ->
+            when (key) {
+                "address", "tag", "domains" -> true
+                "skipFallback", "finalQuery", "disableCache", "serveStale" -> value == JsonPrimitive(false)
+                "queryStrategy" -> when (XrayDnsStrategy.parse(value)) {
+                    XrayDnsStrategy.IP -> true
+                    XrayDnsStrategy.IPV4 -> XrayDnsStrategy.parse(dns["queryStrategy"]) == XrayDnsStrategy.IPV4
+                    else -> false
+                }
+                else -> false
+            }
+        }
+
         private val ruleFields = setOf("type", "inboundTag", "outboundTag", "balancerTag")
 
         private fun scopedSettings(dns: JsonObject, primary: JsonObject): Map<String, Any>? {
@@ -100,7 +115,7 @@ internal class XrayResolverRoutes private constructor(
             var defaultIndex = -1
             for ((index, element) in servers.withIndex()) {
                 val server = element as? JsonObject ?: return null
-                if (server.keys.any { it !in serverFields }) return null
+                if (!compatibleServer(server, dns)) return null
                 val target = routes.remove(server.string("tag") ?: return null) ?: return null
                 val address = endpoint(server.string("address") ?: return null) ?: return null
                 val upstream = address + "#" + try {
@@ -120,7 +135,8 @@ internal class XrayResolverRoutes private constructor(
                 val name = if (scope === model.routingScope) PREFIX + index else "${PREFIX}s${scope.index}-$index"
                 val payload = domains.map {
                     val value = (it as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
-                    if (value.startsWith("geosite:") || value != value.trim() || value == "regexp:") return null
+                    if (value != value.trim() || value == "regexp:") return null
+                    if (value.startsWith("geosite:") && !geosite.matches(value)) return null
                     XrayRouting.domainTerm(value) ?: return null
                 }
                 providers[name] = mapOf("type" to "inline", "behavior" to "classical", "payload" to payload)
