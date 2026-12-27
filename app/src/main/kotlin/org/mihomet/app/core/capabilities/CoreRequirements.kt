@@ -13,7 +13,7 @@ import java.io.StringReader
 /** Storage is offline: retain requested semantics; executable admission happens on every use. */
 internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
-    private val featureKeys = setOf("required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive")
+    private val featureKeys = setOf("xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive")
 
     private fun isFeatureKey(key: String?) = key in featureKeys || DnsNonIpPolicy.matches(key) || DnsNonIpPolicy.matchesCapture(key)
 
@@ -187,6 +187,14 @@ internal object CoreRequirements {
                 onFragment = { feature(CoreCapabilities.XRAY_FRAGMENT) },
                 onMux = { feature(CoreCapabilities.XRAY_MUX) }, onSpiderPath = { feature(CoreCapabilities.SPIDER_PATH) }
             )) feature(CoreCapabilities.REALITY)
+        val resolver = root["dns"] as? Map<*, *>
+        if (resolver != null && "xray-default-index" in resolver) {
+            val position = resolver["xray-default-index"] as? Int ?: CoreCapabilities.refuse()
+            val policies = resolver["nameserver-policy"] as? Map<*, *> ?: CoreCapabilities.refuse()
+            requireFeature(policies.size in 1..31 && position in 0..policies.size)
+            requireFeature((resolver["nameserver"] as? List<*>)?.size == 1 && "fallback" !in resolver)
+            feature(CoreCapabilities.DNS_ORDER)
+        }
         val dns = DnsNonIpPolicy.policies(root)
         if (dns.isNotEmpty()) feature(CoreCapabilities.DNS_NON_IP)
         if (DnsNonIpPolicy.capture(root, dns) != null) feature(CoreCapabilities.DNS_CAPTURE)

@@ -137,6 +137,9 @@ android {
         // the build supplies an Aptabase app key.
         buildConfigField("String", "APTABASE_APP_KEY", aptabaseAppKey.asBuildConfigString())
         // Opt in only with a verified pin. Executable admission also checks the exact revision.
+        buildConfigField("boolean", "XRAY_DNS_ORDER", coreProperties.getProperty(
+            "capability.mihomet.dns.xray-order", "0"
+        ).equals("1").toString())
         buildConfigField("boolean", "XRAY_ROUTING_IPS", coreProperties.getProperty(
             "capability.mihomet.routing.xray-ips", "0"
         ).let { (it == "1").toString() })
