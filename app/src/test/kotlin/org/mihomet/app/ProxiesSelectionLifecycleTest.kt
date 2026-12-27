@@ -345,6 +345,24 @@ class ProxiesSelectionLifecycleTest {
         }
     }
 
+    @Test fun `manual GET probes each visible entry once and survives a controller history refresh`() = runTest {
+        withClient {
+            connect()
+            val nodes = vm.uiState.value.allServers
+            vm.testSingleServer(nodes.single { it.name == "Alpha" })
+            awaitState { state -> state.allServers.any { it.name == "Alpha" && it.delayMs == 87L } && state.testingNodeNames.isEmpty() }
+            vm.testAllServers()
+            awaitState { state -> !state.isTestingAll && state.allServers.all { it.delayMs == 87L } }
+            val probes = requests.mapNotNull { it.requestUrl }.filter { it.pathSegments.lastOrNull() == "delay" }
+            assertEquals((nodes.map { it.name } + "Alpha").sorted(), probes.map { it.pathSegments[1] }.sorted())
+            assertTrue(probes.all { it.queryParameter("method") == "GET" })
+            liveBody.set("""{"proxies":{"GLOBAL":{"name":"GLOBAL","type":"Selector","now":"Beta","all":["Alpha","Beta"]},"Alpha":{"name":"Alpha","type":"Shadowsocks","history":[{"delay":999}]}}}""")
+            settings.updateProxyMode(ProxyMode.GLOBAL)
+            awaitState { it.selectedNodeName == "Beta" }
+            assertEquals(87L, vm.uiState.value.allServers.single { it.name == "Alpha" }.delayMs)
+        }
+    }
+
     @Test fun `live automatic choice wins over persisted direct choice and unrelated settings emissions`() = runTest {
         withClient(prepare = { updateSelectedNodeName("Alpha") }) {
             awaitState { !it.isLoading && it.groups.isNotEmpty() }
@@ -516,6 +534,8 @@ class ProxiesSelectionLifecycleTest {
                     requests.add(request)
                     return if (request.method == "GET" && request.path == "/proxies") {
                         MockResponse().setHeader("Content-Type", "application/json").setBody(liveBody.get())
+                    } else if (request.requestUrl?.pathSegments?.lastOrNull() == "delay") {
+                        MockResponse().setHeader("Content-Type", "application/json").setBody("""{"delay":87}""")
                     } else MockResponse().setResponseCode(writeCode(request))
                 }
             }

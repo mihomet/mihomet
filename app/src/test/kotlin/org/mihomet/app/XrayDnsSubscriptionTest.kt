@@ -125,7 +125,8 @@ class XrayDnsSubscriptionTest {
         val report = requireNotNull(result.report)
         assertEquals(report.toJson(), 10, report.importedRules)
         assertEquals(2, report.issues.count { it.code == ConversionIssueCode.UNSUPPORTED_RULE })
-        assertTrue(report.issues.any { it.code == ConversionIssueCode.DNS_ROUTING_APPROXIMATION })
+        assertEquals(!BuildConfig.XRAY_DNS_ORDER, report.issues.any { it.code == ConversionIssueCode.DNS_ROUTING_APPROXIMATION })
+        assertEquals(BuildConfig.XRAY_DNS_ORDER, "mihomet.dns.xray-order" in result.yaml)
         assertFalse(report.issues.any { it.path == "configs[0].dns.queryStrategy" })
         assertFalse(report.toJson().contains("resolver.invalid"))
         fun parse(yaml: String) = ConverterSupport.newYaml().load<Map<String, Any>>(yaml)
@@ -139,6 +140,7 @@ class XrayDnsSubscriptionTest {
             val runtime = parse(ConfigGenerator.generateRuntimeConfig(result.yaml, AppSettings(), tunFd = fd))
             val dns = runtime["dns"] as Map<*, *>
             assertEquals(listOf("https://resolver.invalid/dns-query#$pool"), dns["nameserver"])
+            assertEquals(if (BuildConfig.XRAY_DNS_ORDER) 1 else null, dns["xray-default-index"])
             val policy = (dns["nameserver-policy"] as Map<*, *>).entries.single()
             assertEquals("udp://192.0.2.52#$local", policy.value)
             val providers = runtime["rule-providers"] as Map<*, *>
@@ -148,6 +150,7 @@ class XrayDnsSubscriptionTest {
             val custom = parse(ConfigGenerator.generateRuntimeConfig(result.yaml, manual, tunFd = fd))["dns"] as Map<*, *>
             assertEquals(listOf(manual.customDns), custom["nameserver"])
             assertFalse("nameserver-policy" in custom)
+            assertFalse("xray-default-index" in custom)
         }
     }
 

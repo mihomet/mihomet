@@ -186,7 +186,7 @@ internal object XrayProfileAssembler {
                     issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$dnsPath.queryStrategy")
                 }
                 if (resolvers != null) {
-                    issue(ConversionIssueCode.DNS_ROUTING_APPROXIMATION, "$dnsPath.servers")
+                    if (!resolvers.ordered) issue(ConversionIssueCode.DNS_ROUTING_APPROXIMATION, "$dnsPath.servers")
                     remaining.remove("servers")
                 }
                 if (remaining.isNotEmpty()) issue(ConversionIssueCode.UNSUPPORTED_FIELD, dnsPath)
