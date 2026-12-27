@@ -25,6 +25,12 @@ internal object XrayTlsOptionsMapper {
         }
     }
 
+    private fun spiderPath(reality: JsonObject): String? {
+        if (!org.mihomet.app.BuildConfig.REALITY_SPIDER_PATH || "target" in reality || "dest" in reality) return null
+        val path = (reality["spiderX"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        return path.takeIf { it != "/" && RealityVerification.validSpiderPath(it) }
+    }
+
     fun auditReality(reality: JsonObject, path: String, omitted: (String) -> Unit) {
         for ((key, value) in reality) {
             if (key in realityKeys) continue
@@ -32,7 +38,7 @@ internal object XrayTlsOptionsMapper {
                 // The client starts at / when omitted. Do not discard a custom path or query.
                 if ("target" !in reality && "dest" !in reality &&
                     (value == JsonPrimitive("") || value == JsonPrimitive("/"))) continue
-                omitted("$path.realitySettings.spiderX")
+                if (spiderPath(reality) == null) omitted("$path.realitySettings.spiderX")
             } else omitted("$path.realitySettings.${XraySourceFields.safeName(key)}")
         }
     }
@@ -41,13 +47,14 @@ internal object XrayTlsOptionsMapper {
         val base = ConverterSupport.realityOptions(
             XrayTransportOptions.realityPublicKey(reality), reality.text("shortId")
         )
-        val verification = reality["mldsa65Verify"] ?: return base
+        val options = spiderPath(reality)?.let { base + ("spider-path" to it) } ?: base
+        val verification = reality["mldsa65Verify"] ?: return options
         // Some panel exporters serialize an unset optional field as JSON null.
-        if (verification is JsonNull) return base
+        if (verification is JsonNull) return options
         val field = "$path.realitySettings.mldsa65Verify"
         if (verification !is JsonPrimitive || !verification.isString) throw InvalidRealityProof(field)
         return try {
-            RealityVerification.options(base, verification.content.takeIf { it.isNotEmpty() })
+            RealityVerification.options(options, verification.content.takeIf { it.isNotEmpty() })
         } catch (_: AppException) {
             throw InvalidRealityProof(field)
         }
@@ -77,7 +84,13 @@ internal object XrayTlsOptionsMapper {
             val reality = stream.obj("realitySettings")
             proxy["tls"] = true
             proxy["servername"] = reality.text("serverName").ifBlank { proxy["server"].toString() }
-            proxy["reality-opts"] = realityOptions(reality)
+            val options = realityOptions(reality)
+            val canUsePath = protocol in protocolsWithFingerprint && XrayTransportOptions.network(stream) in
+                setOf("tcp", "raw", "grpc", "h2", "http", "xhttp", "splithttp")
+            proxy["reality-opts"] = if ("spider-path" in options && !canUsePath) {
+                omitted("streamSettings.realitySettings.spiderX")
+                options - "spider-path"
+            } else options
             proxy["client-fingerprint"] = reality.text("fingerprint").ifBlank { "chrome" }
             auditReality(reality, "streamSettings", omitted)
         }
