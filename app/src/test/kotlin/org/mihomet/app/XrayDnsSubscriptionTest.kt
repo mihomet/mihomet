@@ -196,6 +196,29 @@ class XrayDnsSubscriptionTest {
         }
     }
 
+    @Test fun `per-server defaults preserve resolver order only with equivalent parent options`() {
+        val base = splitSource()
+        fun withOptions(options: String) = base.replaceFirst(""""tag":"one"""", """"tag":"one",$options""")
+        val expected = XrayJsonConverter.convert(base).yaml
+        for (strategy in listOf("UseIP", "use_ip_v4")) {
+            val source = withOptions(
+                """"queryStrategy":"$strategy","skipFallback":false,"finalQuery":false,"disableCache":false,"serveStale":false"""
+            )
+            assertNotEquals(base, source)
+            assertEquals(expected, XrayJsonConverter.convert(source).yaml)
+        }
+        for (option in listOf(
+            """"queryStrategy":"UseIPv6"""", """"queryStrategy":"UseSystem"""", """"disableCache":true""",
+            """"serveStale":true""", """"skipFallback":"false"""", """"skipFallback":true""", """"finalQuery":true"""
+        )) {
+            val invalid = XrayJsonConverter.convert(withOptions(option))
+            assertFalse("nameserver-policy" in invalid.yaml)
+            assertTrue(invalid.report!!.issues.any { it.path == "configs[0].dns" })
+        }
+        val mismatch = withOptions(""""queryStrategy":"UseIPv4"""").replaceFirst("UseIPv4", "UseIP")
+        assertFalse("nameserver-policy" in XrayJsonConverter.convert(mismatch).yaml)
+    }
+
     @Test fun `incomplete ambiguous or conditional DNS routes never install a partial policy`() {
         val source = splitSource()
         for (invalid in listOf(
