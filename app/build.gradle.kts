@@ -143,8 +143,17 @@ android {
         buildConfigField("boolean", "XRAY_DNS_ORDER", coreProperties.getProperty(
             "capability.mihomet.dns.xray-order", "0"
         ).equals("1").toString())
+        buildConfigField("boolean", "XRAY_DNS_SCOPES", coreProperties.getProperty(
+            "capability.mihomet.dns.xray-scopes", "0"
+        ).equals("1").toString())
+        buildConfigField("boolean", "XRAY_DNS_SCOPED_HOSTS", coreProperties.getProperty(
+            "capability.mihomet.dns.xray-scoped-hosts", "0"
+        ).equals("1").toString())
         buildConfigField("boolean", "XRAY_ROUTING_IPS", coreProperties.getProperty(
             "capability.mihomet.routing.xray-ips", "0"
+        ).let { (it == "1").toString() })
+        buildConfigField("boolean", "XRAY_ROUTING_SCOPES", coreProperties.getProperty(
+            "capability.mihomet.routing.xray-scopes", "0"
         ).let { (it == "1").toString() })
         buildConfigField("boolean", "XRAY_KEEP_ALIVE", coreProperties.getProperty(
             "capability.mihomet.tcp.xray-keep-alive", "0"

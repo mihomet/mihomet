@@ -317,7 +317,8 @@ class XrayExplicitDefaultsTest {
         val mux = Json.parseToJsonElement(safe).jsonObject["outbounds"]!!.jsonArray.first().jsonObject["mux"]!!.jsonObject
         assertEquals(JsonPrimitive(-1), mux["concurrency"])
         assertEquals(JsonPrimitive(1), mux["xudpConcurrency"])
-        assertEquals(imported(original).warnings, imported(safe).warnings)
+        val proxies = if (BuildConfig.XRAY_USE_IP) 2 else 1
+        assertEquals(imported(original, proxies).warnings, imported(safe, proxies).warnings)
     }
 
     @Test fun `anonymized active and malformed options still produce the same losses`() {
@@ -333,9 +334,10 @@ class XrayExplicitDefaultsTest {
             for (secret in listOf("PRIVATE", "19371", "edge.invalid", "down.invalid", "sni.invalid", publicKey)) {
                 assertFalse(safe.contains(secret))
             }
-            val expected = imported(original).warnings
+            val proxies = if (BuildConfig.XRAY_USE_IP && original == active) 2 else 1
+            val expected = imported(original, proxies).warnings
             assertTrue(expected.isNotEmpty())
-            assertEquals(expected, imported(safe).warnings)
+            assertEquals(expected, imported(safe, proxies).warnings)
         }
     }
 

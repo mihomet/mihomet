@@ -14,14 +14,17 @@ internal object CoreCapabilities {
     const val DNS_NON_IP = "mihomet.dns.xray-non-ip-query"
     const val DNS_CAPTURE = "mihomet.dns.xray-capture"
     const val USE_IP = "mihomet.direct.xray-use-ip"
+    const val DNS_SCOPED_HOSTS = "mihomet.dns.xray-scoped-hosts"
+    const val DNS_SCOPES = "mihomet.dns.xray-scopes"
     const val DNS_ORDER = "mihomet.dns.xray-order"
+    const val ROUTING_SCOPES = "mihomet.routing.xray-scopes"
     const val ROUTING_IPS = "mihomet.routing.xray-ips"
     const val BITTORRENT = "mihomet.routing.xray-bittorrent"
     const val SPIDER_PATH = "mihomet.reality.spider-path"
     const val XRAY_KEEP_ALIVE = "mihomet.tcp.xray-keep-alive"
     const val XRAY_FRAGMENT = "mihomet.tls.xray-fragment"
     const val XRAY_MUX = "mihomet.vless.xray-mux"
-    val supported = setOf(USE_IP, DNS_ORDER, ROUTING_IPS, XRAY_KEEP_ALIVE, XRAY_FRAGMENT, XRAY_MUX, SPIDER_PATH, BITTORRENT, NATIVE, REALITY, FINITE, SCOPED, ANDROID_OWNER, DNS_NON_IP, DNS_CAPTURE)
+    val supported = setOf(USE_IP, DNS_ORDER, DNS_SCOPES, DNS_SCOPED_HOSTS, ROUTING_IPS, ROUTING_SCOPES, XRAY_KEEP_ALIVE, XRAY_FRAGMENT, XRAY_MUX, SPIDER_PATH, BITTORRENT, NATIVE, REALITY, FINITE, SCOPED, ANDROID_OWNER, DNS_NON_IP, DNS_CAPTURE)
     val idPattern = Regex("[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*")
     const val MAX_REPORT_BYTES = 16 * 1024
 
