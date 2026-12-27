@@ -2,7 +2,6 @@ package org.mihomet.app.core.config
 
 import java.net.URI
 import java.net.URISyntaxException
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
