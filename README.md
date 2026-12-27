@@ -67,12 +67,16 @@ Widget development notes and verification scope: [home-screen widget and icon](d
   - Xray imports support exact DNS host mappings and `UseIP` / `UseIPv4`.
     `IPIfNonMatch` retries destination IP rules after the initial pass without DNS.
     Reports flag differences in multi-address matching and direct DNS fallback,
-    `finalmask` and other unsupported options without including secrets.
+    unsupported `finalmask` variants and other unhandled options without including secrets.
   - With a core advertising `mihomet.vless.xray-mux` revision 1, VLESS over TCP or
     WebSocket can use Xray Mux.Cool. Zero TCP concurrency defaults to eight.
     Zero XUDP concurrency shares the TCP pool. UDP/443 defaults to `reject`.
     Vision, explicit packet encoding, negative limits, `skip` and older cores
     retain a conversion warning.
+  - With `mihomet.tls.xray-fragment` revision 1, VLESS and Trojan over TLS
+    support a single TCP `finalmask` fragment for `tlshello` on TCP, WebSocket
+    and gRPC. Both scalar and list lengths and delays are supported, along
+    with `maxSplit`. Legacy `interval` produces a warning and does not set `delay`.
 - **Connection backend hardening:**
   - VPN and root mode accept only physical networks with Internet capability; VPN interfaces are never selected as their own upstream. Wi-Fi/mobile changes refresh routing and close stale core connections.
   - Readiness requires a usable controller response (and TUN-enabled `/configs` in VPN mode), not merely a live process or PID. Watchdogs keep a bounded restart budget until the core is stable.

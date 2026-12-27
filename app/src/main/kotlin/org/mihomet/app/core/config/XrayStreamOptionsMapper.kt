@@ -17,8 +17,8 @@ internal object XrayStreamOptionsMapper {
         stream: JsonObject,
         omitted: (String) -> Unit
     ) {
-        for ((key, value) in stream) {
-            if (key in knownStreamFields || key == "finalmask" && XraySourceFields.emptyMask(value)) continue
+        for (key in stream.keys) {
+            if (key in knownStreamFields || key == "finalmask") continue
             omitted("streamSettings.${XraySourceFields.safeName(key)}")
         }
         XrayTlsOptionsMapper.apply(proxy, protocol, stream, omitted)
@@ -32,6 +32,9 @@ internal object XrayStreamOptionsMapper {
         }
         if (protocol in setOf("vless", "vmess", "trojan")) {
             XrayStreamTransportMapper.apply(proxy, normalizedNetwork, stream)
+        }
+        stream["finalmask"]?.let { mask ->
+            if (!XraySourceFields.emptyMask(mask) && !XrayFragment.apply(proxy, mask)) omitted("streamSettings.finalmask")
         }
         val packetEncoding = settings.text("packetEncoding")
         if (packetEncoding.isNotBlank()) {

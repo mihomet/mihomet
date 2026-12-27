@@ -1,6 +1,7 @@
 package org.mihomet.app.ui.screens.profiles
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -428,7 +429,19 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
         else -> null
     }
 
-    // Retain the mask family only. Never copy headers, packet contents or provider ranges.
+    private fun fragmentShape(entry: JsonObject) = buildJsonObject {
+        put("type", JsonPrimitive("fragment"))
+        val encoded = org.mihomet.app.core.config.XrayFragment.encode(entry)
+        if (encoded != null && org.mihomet.app.core.capabilities.XrayFragmentOptions.validSetting(encoded)) {
+            put("settings", buildJsonObject {
+                put("packets", JsonPrimitive("tlshello"))
+                put("length", JsonPrimitive(1))
+                if ("interval" in entry.getValue("settings").jsonObject) put("interval", JsonPrimitive(0))
+            })
+        }
+    }
+
+    // Retain mask support and interval warnings with fixed synthetic values. Never copy headers, packet contents or provider ranges.
     private fun maskShape(value: JsonElement): JsonElement {
         if (value !is JsonObject || value.keys.any { it != "tcp" && it != "udp" }) return redactedValue
         return buildJsonObject {
@@ -437,7 +450,7 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                 else put(transport, buildJsonArray {
                     for (entry in entries) {
                         if (transport == "tcp" && (entry as? JsonObject)?.get("type") == JsonPrimitive("fragment")) {
-                            add(buildJsonObject { put("type", JsonPrimitive("fragment")) })
+                            add(fragmentShape(entry.jsonObject))
                         } else add(redactedValue)
                     }
                 })
