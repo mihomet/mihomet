@@ -64,7 +64,7 @@ internal object XrayProfileAssembler {
         val mainMembers = (
             listOfNotNull(defaultTarget) +
                 groups.values.map { it["name"].toString() }.filterNot(::isBalancedTarget) +
-                nodes.keys.filterNot { it in childProxies || it in balancedNodes }
+                nodes.keys.filterNot { it in childProxies || it in balancedNodes || nodes[it]?.get("xray-use-ip") == true }
             ).distinct()
         groups[mainName] = linkedMapOf("name" to mainName, "type" to "select", "proxies" to mainMembers)
 
@@ -186,7 +186,7 @@ internal object XrayProfileAssembler {
                     issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$dnsPath.queryStrategy")
                 }
                 if (resolvers != null) {
-                    issue(ConversionIssueCode.DNS_ROUTING_APPROXIMATION, "$dnsPath.servers")
+                    if (!resolvers.ordered) issue(ConversionIssueCode.DNS_ROUTING_APPROXIMATION, "$dnsPath.servers")
                     remaining.remove("servers")
                 }
                 if (remaining.isNotEmpty()) issue(ConversionIssueCode.UNSUPPORTED_FIELD, dnsPath)

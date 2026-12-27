@@ -12,11 +12,18 @@ import kotlinx.serialization.json.JsonPrimitive
 internal class XrayResolverRoutes private constructor(
     val count: Int,
     private val defaultServer: String,
+    private val defaultIndex: Int,
     private val policies: Map<String, String>,
     private val providers: Map<String, Any>
 ) {
+    val ordered = org.mihomet.app.BuildConfig.XRAY_DNS_ORDER && count <= 32
+
     fun emit(output: MutableMap<String, Any>) {
-        output["dns"] = mapOf("nameserver" to listOf(defaultServer), "nameserver-policy" to policies)
+        output["dns"] = buildMap<String, Any> {
+            put("nameserver", listOf(defaultServer))
+            put("nameserver-policy", policies)
+            if (ordered) put("xray-default-index", defaultIndex)
+        }
         output["rule-providers"] = providers
     }
 
@@ -53,6 +60,7 @@ internal class XrayResolverRoutes private constructor(
             val policies = linkedMapOf<String, String>()
             val providers = linkedMapOf<String, Any>()
             var defaultServer: String? = null
+            var defaultIndex = -1
             for ((index, element) in servers.withIndex()) {
                 val server = element as? JsonObject ?: return null
                 if (server.keys.any { it !in serverFields }) return null
@@ -66,6 +74,7 @@ internal class XrayResolverRoutes private constructor(
                 if ("domains" !in server) {
                     if (defaultServer != null) return null
                     defaultServer = upstream
+                    defaultIndex = index
                     continue
                 }
                 val domains = server.array("domains")
@@ -79,7 +88,7 @@ internal class XrayResolverRoutes private constructor(
                 providers[name] = mapOf("type" to "inline", "behavior" to "classical", "payload" to payload)
                 policies["rule-set:$name"] = upstream
             }
-            return XrayResolverRoutes(servers.size, defaultServer ?: return null, policies, providers)
+            return XrayResolverRoutes(servers.size, defaultServer ?: return null, defaultIndex, policies, providers)
         }
 
         private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -110,6 +119,7 @@ internal class XrayResolverRoutes private constructor(
             val remaining = policies.filterKeys { it !is String || !it.startsWith("rule-set:$PREFIX") }
             if (remaining.size == policies.size) return null
             if (custom) {
+                dns.remove("xray-default-index")
                 if (remaining.isEmpty()) dns.remove("nameserver-policy") else dns["nameserver-policy"] = remaining
                 return null
             }
