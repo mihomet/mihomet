@@ -417,7 +417,7 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     }
 
     private fun validContainer(path: String, child: JsonElement): Boolean = when (path) {
-        "outbounds", "inbounds", "routing/balancers", "proxygroups" -> child is JsonArray
+        "outbounds", "inbounds", "routing/balancers", "proxygroups", "dns/servers" -> child is JsonArray
         in xrayObjectPaths -> child is JsonObject
         "routing", "routing/balancers/strategy", "routing/balancers/strategy/settings",
         "xrayobservatories", "xrayobservatories/declaration", "proxygroups/leastload" -> child is JsonObject
@@ -427,7 +427,9 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     // Never promote these keys to the global schema (headers, arbitrary metadata, etc.).
     // Preserve exact defaults, not private paths, mask contents or provider-specific numbers.
     private fun xrayOption(path: String, protocol: String, key: String, value: JsonElement): JsonElement? = when {
-        key == "queryStrategy" && path == "dns" ->
+        path == "dns" && key in dnsFlags || path == "dns/servers" && key in resolverFlags ->
+            if (value == JsonPrimitive(true) || value == JsonPrimitive(false)) value else redactedValue
+        key == "queryStrategy" && (path == "dns" || path == "dns/servers") ->
             org.mihomet.app.core.config.XrayDnsStrategy.parse(value)?.let { JsonPrimitive(it.wireName) } ?: redactedValue
         key == "domainStrategy" && (path == "routing" || path == "outbounds/settings" && protocol == "freedom") ->
             XraySourceFields.strategy(value, routing = path == "routing")?.let(::JsonPrimitive) ?: redactedValue
@@ -800,7 +802,9 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     private companion object {
         val redactedValue = JsonPrimitive("[redacted]")
         val invalidDuration = JsonPrimitive("[invalid duration omitted]")
-        val configLists = setOf("", "outbounds", "inbounds", "routing/balancers", "proxygroups")
+        val dnsFlags = setOf("disableCache", "serveStale", "disableFallback", "disableFallbackIfMatch", "enableParallelQuery", "useSystemHosts")
+        val resolverFlags = setOf("disableCache", "serveStale", "skipFallback", "finalQuery")
+        val configLists = setOf("", "outbounds", "inbounds", "routing/balancers", "proxygroups", "dns/servers")
         val xrayTransports = setOf("outbounds/streamsettings/xhttpsettings", "outbounds/streamsettings/splithttpsettings")
         val xrayStreams = setOf("outbounds/streamsettings") + xrayTransports.flatMap {
             listOf("$it/downloadsettings", "$it/extra/downloadsettings")
