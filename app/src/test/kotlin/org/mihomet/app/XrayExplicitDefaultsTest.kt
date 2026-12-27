@@ -216,7 +216,12 @@ class XrayExplicitDefaultsTest {
                 assertEquals(BuildConfig.XRAY_FRAGMENT, result.yaml.contains("mihomet.tls.xray-fragment"))
                 assertEquals(BuildConfig.XRAY_FRAGMENT, result.warnings.isEmpty())
                 val safe = requireNotNull(anonymizeDiagnosticSource(input))
-                assertFalse(safe.contains("19371") || safe.contains("4-9"))
+                // Random replacement UUIDs may also contain "4-9". Check the entire exported mask.
+                val node = Json.parseToJsonElement(safe).jsonObject.getValue("outbounds").jsonArray.first().jsonObject
+                val mask = node.getValue("streamSettings").jsonObject.getValue("finalmask")
+                assertEquals(Json.parseToJsonElement(
+                    """{"tcp":[{"type":"fragment","settings":{"packets":"tlshello","length":1}}]}"""
+                ), mask)
                 assertEquals(result.warnings, imported(safe).warnings)
             }
         }
