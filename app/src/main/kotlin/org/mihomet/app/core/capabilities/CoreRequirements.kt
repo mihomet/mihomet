@@ -202,7 +202,8 @@ internal object CoreRequirements {
             val position = resolver["xray-default-index"] as? Int ?: CoreCapabilities.refuse()
             val policies = resolver["nameserver-policy"] as? Map<*, *> ?: CoreCapabilities.refuse()
             requireFeature(policies.size in 1..31 && position in 0..policies.size)
-            requireFeature((resolver["nameserver"] as? List<*>)?.size == 1 && "fallback" !in resolver)
+            val servers = resolver["nameserver"] as? List<*> ?: CoreCapabilities.refuse()
+            requireFeature(servers.size in 1..(32 - policies.size) && "fallback" !in resolver)
             feature(CoreCapabilities.DNS_ORDER)
         }
         val dns = DnsNonIpPolicy.policies(root)
