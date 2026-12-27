@@ -201,6 +201,48 @@ class XrayExplicitDefaultsTest {
         assertFalse(enabled.yaml.contains("smux"))
     }
 
+    @Test fun `TLS hello mask respects arrays capability and diagnostic privacy`() {
+        fun source(fields: String, transport: String = tls()) = config(
+            """$transport,"finalmask":{"tcp":[{"type":"fragment","settings":{"packets":"tlshello",$fields}}]}"""
+        )
+        for ((fields, option) in listOf(
+            """"length":"19371-19372","delay":2""" to "tlshello:19371-19372:2:0",
+            """"length":5,"lengths":[0,"4-9"],"delays":[1,2],"maxSplit":3""" to "tlshello:0,4-9:1,2:3"
+        )) {
+            for (transport in listOf(tls(), tls() + ""","network":"ws" """, tls() + ""","network":"grpc" """, reality())) {
+                val input = source(fields, transport)
+                val result = imported(input)
+                assertEquals(BuildConfig.XRAY_FRAGMENT, result.yaml.contains(option))
+                assertEquals(BuildConfig.XRAY_FRAGMENT, result.yaml.contains("mihomet.tls.xray-fragment"))
+                assertEquals(BuildConfig.XRAY_FRAGMENT, result.warnings.isEmpty())
+                val safe = requireNotNull(anonymizeDiagnosticSource(input))
+                assertFalse(safe.contains("19371") || safe.contains("4-9"))
+                assertEquals(result.warnings, imported(safe).warnings)
+            }
+        }
+        val interval = imported(source(""""length":5,"interval":9"""))
+        assertTrue(interval.warnings.isNotEmpty())
+        assertEquals(BuildConfig.XRAY_FRAGMENT, interval.yaml.contains("tlshello:5:0:0"))
+        for (fields in listOf(""""length":0""", """"lengths":[1,0]""", """"length":"1,2" """,
+            """"length":2,"delay":1001""", """"length":5,"unknown":true""")) {
+            val result = imported(source(fields))
+            assertFalse(result.yaml.contains("xray-fragment"))
+            assertTrue(result.warnings.isNotEmpty())
+        }
+    }
+
+    @Test fun `native fragment requires a supported TLS outbound and strict ranges`() {
+        val requirements = org.mihomet.app.core.capabilities.CoreRequirements
+        val node = mapOf("type" to "vless", "tls" to true, "xray-fragment" to "tlshello:10-20:0:0")
+        fun profile(proxy: Map<String, Any>) = mapOf("proxies" to listOf(proxy))
+        assertEquals(1L, requirements.derive(profile(node))["mihomet.tls.xray-fragment"])
+        assertTrue(runCatching { requirements.derive(node) }.isFailure)
+        for (pair in listOf("tls" to false, "network" to "xhttp", "xray-fragment" to "tlshello:1,0:0:0",
+            "xray-fragment" to "tlshello:3-1:0:0", "xray-fragment" to "tlshello:5:0:01")) {
+            assertTrue(runCatching { requirements.derive(profile(node + pair)) }.isFailure)
+        }
+    }
+
     @Test fun `active VLESS mux requires explicit core support and an exact transport mapping`() {
         fun source(fields: String, stream: String = "") = config(stream, """ ,"mux":{"enabled":true$fields} """)
         for ((fields, option) in listOf(
