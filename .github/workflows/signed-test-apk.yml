@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mihomet/core
-          ref: 464706de91619cf092ce1b33068d078a5de68c51
+          ref: 639877f94ef30ca179e9cd6329ea6b66a01335b6
           path: candidate-core
           persist-credentials: false
 
@@ -61,7 +61,7 @@ jobs:
           UPSTREAM_COMMIT: d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0
         run: |
           set -euo pipefail
-          echo "292d0311924316377ebcbc7f5e265a2ddfc34ed09b6492d4ec42f9fb1b5d8f7f  candidate-core/core-patch/mihomo-android-nonroot.patch" | sha256sum -c -
+          echo "cbff0b09e8fca7834c18e9d536afcd16f4d975f55615db070fd8eb845802fa22  candidate-core/core-patch/mihomo-android-nonroot.patch" | sha256sum -c -
           cd candidate-core/core-build
           test "$(cat candidate-version.txt)" = v1.19.36-mihomet.1
           # End the pinned production recipe immediately after its first ABI.
@@ -71,6 +71,12 @@ jobs:
           core=candidate-core/core-build/dist/libmihomo-arm64-v8a.so
           grep -aq 'v1.19.36-mihomet.1' "$core"
           grep -aq 'mihomet.routing.xray-bittorrent' "$core"
+          grep -aq 'mihomet.routing.xray-scopes' "$core"
+          grep -aq 'mihomet.routing.xray-ips' "$core"
+          grep -aq 'mihomet.dns.xray-scoped-hosts' "$core"
+          grep -aq 'mihomet.dns.xray-scopes' "$core"
+          grep -aq 'mihomet.dns.xray-order' "$core"
+          grep -aq 'mihomet.direct.xray-use-ip' "$core"
           grep -aq 'mihomet.tcp.xray-keep-alive' "$core"
           grep -aq 'mihomet.tls.xray-fragment' "$core"
           grep -aq 'mihomet.vless.xray-mux' "$core"
@@ -82,6 +88,12 @@ jobs:
             echo test.arm64Only=true
             echo version=core-v1.19.36-mihomet.1
             echo capability.mihomet.routing.xray-bittorrent=1
+            echo capability.mihomet.routing.xray-scopes=1
+            echo capability.mihomet.routing.xray-ips=1
+            echo capability.mihomet.dns.xray-scoped-hosts=1
+            echo capability.mihomet.dns.xray-scopes=1
+            echo capability.mihomet.dns.xray-order=1
+            echo capability.mihomet.direct.xray-use-ip=1
             echo capability.mihomet.tcp.xray-keep-alive=1
             echo capability.mihomet.tls.xray-fragment=1
             echo capability.mihomet.vless.xray-mux=1
@@ -109,6 +121,12 @@ jobs:
           apk=app/build/outputs/apk/release/app-arm64-v8a-release.apk
           unzip -p "$apk" lib/arm64-v8a/libmihomo.so | cmp - candidate-core/core-build/dist/libmihomo-arm64-v8a.so
           grep -F 'XRAY_BITTORRENT = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'XRAY_ROUTING_SCOPES = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'XRAY_ROUTING_IPS = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'XRAY_DNS_SCOPED_HOSTS = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'XRAY_DNS_SCOPES = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'XRAY_DNS_ORDER = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'XRAY_USE_IP = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'XRAY_KEEP_ALIVE = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'XRAY_FRAGMENT = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'XRAY_MUX = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java

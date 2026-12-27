@@ -53,7 +53,7 @@ class XrayDnsSubscriptionTest {
             val rules = (1..if (n <= 26) 14 else 10).joinToString {
                 """{"type":"field","domain":["full:other$it.invalid"],"outboundTag":"local"}"""
             }
-            """{"outbounds":[${edge(n)},$services],"routing":{"rules":[
+            """{"outbounds":[${edge(n)},$services],"routing":{"domainMatcher":"hybrid","rules":[
                 {"type":"field","port":"53","network":"tcp,udp","outboundTag":"dns-out"},$rules]}}"""
         }
         return "[$primary,$others]"
@@ -125,12 +125,19 @@ class XrayDnsSubscriptionTest {
         val report = requireNotNull(result.report)
         assertEquals(report.toJson(), 10, report.importedRules)
         assertEquals(2, report.issues.count { it.code == ConversionIssueCode.UNSUPPORTED_RULE })
-        assertTrue(report.issues.any { it.code == ConversionIssueCode.DNS_ROUTING_APPROXIMATION })
+        assertEquals(!BuildConfig.XRAY_DNS_ORDER, report.issues.any { it.code == ConversionIssueCode.DNS_ROUTING_APPROXIMATION })
+        assertEquals(BuildConfig.XRAY_DNS_ORDER, "mihomet.dns.xray-order" in result.yaml)
         assertFalse(report.issues.any { it.path == "configs[0].dns.queryStrategy" })
         assertFalse(report.toJson().contains("resolver.invalid"))
         fun parse(yaml: String) = ConverterSupport.newYaml().load<Map<String, Any>>(yaml)
         val profile = parse(result.yaml)
-        assertEquals(parse(XrayJsonConverter.convert(subscription()).yaml)["rules"], profile["rules"])
+        // Only the primary has a resolver policy. A branch without its own DNS must
+        // not inherit this policy, even when the packet rules would be translatable.
+        assertEquals(235, report.alternativeRules)
+        assertFalse("sub-rules" in profile)
+        val plain = parse(XrayJsonConverter.convert(subscription()).yaml)["rules"] as List<*>
+        if (BuildConfig.XRAY_ROUTING_SCOPES) assertEquals("XRAY-SCOPE,PROXY,REJECT", plain.first())
+        assertEquals(if (BuildConfig.XRAY_ROUTING_SCOPES) plain.drop(1) else plain, profile["rules"])
         val groups = (profile["proxy-groups"] as List<*>).filterIsInstance<Map<*, *>>()
         val pool = groups.single { it["type"] == "load-balance" }["name"]
         val proxies = (profile["proxies"] as List<*>).filterIsInstance<Map<*, *>>()
@@ -139,6 +146,7 @@ class XrayDnsSubscriptionTest {
             val runtime = parse(ConfigGenerator.generateRuntimeConfig(result.yaml, AppSettings(), tunFd = fd))
             val dns = runtime["dns"] as Map<*, *>
             assertEquals(listOf("https://resolver.invalid/dns-query#$pool"), dns["nameserver"])
+            assertEquals(if (BuildConfig.XRAY_DNS_ORDER) 1 else null, dns["xray-default-index"])
             val policy = (dns["nameserver-policy"] as Map<*, *>).entries.single()
             assertEquals("udp://192.0.2.52#$local", policy.value)
             val providers = runtime["rule-providers"] as Map<*, *>
@@ -148,7 +156,73 @@ class XrayDnsSubscriptionTest {
             val custom = parse(ConfigGenerator.generateRuntimeConfig(result.yaml, manual, tunFd = fd))["dns"] as Map<*, *>
             assertEquals(listOf(manual.customDns), custom["nameserver"])
             assertFalse("nameserver-policy" in custom)
+            assertFalse("xray-default-index" in custom)
         }
+    }
+
+    @Test fun `grouped resolver tags preserve rule counts and consecutive default order`() {
+        val grouped = splitSource()
+            .replace(""""inboundTag":["one"]""", """"inboundTag":["one","four"]""")
+            .replace(""""inboundTag":["two"]""", """"inboundTag":["two","three"]""")
+            .replace("""dns-query"}]}""", """dns-query"},
+                {"tag":"three","address":"192.0.2.53"},
+                {"tag":"four","address":"192.0.2.54","domains":["geosite:fixture"]}]}""")
+        val result = XrayJsonConverter.convert(grouped)
+        val report = requireNotNull(result.report)
+        if (!BuildConfig.XRAY_DNS_ORDER) {
+            assertFalse("nameserver-policy" in result.yaml)
+            assertTrue(report.issues.any { it.path == "configs[0].dns" })
+            return
+        }
+        assertEquals(report.toJson(), 10, report.importedRules)
+        fun parse(yaml: String) = ConverterSupport.newYaml().load<Map<String, Any>>(yaml)
+        val profile = parse(result.yaml)
+        assertEquals(parse(XrayJsonConverter.convert(splitSource()).yaml)["rules"], profile["rules"])
+        val groups = (profile["proxy-groups"] as List<*>).filterIsInstance<Map<*, *>>()
+        val pool = groups.single { it["type"] == "load-balance" }["name"]
+        val proxies = (profile["proxies"] as List<*>).filterIsInstance<Map<*, *>>()
+        val local = proxies.single { it["type"] == "direct" }["name"]
+        for (fd in listOf(null, 17)) {
+            val runtime = parse(ConfigGenerator.generateRuntimeConfig(result.yaml, AppSettings(), tunFd = fd))
+            val dns = runtime["dns"] as Map<*, *>
+            assertEquals(1, dns["xray-default-index"])
+            assertEquals(listOf("https://resolver.invalid/dns-query#$pool", "udp://192.0.2.53#$pool"), dns["nameserver"])
+            assertEquals(listOf("udp://192.0.2.52#$local", "udp://192.0.2.54#$local"),
+                (dns["nameserver-policy"] as Map<*, *>).values.toList())
+        }
+        val providers = profile["rule-providers"] as Map<*, *>
+        assertEquals(listOf("GEOSITE,fixture"), (providers.values.last() as Map<*, *>)["payload"])
+        for (bad in listOf(
+            grouped.replace("four", "one"), grouped.replace("three", "two"),
+            grouped.replace("geosite:fixture", "geosite:"),
+            grouped.replace("geosite:fixture", "geosite:fixture,other")
+        )) {
+            assertNotEquals(grouped, bad)
+            assertFalse("nameserver-policy" in XrayJsonConverter.convert(bad).yaml)
+        }
+    }
+
+    @Test fun `per-server defaults preserve resolver order only with equivalent parent options`() {
+        val base = splitSource()
+        fun withOptions(options: String) = base.replaceFirst(""""tag":"one"""", """"tag":"one",$options""")
+        val expected = XrayJsonConverter.convert(base).yaml
+        for (strategy in listOf("UseIP", "use_ip_v4")) {
+            val source = withOptions(
+                """"queryStrategy":"$strategy","skipFallback":false,"finalQuery":false,"disableCache":false,"serveStale":false"""
+            )
+            assertNotEquals(base, source)
+            assertEquals(expected, XrayJsonConverter.convert(source).yaml)
+        }
+        for (option in listOf(
+            """"queryStrategy":"UseIPv6"""", """"queryStrategy":"UseSystem"""", """"disableCache":true""",
+            """"serveStale":true""", """"skipFallback":"false"""", """"skipFallback":true""", """"finalQuery":true"""
+        )) {
+            val invalid = XrayJsonConverter.convert(withOptions(option))
+            assertFalse("nameserver-policy" in invalid.yaml)
+            assertTrue(invalid.report!!.issues.any { it.path == "configs[0].dns" })
+        }
+        val mismatch = withOptions(""""queryStrategy":"UseIPv4"""").replaceFirst("UseIPv4", "UseIP")
+        assertFalse("nameserver-policy" in XrayJsonConverter.convert(mismatch).yaml)
     }
 
     @Test fun `incomplete ambiguous or conditional DNS routes never install a partial policy`() {
@@ -179,7 +253,8 @@ class XrayDnsSubscriptionTest {
         assertEquals(33, report.importedNodes) // 31 endpoints plus named direct and reject adapters.
         assertEquals(12, report.sourceRules)
         assertEquals(8, report.importedRules)
-        assertEquals(235, report.alternativeRules)
+        val scoped = BuildConfig.XRAY_ROUTING_SCOPES
+        assertEquals(report.toJson(), if (scoped) 0 else 235, report.alternativeRules)
         assertEquals(4, report.issues.count { it.code == ConversionIssueCode.UNSUPPORTED_RULE })
         assertEquals(1, report.issues.count { it.code == ConversionIssueCode.DNS_RESOLVER_SUBSTITUTED })
         val config = ConverterSupport.newYaml().load<Map<String, Any>>(result.yaml)
@@ -187,7 +262,19 @@ class XrayDnsSubscriptionTest {
         assertEquals(31, proxies.count { it["type"] == "vless" })
         val dns = proxies.single { it["type"] == "dns" }["name"]
         val rules = config["rules"] as List<*>
-        assertEquals("DST-PORT,53,$dns", rules.first())
+        assertEquals("DST-PORT,53,$dns", rules[if (scoped) 1 else 0])
+        if (scoped) {
+            assertTrue(rules.first().toString().startsWith("XRAY-SCOPE,"))
+            val branches = config["sub-rules"] as Map<*, *>
+            assertEquals(17, branches.size)
+            assertEquals(235, branches.values.sumOf { (it as List<*>).size - 1 })
+            for ((member, branch) in branches) {
+                val entries = branch as List<*>
+                assertTrue(entries.first().toString().contains("DST-PORT,53"))
+                assertTrue(entries.first().toString().endsWith(",$dns"))
+                assertEquals("MATCH,$member", entries.last())
+            }
+        }
         assertEquals(1, rules.count { it.toString().startsWith("MATCH,") })
         val observer = (config["xray-observatories"] as Map<*, *>).values.single() as Map<*, *>
         assertEquals(14, observer["max-nodes"])
@@ -202,5 +289,71 @@ class XrayDnsSubscriptionTest {
             directory.deleteRecursively()
         }
         Unit
+    }
+
+    @Test fun `unsafe alternative DNS and unknown matchers do not shadow main routing`() {
+        val template = subscription()
+        for (invalid in listOf(
+            template.replace("hybrid", "unknown"),
+            template.replace(""""hybrid"""", "true"),
+            template.replace(""""skip"""", """"drop"""").replaceFirst(""""drop"""", """"skip""""),
+            template.replace(""""skip"""", """"skip","port":5353""").replaceFirst(""","port":5353""", "")
+        )) {
+            assertNotEquals(template, invalid)
+            val result = XrayJsonConverter.convert(invalid)
+            assertEquals(235, result.report!!.alternativeRules)
+            assertFalse("XRAY-SCOPE" in result.yaml)
+        }
+    }
+
+    @Test fun `alternative resolver routes and caches are scoped to a manual node`() {
+        fun source(n: Int) = """{"outbounds":[${edge(n)},$services],
+            "dns":{"servers":[{"address":"192.0.2.5$n","tag":"preferred","domains":["full:shared.test"]},
+              {"address":"192.0.2.6$n","tag":"default"}]},
+            "routing":{"rules":[{"inboundTag":["preferred"],"outboundTag":"local"},
+              {"inboundTag":["default"],"outboundTag":"first/$n/"},
+              {"domain":["full:edge-$n.test"],"outboundTag":"block"}]}}"""
+        val result = XrayJsonConverter.convert("[${source(1)},${source(2)}]")
+        val report = requireNotNull(result.report)
+        val enabled = BuildConfig.XRAY_DNS_SCOPES && BuildConfig.XRAY_DNS_ORDER && BuildConfig.XRAY_ROUTING_SCOPES
+        assertEquals(report.toJson(), if (enabled) 0 else 3, report.alternativeRules)
+        assertEquals(enabled, "mihomet.dns.xray-scopes" in result.yaml)
+        if (!enabled) return
+        fun runtime(custom: String) = ConverterSupport.newYaml().load<Map<String, Any>>(
+            ConfigGenerator.generateRuntimeConfig(result.yaml, AppSettings(customDns = custom))
+        )
+        val profile = runtime("")
+        val member = (profile["sub-rules"] as Map<*, *>).keys.single()
+        val dns = profile["dns"] as Map<*, *>
+        val branch = (dns["xray-scopes"] as Map<*, *>)[member] as Map<*, *>
+        assertEquals(listOf("udp://192.0.2.62#$member"), branch["nameserver"])
+        assertEquals("udp://192.0.2.52#DIRECT", (branch["nameserver-policy"] as Map<*, *>).values.single())
+        assertFalse("xray-scopes" in (runtime("192.0.2.77")["dns"] as Map<*, *>))
+        val different = source(2).replace("\"servers\":", "\"hosts\":{\"fixed.test\":\"192.0.2.3\"},\"queryStrategy\":\"UseIPv4\",\"servers\":")
+        val scoped = XrayJsonConverter.convert("[${source(1)},$different]")
+        assertEquals(BuildConfig.XRAY_DNS_SCOPED_HOSTS, "mihomet.dns.xray-scoped-hosts" in scoped.yaml)
+        val useIp = source(2).replace(""""tag":"local"""", """"tag":"local","settings":{"domainStrategy":"UseIP"}""")
+            .replace(""""outboundTag":"block"""", """"outboundTag":"local"""")
+        val mapped = XrayJsonConverter.convert("[${source(1)},$useIp]")
+        assertEquals(!BuildConfig.XRAY_USE_IP, mapped.report!!.issues.any {
+            it.code == ConversionIssueCode.DIRECT_DNS_APPROXIMATION
+        })
+        if (BuildConfig.XRAY_USE_IP) {
+            val actual = ConverterSupport.newYaml().load<Map<String, Any>>(
+                ConfigGenerator.generateRuntimeConfig(mapped.yaml, AppSettings())
+            )
+            val name = (actual["proxies"] as List<*>).filterIsInstance<Map<*, *>>().single { it["xray-use-ip"] == true }["name"]
+            val routes = (actual["sub-rules"] as Map<*, *>)[member] as List<*>
+            assertEquals("DOMAIN,edge-2.test,$name", routes.first())
+            val scopes = (actual["dns"] as Map<*, *>)["xray-scopes"] as Map<*, *>
+            val policy = (scopes[member] as Map<*, *>)["nameserver-policy"] as Map<*, *>
+            assertEquals("udp://192.0.2.52#$name", policy.values.single())
+            val groups = (actual["proxy-groups"] as List<*>).filterIsInstance<Map<*, *>>()
+            assertTrue(groups.none { name in (it["proxies"] as? List<*>).orEmpty() })
+        }
+        val incompatible = source(2).replace("\"servers\":", "\"queryStrategy\":\"UseIPv6\",\"servers\":")
+        val rejected = XrayJsonConverter.convert("[${source(1)},$incompatible]")
+        assertEquals(3, rejected.report!!.alternativeRules)
+        assertFalse("XRAY-SCOPE" in rejected.yaml)
     }
 }

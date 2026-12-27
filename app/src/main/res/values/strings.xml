@@ -37,6 +37,7 @@
 
     <!-- Latency -->
     <string name="latency_ms">%1$d ms</string>
+    <string name="latency_probe_failed">Test failed</string>
     <string name="latency_timeout">Timeout</string>
 
     <!-- Proxy modes -->
@@ -110,7 +111,7 @@
     <string name="proxies_status_close_failed">Server selected, but existing connections may still use the previous server. Reconnect.</string>
     <string name="proxies_status_save_failed">Could not save the server selection.</string>
     <string name="proxies_status_test_done">%1$s test finished (best: %2$s ms)</string>
-    <string name="proxies_status_unavailable">%1$s: servers unreachable</string>
+    <string name="proxies_status_unavailable">%1$s test failed</string>
     <string name="proxies_status_ping_done">%1$s ping finished</string>
     <string name="proxies_status_ping_done_min">%1$s ping finished (min: %2$s ms)</string>
 

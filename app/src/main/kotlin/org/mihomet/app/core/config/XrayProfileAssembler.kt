@@ -16,6 +16,7 @@ internal object XrayProfileAssembler {
         val groups = model.groups
         val issues = model.issues.toMutableList()
         var importedRules = 0
+        var unmerged = model.alternativeRules
 
         fun issue(code: ConversionIssueCode, path: String) {
             issues.add(ConversionIssue(code, path))
@@ -30,7 +31,7 @@ internal object XrayProfileAssembler {
                 sourceRules = model.sourceRules,
                 importedRules = importedRules,
                 issues = issues.distinct(),
-                alternativeRules = model.alternativeRules
+                alternativeRules = unmerged
             )
             val warnings = report.issues.map { ConversionWarning.XrayLoss(it) }.toMutableList<ConversionWarning>()
             if (nodes.isEmpty()) warnings.add(ConversionWarning.NoNodesXray)
@@ -64,7 +65,7 @@ internal object XrayProfileAssembler {
         val mainMembers = (
             listOfNotNull(defaultTarget) +
                 groups.values.map { it["name"].toString() }.filterNot(::isBalancedTarget) +
-                nodes.keys.filterNot { it in childProxies || it in balancedNodes }
+                nodes.keys.filterNot { it in childProxies || it in balancedNodes || nodes[it]?.get("xray-use-ip") == true }
             ).distinct()
         groups[mainName] = linkedMapOf("name" to mainName, "type" to "select", "proxies" to mainMembers)
 
@@ -82,23 +83,59 @@ internal object XrayProfileAssembler {
         val ipv4Only = strategy == XrayDnsStrategy.IPV4 && hosts.values.all { ips -> ips.any { ':' !in it } }
         var capture: String? = null
         val rules = linkedSetOf<String>()
-        for (scope in model.scopes) {
+        val branchDns = linkedMapOf<String, XrayResolverRoutes>()
+        val branches = linkedMapOf<String, List<String>>()
+        // Resolve shared route-only services before processing any alternative, regardless of input order.
+        for (scope in model.scopes.sortedBy { it !== routingScope }) {
             val routing = scope.item.obj("routing")
             val sourceRules = routing.array("rules")
-            if (scope !== routingScope && sourceRules.isNotEmpty()) continue
+            if (scope !== routingScope && sourceRules.isNotEmpty()) {
+                val member = scope.defaultTarget
+                if (capture == null && org.mihomet.app.BuildConfig.XRAY_ROUTING_SCOPES && member != null &&
+                    member in mainMembers && member in model.nodeSignatures && branches.size < 256 &&
+                    model.scopes.count { it.defaultTarget == member } == 1
+                ) {
+                    val tags = scope.outbounds.mapNotNull { (it as? JsonObject)?.text("tag") }.filter { it.isNotBlank() }
+                    if (tags.distinct().size != tags.size) continue
+                    val referenced = sourceRules.mapNotNull { (it as? JsonObject)?.text("outboundTag") }.toSet()
+                    val direct = scope.pendingUseIp.keys.filter { it in referenced }.associateWith {
+                        model.nameAllocator.allocate("UseIP")
+                    }
+                    val child = if ("dns" in scope.item || routingScope?.item?.containsKey("dns") == true) {
+                        if (!org.mihomet.app.BuildConfig.XRAY_DNS_SCOPES || resolvers?.ordered != true ||
+                            branchDns.size >= 64) continue
+                        XrayResolverRoutes.read(scope, model, direct)?.takeIf { it.ordered } ?: continue
+                    } else null
+                    val shared = sharedDns(scope, routingScope, dnsTargets)
+                    XrayScopeRules.translate(scope, member, nativeBitTorrent, child?.count ?: 0, direct + shared)?.let { branch ->
+                        // Commit adapters only after the entire branch (including DNS routes) is usable.
+                        for ((tag, name) in direct) {
+                            nodes[name] = linkedMapOf("name" to name, "type" to "direct", "xray-use-ip" to true)
+                            issues.remove(ConversionIssue(ConversionIssueCode.DIRECT_DNS_APPROXIMATION, scope.pendingUseIp.getValue(tag)))
+                        }
+                        if (child != null) branchDns[member] = child
+                        branches[member] = branch
+                        unmerged -= sourceRules.size
+                        issues.remove(ConversionIssue(ConversionIssueCode.ALTERNATIVE_RULES_NOT_MERGED, "configs[${scope.index}].routing"))
+                    }
+                }
+                continue
+            }
             val routeStrategy = if ("domainStrategy" in routing)
                 XraySourceFields.strategy(routing["domainStrategy"], routing = true) else "AsIs"
             val inbounds = XrayInboundRoutes(scope.item, nativeBitTorrent)
+            val allIPs = org.mihomet.app.BuildConfig.XRAY_ROUTING_IPS &&
+                (routeStrategy == "IPIfNonMatch" || routeStrategy == "IPOnDemand")
             val retry = linkedSetOf<String>()
             var resolves = false
             // Xray tries every rule without DNS first for IPIfNonMatch. Only destination
             // IP predicates can change on retry. Count the source rule exactly once.
             fun translate(rule: JsonObject, target: String): String? {
                 val deferred = routeStrategy == "IPIfNonMatch"
-                val first = XrayRouting.convert(rule, target, deferred || routeStrategy == "AsIs", inbounds) ?: return null
+                val first = XrayRouting.convert(rule, target, deferred || routeStrategy == "AsIs", inbounds, allIPs) ?: return null
                 if ("ip" in rule && rule["ip"] != JsonArray(emptyList())) {
                     resolves = true
-                    if (deferred) retry.add(XrayRouting.convert(rule, target, false, inbounds) ?: return null)
+                    if (deferred) retry.add(XrayRouting.convert(rule, target, false, inbounds, allIPs) ?: return null)
                 }
                 return first
             }
@@ -173,7 +210,7 @@ internal object XrayProfileAssembler {
             if ("domainStrategy" in routing && (routeStrategy == null || "script" in routing ||
                     rawRules != null && rawRules !is JsonArray || sourceRules.any { it !is JsonObject })) {
                 issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${scope.index}].routing.domainStrategy")
-            } else if (resolves && routeStrategy != "AsIs") {
+            } else if (resolves && !allIPs && routeStrategy != "AsIs") {
                 issue(ConversionIssueCode.ROUTING_IP_APPROXIMATION, "configs[${scope.index}].routing.domainStrategy")
             }
             val dnsPath = "configs[${scope.index}].dns"
@@ -184,7 +221,7 @@ internal object XrayProfileAssembler {
                     issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$dnsPath.queryStrategy")
                 }
                 if (resolvers != null) {
-                    issue(ConversionIssueCode.DNS_ROUTING_APPROXIMATION, "$dnsPath.servers")
+                    if (!resolvers.ordered) issue(ConversionIssueCode.DNS_ROUTING_APPROXIMATION, "$dnsPath.servers")
                     remaining.remove("servers")
                 }
                 if (remaining.isNotEmpty()) issue(ConversionIssueCode.UNSUPPORTED_FIELD, dnsPath)
@@ -196,7 +233,11 @@ internal object XrayProfileAssembler {
             "proxy-groups" to (listOf(groups.getValue(mainName)) + groups.filterKeys { it != mainName }.values),
             "rules" to rules.toList()
         )
-        resolvers?.emit(output)
+        if (branches.isNotEmpty()) {
+            output["sub-rules"] = branches
+            output["rules"] = listOf("XRAY-SCOPE,$mainName,REJECT") + rules
+        }
+        resolvers?.emit(output, branchDns)
         if (hosts.isNotEmpty() || ipv4Only) {
             val dns = (output["dns"] as? Map<*, *>).orEmpty().toMutableMap()
             if (hosts.isNotEmpty()) {
@@ -204,8 +245,12 @@ internal object XrayProfileAssembler {
                 dns[XrayDnsHosts.MARKER] = true
             }
             if (ipv4Only) {
-                dns["ipv6"] = false
-                dns[XrayDnsStrategy.IPV4_MARKER] = true
+                if (branchDns.isNotEmpty() && org.mihomet.app.BuildConfig.XRAY_DNS_SCOPED_HOSTS) {
+                    dns["xray-ipv4-only"] = true
+                } else {
+                    dns["ipv6"] = false
+                    dns[XrayDnsStrategy.IPV4_MARKER] = true
+                }
             }
             output["dns"] = dns
         }
@@ -217,6 +262,30 @@ internal object XrayProfileAssembler {
     }
 
     private data class DnsPolicy(val path: String, val mode: String? = null)
+
+    // A shared skip adapter keeps the primary substitution warning. Never alias a
+    // rewrite, a conditional policy or a device-wide capture into a branch.
+    private fun sharedDns(
+        scope: XrayConfigScope,
+        primary: XrayConfigScope?,
+        targets: Map<String, String>
+    ): Map<String, String> {
+        if (primary == null || targets.isEmpty()) return emptyMap()
+        fun skip(ob: JsonObject) = ob.obj("settings")["nonIPQuery"] == JsonPrimitive("skip")
+        val adapter = targets.entries.firstOrNull { (tag, _) ->
+            skip(primary.outbounds[primary.dnsOutbounds.getValue(tag)] as JsonObject)
+        }?.value ?: return emptyMap()
+        return buildMap {
+            for ((tag, index) in scope.dnsOutbounds) {
+                if (!skip(scope.outbounds[index] as JsonObject)) continue
+                try {
+                    if (dnsPolicy(scope, index).mode == null) put(tag, adapter)
+                } catch (_: NativeMappingRejected) {
+                    // A reference to this tag will reject the whole alternative.
+                }
+            }
+        }
+    }
 
     /** Xray's legacy defaults apply only when at least one of the two fields is non-null. */
     private fun dnsPolicy(scope: XrayConfigScope, index: Int): DnsPolicy {

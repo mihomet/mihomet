@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.timeout
+import org.mihomet.app.core.network.NodePingTester
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
@@ -168,20 +169,43 @@ class MihomoApiClient(
         nodeName: String,
         testUrl: String = "https://www.gstatic.com/generate_204",
         timeoutMs: Int = 5000
-    ): Result<Int> = apiCall {
+    ): Result<Int> = requestNodeDelay(nodeName, testUrl, timeoutMs).map { it.first ?: -1 }
+
+    // Only retry a failed built-in destination. Never substitute another site for a custom URL,
+    // a missing node, bad authentication or an unavailable controller.
+    internal suspend fun measureProxyDelay(nodeName: String, url: String, timeoutMs: Int, useGet: Boolean = true): Long {
+        val google = "https://www.gstatic.com/generate_204"
+        val cloudflare = "https://cp.cloudflare.com/generate_204"
+        val primary = url.ifBlank { google }
+        val fallback = when (primary) {
+            google -> cloudflare
+            cloudflare -> google
+            else -> null
+        }
+        val first = requestNodeDelay(nodeName, primary, timeoutMs, useGet).getOrNull() ?: return NodePingTester.PROBE_FAILED
+        val result = if (first.second in 503..504 && fallback != null) {
+            requestNodeDelay(nodeName, fallback, timeoutMs, useGet).getOrNull() ?: return NodePingTester.PROBE_FAILED
+        } else first
+        return result.first?.takeIf { it > 0 }?.toLong()
+            ?: if (result.second == 504 && first.second == 504) -1L else NodePingTester.PROBE_FAILED
+    }
+
+    private suspend fun requestNodeDelay(nodeName: String, testUrl: String, timeoutMs: Int, useGet: Boolean = false): Result<Pair<Int?, Int>> = apiCall {
         val encodedNode = nodeName.encodeURLPathPart()
+        val budget = timeoutMs.coerceIn(1, Short.MAX_VALUE.toInt())
         val response = httpClient.get("$baseUrl/proxies/$encodedNode/delay") {
             applyAuth()
             parameter("url", testUrl)
-            parameter("timeout", timeoutMs)
+            parameter("timeout", budget)
+            if (useGet) parameter("method", "GET")
+            timeout {
+                requestTimeoutMillis = budget + 3000L
+                socketTimeoutMillis = budget + 3000L
+            }
         }
-        if (response.status.value in 200..299) {
-            val delayResp: DelayResponse = response.body()
-            delayResp.delay
-        } else {
-            // Existing callers use -1 to display an unavailable node test result.
-            -1
-        }
+        val code = response.status.value
+        val delay = if (code in 200..299) response.body<DelayResponse>().delay else null
+        delay to code
     }
 
     suspend fun getConnections(): Result<ConnectionsResponse> = apiCall {

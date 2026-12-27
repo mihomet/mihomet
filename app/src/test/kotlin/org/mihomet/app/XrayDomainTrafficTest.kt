@@ -123,6 +123,11 @@ class XrayDomainTrafficTest {
     private fun answer(socket: DatagramSocket, queries: MutableList<String>) {
         val questions = listOf("route", "retry").associateWith { name -> "\u0005$name\u0007invalid\u0000\u0000\u0001\u0000\u0001".toByteArray() }
         val record = byteArrayOf(0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 30, 0, 4, 192.toByte(), 0, 2, 1)
+        // Only the second address matches the target CIDR and inverse LAN rule.
+        val records = if (BuildConfig.XRAY_ROUTING_IPS) {
+            record.copyOf(record.size - 4) + byteArrayOf(10, 1, 2, 3) + record
+        } else record
+        val count = (records.size / record.size).toByte()
         while (!socket.isClosed) {
             val packet = DatagramPacket(ByteArray(2048), 2048)
             try { socket.receive(packet) } catch (e: SocketException) { if (socket.isClosed) return else throw e }
@@ -134,7 +139,7 @@ class XrayDomainTrafficTest {
                 continue
             }
             queries += "${entry.key}.invalid"
-            val response = packet.data.copyOf(2) + byteArrayOf(0x81.toByte(), 0x80.toByte(), 0, 1, 0, 1, 0, 0, 0, 0) + entry.value + record
+            val response = packet.data.copyOf(2) + byteArrayOf(0x81.toByte(), 0x80.toByte(), 0, 1, 0, count, 0, 0, 0, 0) + entry.value + records
             socket.send(DatagramPacket(response, response.size, packet.socketAddress))
         }
     }

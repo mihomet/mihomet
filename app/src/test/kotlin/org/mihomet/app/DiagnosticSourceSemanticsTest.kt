@@ -7,6 +7,30 @@ import org.mihomet.app.ui.screens.profiles.anonymizeDiagnosticSource
 
 /** Project-authored redaction regressions; no production subscription data. */
 class DiagnosticSourceSemanticsTest {
+    @Test fun `local listener modes remain testable without addresses or accounts`() {
+        val source = """{"outbounds":[{"protocol":"blackhole"}],"inbounds":[
+            {"protocol":"socks","listen":"localhost","settings":{"auth":"noauth","udp":true},
+             "sniffing":{"enabled":true,"routeOnly":false,"destOverride":["tls","http","PRIVATE"]}},
+            {"protocol":"http","listen":"10.12.34.56","settings":{"allowTransparent":false,
+             "accounts":[{"user":"PRIVATE","pass":"PRIVATE"}],"PRIVATE":true}},
+            {"protocol":"socks","listen":"PRIVATE","settings":{"auth":"PRIVATE","udp":"true"}}
+        ]}"""
+        val output = requireNotNull(anonymizeDiagnosticSource(source))
+        assertFalse(output.contains("PRIVATE"))
+        assertFalse(output.contains("10.12.34.56"))
+        val entries = Json.parseToJsonElement(output).jsonObject.getValue("inbounds").jsonArray
+        val socks = entries[0].jsonObject
+        assertEquals(JsonPrimitive("127.0.0.1"), socks["listen"])
+        assertEquals(JsonPrimitive("noauth"), socks.getValue("settings").jsonObject["auth"])
+        val sniff = socks.getValue("sniffing").jsonObject
+        assertEquals(JsonPrimitive(false), sniff["routeOnly"])
+        assertEquals(JsonPrimitive("tls"), sniff.getValue("destOverride").jsonArray.first())
+        val http = entries[1].jsonObject.getValue("settings").jsonObject
+        assertEquals(JsonPrimitive(false), http["allowTransparent"])
+        assertEquals(JsonPrimitive("[redacted]"), http["accounts"])
+        assertEquals(JsonPrimitive("[redacted]"), entries[2].jsonObject.getValue("settings").jsonObject["udp"])
+    }
+
     @Test fun `only public DNS strategy values survive export in DNS context`() {
         val source = """{"outbounds":[{"protocol":"blackhole"}],"dns":{"queryStrategy":"use_ip_v4"},
             "extra":{"queryStrategy":"PRIVATE"}}"""
@@ -14,6 +38,21 @@ class DiagnosticSourceSemanticsTest {
         assertFalse(output.contains("PRIVATE"))
         assertEquals(JsonPrimitive("UseIPv4"), Json.parseToJsonElement(output).jsonObject["dns"]?.jsonObject?.get("queryStrategy"))
         assertFalse(requireNotNull(anonymizeDiagnosticSource(source.replace("use_ip_v4", "PRIVATE"))).contains("PRIVATE"))
+    }
+
+    @Test fun `DNS server switches retain only typed public values in their own scope`() {
+        val source = """{"outbounds":[{"protocol":"blackhole"}],"dns":{"enableParallelQuery":true,
+            "servers":[{"queryStrategy":"UseIPv4","skipFallback":false,"finalQuery":"PRIVATE",
+            "clientIp":"PRIVATE","headers":{"serveStale":true}},{"disableCache":true}]}}"""
+        val output = requireNotNull(anonymizeDiagnosticSource(source))
+        assertFalse(output.contains("PRIVATE"))
+        assertFalse(output.contains("serveStale"))
+        val dns = Json.parseToJsonElement(output).jsonObject.getValue("dns").jsonObject
+        assertEquals(JsonPrimitive(true), dns["enableParallelQuery"])
+        val servers = dns.getValue("servers").jsonArray
+        assertEquals(JsonPrimitive("UseIPv4"), servers[0].jsonObject["queryStrategy"])
+        assertEquals(JsonPrimitive(false), servers[0].jsonObject["skipFallback"])
+        assertEquals(JsonPrimitive(true), servers[1].jsonObject["disableCache"])
     }
 
     @Test fun `routing source aliases retain CIDR shape without exposing addresses`() {

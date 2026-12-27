@@ -13,7 +13,7 @@ import java.io.StringReader
 /** Storage is offline: retain requested semantics; executable admission happens on every use. */
 internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
-    private val featureKeys = setOf("required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive")
+    private val featureKeys = setOf("xray-ipv4-only", "xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive")
 
     private fun isFeatureKey(key: String?) = key in featureKeys || DnsNonIpPolicy.matches(key) || DnsNonIpPolicy.matchesCapture(key)
 
@@ -137,6 +137,10 @@ internal object CoreRequirements {
                                 key.anchor == null && target.tag == Tag.STR && target.anchor == null)
                         }
                     }
+                    if (node.value.any { (it.keyNode as? ScalarNode)?.value == "xray-use-ip" }) {
+                        require(staticProxy)
+                        strict(node, 0, mutableSetOf(), intArrayOf(8192))
+                    }
                     if (node.value.any { (it.keyNode as? ScalarNode)?.value in setOf("xray-mux", "xray-fragment", "xray-keep-alive") }) {
                         strict(node, 0, mutableSetOf(), intArrayOf(8192))
                     }
@@ -170,22 +174,52 @@ internal object CoreRequirements {
     } catch (e: org.mihomet.app.core.AppException) { throw e }
       catch (_: Exception) { CoreCapabilities.refuse() }
 
+    private val ipRule = Regex("""(?:^|[(])\s*XRAY-(?:IP-CIDR6?|(?:NOT-)?GEOIP)\s*,""", RegexOption.IGNORE_CASE)
     private val protocolRule = Regex("""(?:^|[(])\s*XRAY-PROTOCOL\s*,""")
 
     fun derive(root: Map<*, *>): Map<String, Long> {
         val required = linkedMapOf<String, Long>()
         fun feature(id: String) { required[id] = 1L }
-        fun needsProtocol(rules: Any?) = (rules as? List<*>)?.any {
-            it is String && protocolRule.containsMatchIn(it)
-        } == true
-        if (needsProtocol(root["rules"]) ||
-            (root["sub-rules"] as? Map<*, *>)?.values?.any(::needsProtocol) == true
-        ) feature(CoreCapabilities.BITTORRENT)
+        fun needs(pattern: Regex): Boolean {
+            fun matches(rules: Any?) = (rules as? List<*>)?.any { it is String && pattern.containsMatchIn(it) } == true
+            return matches(root["rules"]) || (root["sub-rules"] as? Map<*, *>)?.values?.any(::matches) == true
+        }
+        if (needs(protocolRule)) feature(CoreCapabilities.BITTORRENT)
+        if (needs(Regex("""^\s*XRAY-SCOPE\s*,"""))) feature(CoreCapabilities.ROUTING_SCOPES)
+        if (needs(ipRule)) feature(CoreCapabilities.ROUTING_IPS)
         if (RealityVerification.validateTree(
                 root, onKeepAlive = { feature(CoreCapabilities.XRAY_KEEP_ALIVE) },
                 onFragment = { feature(CoreCapabilities.XRAY_FRAGMENT) },
                 onMux = { feature(CoreCapabilities.XRAY_MUX) }, onSpiderPath = { feature(CoreCapabilities.SPIDER_PATH) }
             )) feature(CoreCapabilities.REALITY)
+        (root["proxies"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach { proxy ->
+            if ("xray-use-ip" in proxy) {
+                requireFeature(proxy["type"] == "direct" && proxy["xray-use-ip"] == true)
+                feature(CoreCapabilities.USE_IP)
+            }
+        }
+        val resolver = root["dns"] as? Map<*, *>
+        fun ordered(section: Map<*, *>) {
+            val position = section["xray-default-index"] as? Int ?: CoreCapabilities.refuse()
+            val policies = section["nameserver-policy"] as? Map<*, *> ?: CoreCapabilities.refuse()
+            requireFeature(policies.size in 1..31 && position in 0..policies.size)
+            val servers = section["nameserver"] as? List<*> ?: CoreCapabilities.refuse()
+            requireFeature(servers.size in 1..(32 - policies.size) && "fallback" !in section)
+            feature(CoreCapabilities.DNS_ORDER)
+        }
+        if (resolver != null && "xray-default-index" in resolver) ordered(resolver)
+        if (resolver != null && "xray-scopes" in resolver) {
+            val branches = resolver["xray-scopes"] as? Map<*, *> ?: CoreCapabilities.refuse()
+            requireFeature(branches.size in 1..64 && branches.keys == (root["sub-rules"] as? Map<*, *>)?.keys)
+            requireFeature(CoreCapabilities.ROUTING_SCOPES in required)
+            branches.values.forEach {
+                val section = it as? Map<*, *> ?: CoreCapabilities.refuse()
+                ordered(section)
+                if ("hosts" in section || "xray-ipv4-only" in section) feature(CoreCapabilities.DNS_SCOPED_HOSTS)
+            }
+            if ("xray-ipv4-only" in resolver) feature(CoreCapabilities.DNS_SCOPED_HOSTS)
+            feature(CoreCapabilities.DNS_SCOPES)
+        }
         val dns = DnsNonIpPolicy.policies(root)
         if (dns.isNotEmpty()) feature(CoreCapabilities.DNS_NON_IP)
         if (DnsNonIpPolicy.capture(root, dns) != null) feature(CoreCapabilities.DNS_CAPTURE)

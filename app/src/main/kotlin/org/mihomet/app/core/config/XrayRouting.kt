@@ -36,9 +36,13 @@ internal object XrayRouting {
     private fun combine(operator: String, parts: List<Predicate>) = if (parts.size == 1) parts.single()
         else Predicate(parts.joinToString(",", "$operator,(", ")") { "(${it.render()})" })
 
-    private fun predicate(field: String, value: String, asIs: Boolean): Predicate? {
+    private fun predicate(field: String, value: String, asIs: Boolean, allIPs: Boolean): Predicate? {
         val body = term(field, value) ?: return null
         if (field != "ip") return Predicate(body)
+        if (allIPs) {
+            val kind = if (value.startsWith("geoip:!")) "XRAY-NOT-GEOIP," + value.removePrefix("geoip:!") else "XRAY-$body"
+            return Predicate(kind, noResolve = asIs)
+        }
         if (!value.startsWith("geoip:!")) return Predicate(body, noResolve = asIs)
 
         // Xray AnyMatch(empty) is false even for an inverted region. A bare NOT
@@ -49,7 +53,7 @@ internal object XrayRouting {
         return Predicate("AND,(($knownIp),(NOT,(($excluded))))")
     }
 
-    fun convert(rule: JsonObject, target: String, asIs: Boolean, inbounds: XrayInboundRoutes? = null): String? {
+    fun convert(rule: JsonObject, target: String, asIs: Boolean, inbounds: XrayInboundRoutes? = null, allIPs: Boolean = false): String? {
         if ((rule["type"] as? JsonPrimitive)?.contentOrNull.let { it != null && it != "field" }) return null
         // domainMatcher changes how domain conditions are interpreted; importing
         // them without an equivalent Mihomo matcher would broaden the rule.
@@ -92,7 +96,7 @@ internal object XrayRouting {
             // contain regexes with literal commas.
             val split = field in setOf("port", "sourcePort", "network") || value is JsonPrimitive
             val terms = values.flatMap { if (split) it.split(',') else listOf(it) }
-                .map { predicate(field, it.trim(), asIs) ?: return null }
+                .map { predicate(field, it.trim(), asIs, allIPs) ?: return null }
             clauses.add(combine("OR", terms))
         }
         if (clauses.isEmpty()) return if (ignoredEmptyList) null else "MATCH,$target"

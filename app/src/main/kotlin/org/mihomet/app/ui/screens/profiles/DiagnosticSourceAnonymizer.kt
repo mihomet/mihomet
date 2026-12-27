@@ -297,6 +297,12 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                 }
             } else null
             value.forEach { (childKey, child) ->
+                if (schemaContext && path == "inbounds") {
+                    inboundOption(value["protocol"], childKey, child)?.let {
+                        put(childKey, it)
+                        return@forEach
+                    }
+                }
                 if (schemaContext) xrayOption(path, sourceProtocol, childKey, child)?.let {
                     put(childKey, it)
                     return@forEach
@@ -376,8 +382,42 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     }
 
     // Array traversal keeps the parent path. Only a single list of configs, balancers or groups is a schema context.
+    // Expose only fixed choices on real listener declarations. Never copy a bind address or credentials.
+    private fun inboundOption(protocol: JsonElement?, key: String, value: JsonElement): JsonElement? {
+        val socks = protocol == JsonPrimitive("socks")
+        if (!socks && protocol != JsonPrimitive("http")) return null
+        if (key == "listen") return when (value) {
+            JsonPrimitive("127.0.0.1"), JsonPrimitive("localhost") -> JsonPrimitive("127.0.0.1")
+            JsonPrimitive("::1") -> JsonPrimitive("::1")
+            else -> redactedValue
+        }
+        if (key !in setOf("sniffing", "settings") || value !is JsonObject) return null
+        val flags = when {
+            key == "sniffing" -> setOf("enabled", "routeOnly", "metadataOnly")
+            socks -> setOf("udp")
+            else -> setOf("allowTransparent")
+        }
+        return buildJsonObject {
+            value.forEach { (name, option) ->
+                when {
+                    name in flags -> put(name, if (option == JsonPrimitive(true) || option == JsonPrimitive(false)) option else redactedValue)
+                    key == "settings" && socks && name == "auth" ->
+                        put(name, if (option == JsonPrimitive("noauth")) option else redactedValue)
+                    key == "settings" && name == "accounts" ->
+                        put(name, if (option is JsonArray && option.isEmpty()) option else redactedValue)
+                    key == "sniffing" && name == "destOverride" && option is JsonArray ->
+                        put(name, JsonArray(option.map { item ->
+                            if (item is JsonPrimitive && item.isString &&
+                                item.content in setOf("http", "tls", "quic", "fakedns", "fakedns+others")) item else redactedValue
+                        }))
+                    else -> put(field(name), redactedValue)
+                }
+            }
+        }
+    }
+
     private fun validContainer(path: String, child: JsonElement): Boolean = when (path) {
-        "outbounds", "routing/balancers", "proxygroups" -> child is JsonArray
+        "outbounds", "inbounds", "routing/balancers", "proxygroups", "dns/servers" -> child is JsonArray
         in xrayObjectPaths -> child is JsonObject
         "routing", "routing/balancers/strategy", "routing/balancers/strategy/settings",
         "xrayobservatories", "xrayobservatories/declaration", "proxygroups/leastload" -> child is JsonObject
@@ -387,7 +427,9 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     // Never promote these keys to the global schema (headers, arbitrary metadata, etc.).
     // Preserve exact defaults, not private paths, mask contents or provider-specific numbers.
     private fun xrayOption(path: String, protocol: String, key: String, value: JsonElement): JsonElement? = when {
-        key == "queryStrategy" && path == "dns" ->
+        path == "dns" && key in dnsFlags || path == "dns/servers" && key in resolverFlags ->
+            if (value == JsonPrimitive(true) || value == JsonPrimitive(false)) value else redactedValue
+        key == "queryStrategy" && (path == "dns" || path == "dns/servers") ->
             org.mihomet.app.core.config.XrayDnsStrategy.parse(value)?.let { JsonPrimitive(it.wireName) } ?: redactedValue
         key == "domainStrategy" && (path == "routing" || path == "outbounds/settings" && protocol == "freedom") ->
             XraySourceFields.strategy(value, routing = path == "routing")?.let(::JsonPrimitive) ?: redactedValue
@@ -760,7 +802,9 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     private companion object {
         val redactedValue = JsonPrimitive("[redacted]")
         val invalidDuration = JsonPrimitive("[invalid duration omitted]")
-        val configLists = setOf("", "outbounds", "routing/balancers", "proxygroups")
+        val dnsFlags = setOf("disableCache", "serveStale", "disableFallback", "disableFallbackIfMatch", "enableParallelQuery", "useSystemHosts")
+        val resolverFlags = setOf("disableCache", "serveStale", "skipFallback", "finalQuery")
+        val configLists = setOf("", "outbounds", "inbounds", "routing/balancers", "proxygroups", "dns/servers")
         val xrayTransports = setOf("outbounds/streamsettings/xhttpsettings", "outbounds/streamsettings/splithttpsettings")
         val xrayStreams = setOf("outbounds/streamsettings") + xrayTransports.flatMap {
             listOf("$it/downloadsettings", "$it/extra/downloadsettings")

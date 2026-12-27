@@ -55,7 +55,8 @@ data class ServerNodeItem(
     val port: Int = 0,
     val delayMs: Long = 0, // 0 = not tested, -1 = timeout, >0 = latency ms
     val isAutoSelect: Boolean = false,
-    val network: String = ""
+    val network: String = "",
+    val manuallyTested: Boolean = false
 )
 
 data class ProxyGroupUiModel(
@@ -310,6 +311,8 @@ class ProxiesViewModel(
 
             val updatedServers = state.allServers.map { item ->
                 val apiData = allProxies[item.name]
+                // Background checks can use a different URL and method.
+                if (item.manuallyTested) return@map item
                 val apiDelay = apiData?.history?.lastOrNull()?.delay?.toLong() ?: item.delayMs
                 item.copy(delayMs = if (apiDelay > 0) apiDelay else item.delayMs)
             }
@@ -416,50 +419,41 @@ class ProxiesViewModel(
         }
     }
 
-    fun testSingleServer(node: ServerNodeItem) {
-        if (_uiState.value.testingNodeNames.contains(node.name)) return
-        val protocol = _uiState.value.pingProtocol
+    private val probeSlots = Semaphore(6)
 
+    private fun probeUrl(protocol: PingProtocol) =
+        if (protocol == PingProtocol.HTTP_HEAD) "https://cp.cloudflare.com/generate_204" else currentTestUrl
+
+    private suspend fun <T> withProbeClient(block: suspend (MihomoApiClient) -> T): T? {
+        val api = apiClientProvider.current()
+        if (ServiceState.isRunning.value || api.hasLoadedProxyMap()) return block(api)
+        return coreManager.runTemporaryCoreProbe(configForDelayProbe()) { block(it) }.getOrNull()
+    }
+
+    fun testSingleServer(node: ServerNodeItem) {
+        val snapshot = _uiState.value
+        if (snapshot.isLoading || snapshot.isTestingAll || node.name in snapshot.testingNodeNames) return
+        val protocol = snapshot.pingProtocol
+        val load = loadServersJob
         viewModelScope.launch {
             _uiState.update { it.copy(testingNodeNames = it.testingNodeNames + node.name) }
-            val isCoreOnline = apiClientProvider.current().hasLoadedProxyMap() || ServiceState.isRunning.value
-            val rawTestUrl = if (protocol == PingProtocol.HTTP_HEAD) {
-                "https://cp.cloudflare.com/generate_204"
-            } else {
-                currentTestUrl.ifBlank { "https://www.gstatic.com/generate_204" }
-            }
-            val testUrl = rawTestUrl
-            val timeout = currentTestTimeoutMs
-
-            val delay = when (protocol) {
-                PingProtocol.TCP -> {
-                    NodePingTester.testTcpPing(node.server, node.port, 2500)
-                }
-                PingProtocol.ICMP -> {
-                    NodePingTester.testIcmpPing(node.server, 2500)
-                }
-                PingProtocol.HTTP_GET, PingProtocol.HTTP_HEAD -> {
-                    if (isCoreOnline) {
-                        val res = apiClientProvider.current().testNodeDelay(node.name, testUrl, timeout).getOrDefault(-1)
-                        if (res > 0) res.toLong() else -1L
-                    } else {
-                        val probeRes = coreManager.runTemporaryCoreProbe(configForDelayProbe()) { probeClient ->
-                            val r = probeClient.testNodeDelay(node.name, testUrl, timeout).getOrDefault(-1)
-                            if (r > 0) r.toLong() else -1L
-                        }.getOrNull()
-                        probeRes ?: NodePingTester.testTlsPing(node.server, node.port, 2500)
+            try {
+                val delay = probeSlots.withPermit {
+                    when (protocol) {
+                        PingProtocol.TCP -> if (node.isAutoSelect) NodePingTester.PROBE_FAILED
+                            else NodePingTester.testTcpPing(node.server, node.port, 2500)
+                        PingProtocol.ICMP -> if (node.isAutoSelect) NodePingTester.PROBE_FAILED
+                            else NodePingTester.testIcmpPing(node.server, 2500)
+                        PingProtocol.HTTP_GET, PingProtocol.HTTP_HEAD -> withProbeClient {
+                            it.measureProxyDelay(node.name, probeUrl(protocol), currentTestTimeoutMs, protocol == PingProtocol.HTTP_GET)
+                        } ?: NodePingTester.PROBE_FAILED
                     }
                 }
-            }
-
-            _uiState.update { state ->
-                val updated = state.allServers.map { item ->
-                    if (item.name == node.name) item.copy(delayMs = delay) else item
+                if (load === loadServersJob) _uiState.update { state ->
+                    state.copy(allServers = state.allServers.map { if (it.name == node.name) it.copy(delayMs = delay, manuallyTested = true) else it })
                 }
-                state.copy(
-                    testingNodeNames = state.testingNodeNames - node.name,
-                    allServers = updated
-                )
+            } finally {
+                _uiState.update { it.copy(testingNodeNames = it.testingNodeNames - node.name) }
             }
         }
     }
@@ -479,126 +473,67 @@ class ProxiesViewModel(
     }
 
     fun testAllServers() {
-        if (_uiState.value.isTestingAll) return
-        val currentProtocol = _uiState.value.pingProtocol
-
+        val snapshot = _uiState.value
+        if (snapshot.isLoading || snapshot.isTestingAll || snapshot.testingNodeNames.isNotEmpty()) return
+        val protocol = snapshot.pingProtocol
+        val load = loadServersJob
         viewModelScope.launch {
             _uiState.update { it.copy(isTestingAll = true, statusMessage = null) }
-
-            val isCoreOnline = apiClientProvider.current().hasLoadedProxyMap() || ServiceState.isRunning.value
-
-            if (currentProtocol == PingProtocol.HTTP_GET || currentProtocol == PingProtocol.HTTP_HEAD) {
-                if (isCoreOnline) {
-                    runHttpApiTestAll(currentProtocol, apiClientProvider.current())
-                } else {
-                    // Core is not running: launch lightweight background core probe
-                    val probeResult = coreManager.runTemporaryCoreProbe(configForDelayProbe()) { probeClient ->
-                        runHttpApiTestAll(currentProtocol, probeClient)
+            try {
+                if (protocol == PingProtocol.TCP || protocol == PingProtocol.ICMP) {
+                    runDirectNetworkTestAll(protocol)
+                    return@launch
+                }
+                val url = probeUrl(protocol)
+                val timeout = currentTestTimeoutMs
+                // Probe visible entries once each. GLOBAL also includes hidden and service
+                // proxies. Its minimum is not a measurement of a subscription balancer.
+                val results = withProbeClient { client ->
+                    withContext(Dispatchers.IO) {
+                        snapshot.allServers.map { node ->
+                            async {
+                                val delay = probeSlots.withPermit { client.measureProxyDelay(node.name, url, timeout, protocol == PingProtocol.HTTP_GET) }
+                                if (load === loadServersJob) _uiState.update { state ->
+                                    state.copy(allServers = state.allServers.map {
+                                        if (it.name == node.name) it.copy(delayMs = delay, manuallyTested = true) else it
+                                    })
+                                }
+                                delay
+                            }
+                        }.awaitAll()
                     }
-                    if (probeResult.isFailure) {
-                        runDirectNetworkTestAll(
-                            protocol = currentProtocol
+                }
+                if (load !== loadServersJob) return@launch
+                val best = results?.filter { it > 0 }?.minOrNull()
+                _uiState.update { state ->
+                    state.copy(
+                        allServers = if (results == null) state.allServers.map {
+                            it.copy(delayMs = NodePingTester.PROBE_FAILED, manuallyTested = true)
+                        } else state.allServers,
+                        statusMessage = ProxiesStatus(
+                            if (best != null) R.string.proxies_status_test_done else R.string.proxies_status_unavailable,
+                            listOfNotNull(protocol.shortName, best?.toString())
                         )
-                    }
+                    )
                 }
-            } else {
-                runDirectNetworkTestAll(currentProtocol)
+            } finally {
+                _uiState.update { it.copy(isTestingAll = false) }
             }
-        }
-    }
-
-    private suspend fun runHttpApiTestAll(
-        protocol: PingProtocol,
-        client: MihomoApiClient = apiClientProvider.current()
-    ) = withContext(Dispatchers.IO) {
-        val rawTestUrl = if (protocol == PingProtocol.HTTP_HEAD) {
-            "https://cp.cloudflare.com/generate_204"
-        } else {
-            currentTestUrl.ifBlank { "https://www.gstatic.com/generate_204" }
-        }
-        val testUrl = rawTestUrl
-        val timeout = currentTestTimeoutMs
-
-        val groupResults = java.util.concurrent.ConcurrentHashMap<String, Long>()
-
-        fun updateNodeDelays(updates: Map<String, Long>) {
-            _uiState.update { state ->
-                val updated = state.allServers.map { item ->
-                    val d = updates[item.name]
-                    if (d != null) item.copy(delayMs = d) else item
-                }
-                state.copy(allServers = updated)
-            }
-        }
-
-        // 1. Group delay test via Mihomo core (GLOBAL and current selected group)
-        client.testGroupDelay("GLOBAL", testUrl, timeout).onSuccess { map ->
-            val positive = map.filterValues { it > 0 }.mapValues { it.value.toLong() }
-            groupResults.putAll(positive)
-            updateNodeDelays(positive)
-        }
-
-        val activeGroup = _uiState.value.selectedGroupName
-        if (activeGroup.isNotBlank() && !activeGroup.equals("GLOBAL", ignoreCase = true)) {
-            client.testGroupDelay(activeGroup, testUrl, timeout).onSuccess { map ->
-                val positive = map.filterValues { it > 0 }.mapValues { it.value.toLong() }
-                groupResults.putAll(positive)
-                updateNodeDelays(positive)
-            }
-        }
-
-        // 2. Individual delay test for remaining proxies not returned in group delay
-        val unmeasured = _uiState.value.allServers.filter { !it.isAutoSelect && !groupResults.containsKey(it.name) }
-        if (unmeasured.isNotEmpty()) {
-            val semaphore = Semaphore(6)
-            val deferred = unmeasured.map { node ->
-                async {
-                    semaphore.withPermit {
-                        val apiDelay = client.testNodeDelay(node.name, testUrl, timeout).getOrDefault(-1)
-                        val delay = if (apiDelay > 0) apiDelay.toLong() else -1L
-                        groupResults[node.name] = delay
-                        updateNodeDelays(mapOf(node.name to delay))
-                        node.name to delay
-                    }
-                }
-            }
-            deferred.awaitAll()
-        }
-
-        val bestDelay = groupResults.values.filter { it > 0 }.minOrNull() ?: -1L
-
-        _uiState.update { state ->
-            val updated = state.allServers.map { item ->
-                val delay = if (item.isAutoSelect) {
-                    bestDelay
-                } else {
-                    groupResults[item.name] ?: item.delayMs
-                }
-                item.copy(delayMs = delay)
-            }
-            val protocolName = if (protocol == PingProtocol.HTTP_HEAD) "HTTP HEAD" else "HTTP GET"
-            state.copy(
-                isTestingAll = false,
-                allServers = updated,
-                statusMessage = ProxiesStatus(
-                    if (bestDelay > 0) R.string.proxies_status_test_done else R.string.proxies_status_unavailable,
-                    if (bestDelay > 0) listOf(protocolName, bestDelay.toString()) else listOf(protocolName)
-                )
-            )
         }
     }
 
     private suspend fun runDirectNetworkTestAll(
         protocol: PingProtocol
     ) = withContext(Dispatchers.IO) {
+        val visible = _uiState.value.allServers.filterNot { it.isAutoSelect }.mapTo(hashSetOf()) { it.name }
         val results = NodePingTester.testAllNodes(
-            nodes = parsedNodes,
+            nodes = parsedNodes.filter { it.name in visible },
             protocol = protocol,
             timeoutMs = 2500,
             onProgress = { name, delay ->
                 _uiState.update { state ->
                     val updated = state.allServers.map { item ->
-                        if (item.name == name) item.copy(delayMs = delay) else item
+                        if (item.name == name) item.copy(delayMs = delay, manuallyTested = true) else item
                     }
                     state.copy(allServers = updated)
                 }
@@ -609,7 +544,7 @@ class ProxiesViewModel(
         _uiState.update { state ->
             val updated = state.allServers.map { item ->
                 if (item.isAutoSelect) {
-                    item.copy(delayMs = bestDelay)
+                    item.copy(delayMs = 0L, manuallyTested = false)
                 } else {
                     val latency = results[item.name] ?: item.delayMs
                     item.copy(delayMs = if (latency != 0L) latency else item.delayMs)
