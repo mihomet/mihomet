@@ -415,7 +415,7 @@ object ConfigGenerator {
         // Preserve subscription proxy-groups if present, otherwise create defaults
         val proxyNames = proxiesList.mapNotNullTo(mutableSetOf()) { it["name"]?.toString() }
         val realProxyNames = proxiesList
-            .filterNot { it["type"] == "dns" }
+            .filterNot { it["type"] == "dns" || it["xray-use-ip"] == true }
             .mapNotNull { it["name"]?.toString() }
             .filter { it != "dns-out" && it != "DIRECT" && it != "REJECT" && it != "COMPATIBLE" }
 

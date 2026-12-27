@@ -145,7 +145,7 @@ class AndroidReaderTest(unittest.TestCase):
         optional_features = {
             'mihomet.dns.xray-capture', 'mihomet.dns.xray-non-ip-query',
             'mihomet.routing.xray-bittorrent',
-            'mihomet.dns.xray-order', 'mihomet.routing.xray-ips', 'mihomet.tcp.xray-keep-alive', 'mihomet.tls.xray-fragment',
+            'mihomet.direct.xray-use-ip', 'mihomet.dns.xray-order', 'mihomet.routing.xray-ips', 'mihomet.tcp.xray-keep-alive', 'mihomet.tls.xray-fragment',
             'mihomet.vless.xray-mux', 'mihomet.reality.spider-path',
         }
         self.assertTrue(android.CAPABILITIES.isdisjoint(optional_features))

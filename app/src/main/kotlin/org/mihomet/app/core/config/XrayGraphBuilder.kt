@@ -46,7 +46,7 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
             .forEach { issue(ConversionIssueCode.ALTERNATIVE_RULES_NOT_MERGED, "configs[${it.index}].routing") }
 
         // Prefer individual Happ remarks when a separate balancer config repeats the same nodes.
-        scopes.sortedBy { it.balancers.isNotEmpty() }.forEach(::collectNodes)
+        scopes.sortedBy { it.balancers.isNotEmpty() }.forEach { collectNodes(it, it === routingScope) }
         scopes.forEach(::collectBalancers)
         removeBrokenDependencies()
         if (observatories.size > 4 || scopes.sumOf { it.reservedRequests } > 8192 || scopes.sumOf { it.reservedSamples } > 65536 || balancerGroups.size > 32) {
@@ -70,7 +70,7 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
         )
     }
 
-    private fun collectNodes(scope: XrayConfigScope) {
+    private fun collectNodes(scope: XrayConfigScope, activeRules: Boolean) {
         fun allocateNode(label: String): String = nameAllocator.allocate(label, if (XrayNativeBalancer.enabled(scope)) 256 else Int.MAX_VALUE)
         val real = scope.outbounds.filter { (it as? JsonObject)?.text("protocol")?.lowercase() !in xrayServiceProtocols }
         scope.outbounds.forEachIndexed { index, element ->
@@ -94,21 +94,26 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
                     return@forEachIndexed
                 }
                 "freedom" -> {
-                    val target = if (XrayNativeBalancer.enabled(scope)) {
-                        sourceNodes++
-                        val name = allocateNode(tag)
-                        nodes[name] = linkedMapOf("name" to name, "type" to "direct")
-                        nodeSignatures[name] = mapOf("scope" to scope.index, "tag" to tag)
-                        scope.members[tag] = listOf(name)
+                    val settings = ob.obj("settings")
+                    val useIp = XraySourceFields.strategy(settings["domainStrategy"], routing = false) == "UseIP" &&
+                        "targetStrategy" !in settings && "targetStrategy" !in ob && "sockopt" !in ob.obj("streamSettings")
+                    // Do not claim support for a direct target in an inactive routing scope.
+                    val native = useIp && activeRules && org.mihomet.app.BuildConfig.XRAY_USE_IP
+                    val subject = XrayNativeBalancer.enabled(scope)
+                    val target = if (subject || native) {
+                        val name = allocateNode(tag.ifBlank { "freedom" })
+                        nodes[name] = linkedMapOf<String, Any>("name" to name, "type" to "direct").apply {
+                            if (native) put("xray-use-ip", true)
+                        }
+                        if (subject) {
+                            sourceNodes++
+                            nodeSignatures[name] = mapOf("scope" to scope.index, "tag" to tag)
+                            scope.members[tag] = listOf(name)
+                        }
                         name
                     } else "DIRECT"
                     scope.registerTarget(index, tag, target)
-                    val settings = ob.obj("settings")
-                    // DIRECT already resolves both TCP and UDP using Mihomo's direct resolver.
-                    // Xray may fall back to system DNS on failure. Never opt into that implicitly.
-                    val useIp = XraySourceFields.strategy(settings["domainStrategy"], routing = false) == "UseIP" &&
-                        "targetStrategy" !in settings && "targetStrategy" !in ob && "sockopt" !in ob.obj("streamSettings")
-                    if (useIp) issue(ConversionIssueCode.DIRECT_DNS_APPROXIMATION, "$path.settings.domainStrategy")
+                    if (useIp && !native) issue(ConversionIssueCode.DIRECT_DNS_APPROXIMATION, "$path.settings.domainStrategy")
                     settings.filterNot { (key, value) ->
                         key == "domainStrategy" && (useIp || XraySourceFields.asIs(value)) ||
                             key == "userLevel" && (value as? JsonPrimitive)?.intOrNull == 0
