@@ -8,7 +8,7 @@ internal object MihomoRuleValidator {
         "SRC-GEOIP", "IP-ASN", "SRC-IP-ASN", "IP-CIDR", "IP-CIDR6", "SRC-IP-CIDR", "IP-SUFFIX",
         "SRC-IP-SUFFIX", "SRC-PORT", "DST-PORT", "IN-PORT", "DSCP", "PROCESS-NAME", "PROCESS-PATH",
         "PROCESS-NAME-REGEX", "PROCESS-PATH-REGEX", "PROCESS-NAME-WILDCARD", "PROCESS-PATH-WILDCARD",
-        "XRAY-PROTOCOL", "NETWORK", "UID", "IN-TYPE", "IN-USER", "IN-NAME", "REMATCH-NAME", "SUB-RULE", "AND", "OR",
+        "XRAY-SCOPE", "XRAY-PROTOCOL", "NETWORK", "UID", "IN-TYPE", "IN-USER", "IN-NAME", "REMATCH-NAME", "SUB-RULE", "AND", "OR",
         "NOT", "RULE-SET", "MATCH"
     ) + ipTypes
 
@@ -19,6 +19,16 @@ internal object MihomoRuleValidator {
         if (type in ipTypes && (fields[1].isEmpty() || fields.size != 3 &&
                 (fields.size != 4 || fields.last() != "no-resolve"))) return false
         if (type == "XRAY-PROTOCOL" && (fields.size != 3 || fields[1] != "bittorrent")) return false
+        if (type == "XRAY-SCOPE") {
+            if (fields.size != 3 || fields.last() != "REJECT") return false
+            val group = (root["proxy-groups"] as? List<*>)?.filterIsInstance<Map<*, *>>()
+                ?.singleOrNull { it["name"] == fields[1] && it["type"] == "select" } ?: return false
+            val members = group["proxies"] as? List<*> ?: return false
+            val branches = root["sub-rules"] as? Map<*, *> ?: return false
+            return branches.size in 1..256 && branches.all { (name, rules) ->
+                name in members && (rules as? List<*>)?.lastOrNull() == "MATCH,$name"
+            }
+        }
         if (type == "SUB-RULE") return target(rule) in (root["sub-rules"] as? Map<*, *>).orEmpty()
         if (target(rule) !in targets) return false
         if (type == "RULE-SET" && fields[1] !in (root["rule-providers"] as? Map<*, *>).orEmpty()) return false
