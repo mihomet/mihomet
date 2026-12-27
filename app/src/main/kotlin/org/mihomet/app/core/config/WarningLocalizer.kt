@@ -26,6 +26,8 @@ object WarningLocalizer {
             ConversionIssueCode.INVALID_NODE -> R.string.conv_xray_invalid_node
             ConversionIssueCode.UNSUPPORTED_TRANSPORT -> R.string.conv_xray_transport
             ConversionIssueCode.UNSUPPORTED_FIELD -> R.string.conv_xray_field
+            ConversionIssueCode.DIRECT_DNS_APPROXIMATION -> R.string.conv_xray_direct_dns
+            ConversionIssueCode.ROUTING_IP_APPROXIMATION -> R.string.conv_xray_routing_ip
             ConversionIssueCode.DNS_RESOLVER_SUBSTITUTED -> R.string.conv_xray_dns_resolver
             ConversionIssueCode.DNS_ROUTING_APPROXIMATION -> R.string.conv_xray_dns_routes
             ConversionIssueCode.DNS_POLICY_REQUIRED -> R.string.conv_xray_dns_policy

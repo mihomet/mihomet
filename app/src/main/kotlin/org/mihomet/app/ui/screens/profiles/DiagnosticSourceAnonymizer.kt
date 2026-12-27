@@ -389,7 +389,7 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
         key == "queryStrategy" && path == "dns" ->
             org.mihomet.app.core.config.XrayDnsStrategy.parse(value)?.let { JsonPrimitive(it.wireName) } ?: redactedValue
         key == "domainStrategy" && (path == "routing" || path == "outbounds/settings" && protocol == "freedom") ->
-            if (XraySourceFields.asIs(value)) JsonPrimitive("AsIs") else redactedValue
+            XraySourceFields.strategy(value, routing = path == "routing")?.let(::JsonPrimitive) ?: redactedValue
         key == "script" && path == "routing" -> redactedValue
         (key == "dest" || key == "target") && path in xrayReality -> redactedValue
         // Only the download stream in XHTTP extra is a schema context, not its arbitrary siblings.
@@ -402,22 +402,47 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
                 }
             }
         }
-        key == "finalmask" && path in xrayStreams -> if (XraySourceFields.emptyMask(value)) value else redactedValue
+        key == "finalmask" && path in xrayStreams -> maskShape(value)
         key == "enableSessionResumption" && path in xrayTls ->
             if (value == JsonPrimitive(true) || value == JsonPrimitive(false)) value else redactedValue
         key == "spiderX" && path in xrayReality ->
-            if (value == JsonPrimitive("") || value == JsonPrimitive("/")) value else redactedValue
+            when {
+                value == JsonPrimitive("") || value == JsonPrimitive("/") -> value
+                value is JsonPrimitive && value.isString &&
+                    org.mihomet.app.core.capabilities.RealityVerification.validSpiderPath(value.content) ->
+                    JsonPrimitive("/example")
+                else -> redactedValue
+            }
         key == "mux" && path == "outbounds" -> if (value !is JsonObject) redactedValue else buildJsonObject {
             for ((name, option) in value) {
                 when (name) {
                     "enabled" -> put(name, if (option == JsonPrimitive(true) || option == JsonPrimitive(false)) option else redactedValue)
-                    "concurrency", "xudpConcurrency" -> put(name, if (XraySourceFields.muxInteger(option)) JsonPrimitive(0) else redactedValue)
+                    "concurrency", "xudpConcurrency" -> put(name, if (XraySourceFields.muxInteger(option)) {
+                        JsonPrimitive((option as JsonPrimitive).content.toInt().compareTo(0))
+                    } else redactedValue)
                     "xudpProxyUDP443" -> put(name, if (XraySourceFields.muxPolicy(option)) option else redactedValue)
                     else -> put(field(name), redactedValue)
                 }
             }
         }
         else -> null
+    }
+
+    // Retain the mask family only. Never copy headers, packet contents or provider ranges.
+    private fun maskShape(value: JsonElement): JsonElement {
+        if (value !is JsonObject || value.keys.any { it != "tcp" && it != "udp" }) return redactedValue
+        return buildJsonObject {
+            for ((transport, entries) in value) {
+                if (entries !is JsonArray) put(transport, redactedValue)
+                else put(transport, buildJsonArray {
+                    for (entry in entries) {
+                        if (transport == "tcp" && (entry as? JsonObject)?.get("type") == JsonPrimitive("fragment")) {
+                            add(buildJsonObject { put("type", JsonPrimitive("fragment")) })
+                        } else add(redactedValue)
+                    }
+                })
+            }
+        }
     }
 
     // DNS policies can contain private upstreams, domains and arbitrary subtrees. Report only

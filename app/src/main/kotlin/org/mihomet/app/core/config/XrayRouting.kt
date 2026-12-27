@@ -38,12 +38,13 @@ internal object XrayRouting {
 
     private fun predicate(field: String, value: String, asIs: Boolean): Predicate? {
         val body = term(field, value) ?: return null
-        if (field != "ip" || !asIs) return Predicate(body)
-        if (!value.startsWith("geoip:!")) return Predicate(body, noResolve = true)
+        if (field != "ip") return Predicate(body)
+        if (!value.startsWith("geoip:!")) return Predicate(body, noResolve = asIs)
 
         // Xray AnyMatch(empty) is false even for an inverted region. A bare NOT
         // would instead match every unresolved domain. The region is validated by ipTerm.
-        val knownIp = "OR,((IP-CIDR,0.0.0.0/0,no-resolve),(IP-CIDR6,::/0,no-resolve))"
+        val param = if (asIs) ",no-resolve" else ""
+        val knownIp = "OR,((IP-CIDR,0.0.0.0/0$param),(IP-CIDR6,::/0$param))"
         val excluded = "GEOIP,${value.removePrefix("geoip:!")},no-resolve"
         return Predicate("AND,(($knownIp),(NOT,(($excluded))))")
     }

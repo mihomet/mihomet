@@ -61,9 +61,26 @@ class XrayExplicitDefaultsTest {
             val field = """"domainStrategy":"$value""""
             sameAsOmitted(config(), config(freedom = field, routing = "$field,"))
         }
-        for (value in listOf("null", "{}", "[]", "false", "0", "\" AsIs\"", "\"ASıS\"", "\"PRIVATE\"", "\"UseIP\"", "\"IPIfNonMatch\"", "\"IPOnDemand\"")) {
+        for (value in listOf("null", "{}", "[]", "false", "0", "\" AsIs\"", "\"ASıS\"", "\"PRIVATE\"")) {
             val field = """"domainStrategy":$value"""
             losses(config(freedom = field, routing = "$field,"), "$direct.settings.domainStrategy", "$route.domainStrategy")
+        }
+    }
+
+    @Test fun `UseIP on DIRECT keeps fallback differences explicit and respects overrides`() {
+        val field = """"domainStrategy":"UseIP""""
+        val outcome = imported(config(freedom = field))
+        assertEquals(imported(config()).yaml, outcome.yaml)
+        assertEquals(listOf(ConversionIssue(ConversionIssueCode.DIRECT_DNS_APPROXIMATION,
+            "$direct.settings.domainStrategy")), outcome.report!!.issues)
+        losses(config(freedom = """$field,"targetStrategy":"ForceIP""""), "$direct.settings.domainStrategy",
+            "$direct.settings.unmapped")
+        losses(config(freedom = """"domainStrategy":"ForceIP""""), "$direct.settings.domainStrategy")
+        losses(config(routing = "$field,"), "$route.domainStrategy")
+        for (strategy in listOf("IPOnDemand", "IPIfNonMatch")) {
+            val routing = """"domainStrategy":"$strategy""""
+            sameAsOmitted(config(), config(routing = "$routing,"))
+            losses(config(freedom = routing), "$direct.settings.domainStrategy")
         }
     }
 
@@ -191,6 +208,20 @@ class XrayExplicitDefaultsTest {
             "$direct.mux.enabled", "$direct.mux.concurrency", "$direct.mux.unmapped")
         val report = requireNotNull(imported(service("""{"enabled":true}""")).report)
         assertEquals(listOf(ConversionIssue(ConversionIssueCode.MUX_UNSUPPORTED, "$direct.mux")), report.issues)
+    }
+
+    @Test fun `diagnostic export keeps strategy and option classes without paths or packet data`() {
+        val stream = reality(""","spiderX":"/PRIVATE"""") +
+            ""","finalmask":{"tcp":[{"type":"fragment","settings":{"length":"19371","header":"PRIVATE"}}]}"""
+        val original = config(stream, mux = ""","mux":{"enabled":true,"concurrency":-123,"xudpConcurrency":19371}""",
+            freedom = """"domainStrategy":"UseIP"""", routing = """"domainStrategy":"IPIfNonMatch",""")
+        val safe = requireNotNull(anonymizeDiagnosticSource(original))
+        for (secret in listOf("PRIVATE", "19371", "-123", "edge.invalid")) assertFalse(safe.contains(secret))
+        for (option in listOf("/example", "IPIfNonMatch", "UseIP", "fragment")) assertTrue(option, safe.contains(option))
+        val mux = Json.parseToJsonElement(safe).jsonObject["outbounds"]!!.jsonArray.first().jsonObject["mux"]!!.jsonObject
+        assertEquals(JsonPrimitive(-1), mux["concurrency"])
+        assertEquals(JsonPrimitive(1), mux["xudpConcurrency"])
+        assertEquals(imported(original).warnings, imported(safe).warnings)
     }
 
     @Test fun `anonymized active and malformed options still produce the same losses`() {

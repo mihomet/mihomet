@@ -103,8 +103,14 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
                         name
                     } else "DIRECT"
                     scope.registerTarget(index, tag, target)
-                    ob.obj("settings").filterNot { (key, value) ->
-                        key == "domainStrategy" && XraySourceFields.asIs(value) ||
+                    val settings = ob.obj("settings")
+                    // DIRECT already resolves both TCP and UDP using Mihomo's direct resolver.
+                    // Xray may fall back to system DNS on failure. Never opt into that implicitly.
+                    val useIp = XraySourceFields.strategy(settings["domainStrategy"], routing = false) == "UseIP" &&
+                        "targetStrategy" !in settings && "targetStrategy" !in ob && "sockopt" !in ob.obj("streamSettings")
+                    if (useIp) issue(ConversionIssueCode.DIRECT_DNS_APPROXIMATION, "$path.settings.domainStrategy")
+                    settings.filterNot { (key, value) ->
+                        key == "domainStrategy" && (useIp || XraySourceFields.asIs(value)) ||
                             key == "userLevel" && (value as? JsonPrimitive)?.intOrNull == 0
                     }.keys.forEach { issue(ConversionIssueCode.UNSUPPORTED_FIELD, "$path.settings.${XraySourceFields.safeName(it)}") }
                     return@forEachIndexed

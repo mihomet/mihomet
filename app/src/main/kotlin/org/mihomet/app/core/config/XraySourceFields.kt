@@ -8,6 +8,16 @@ internal object XraySourceFields {
     fun asIs(value: JsonElement): Boolean = value is JsonPrimitive && value.isString &&
         (value.content.isEmpty() || value.content.lowercase() == "asis")
 
+    fun strategy(value: JsonElement?, routing: Boolean): String? {
+        if (value !is JsonPrimitive || !value.isString) return null
+        if (asIs(value)) return "AsIs"
+        val names = if (routing) listOf("IPOnDemand", "IPIfNonMatch") else listOf(
+            "UseIP", "UseIPv4", "UseIPv6", "UseIPv4v6", "UseIPv6v4",
+            "ForceIP", "ForceIPv4", "ForceIPv6", "ForceIPv4v6", "ForceIPv6v4"
+        )
+        return names.firstOrNull { it.lowercase() == value.content.lowercase() }
+    }
+
     // Every mask is built separately; even an empty quicParams object triggers a build.
     fun emptyMask(value: JsonElement): Boolean = value is JsonObject && value.all { (key, masks) ->
         (key == "tcp" || key == "udp") && masks is JsonArray && masks.isEmpty()
