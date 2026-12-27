@@ -128,13 +128,33 @@ class XrayExplicitDefaultsTest {
         }
     }
 
+    @Test fun `REALITY paths require a matching core for both primary and download connections`() {
+        val stream = reality(""" ,"spiderX":"/PRIVATE" """)
+        for (input in listOf(stream, download(stream))) {
+            val result = imported(config(input))
+            val report = requireNotNull(result.report)
+            assertEquals(!BuildConfig.REALITY_SPIDER_PATH, report.issues.any { it.path.endsWith(".spiderX") })
+            assertEquals(BuildConfig.REALITY_SPIDER_PATH, result.yaml.contains("spider-path: /PRIVATE"))
+            assertEquals(BuildConfig.REALITY_SPIDER_PATH, result.yaml.contains("mihomet.reality.spider-path"))
+        }
+        losses(config(""" "network":"ws",$stream """), "$edge.streamSettings.realitySettings.spiderX")
+        val requirements = org.mihomet.app.core.capabilities.CoreRequirements
+        val proxy = mapOf("type" to "vless", "tls" to true)
+        fun profile(path: String) = mapOf("proxies" to listOf(proxy + ("reality-opts" to
+            mapOf("public-key" to publicKey, "spider-path" to path))))
+        assertEquals(1L, requirements.derive(profile("/example"))["mihomet.reality.spider-path"])
+        for (bad in listOf("//other.invalid", "/x?p=1", "/x#z", "/%20", "/x\n", "/" + "x".repeat(2048))) {
+            assertTrue(runCatching { requirements.derive(profile(bad)) }.isFailure)
+        }
+    }
+
     @Test fun `REALITY client root path alone is the default and proof checks are not bypassed`() {
         for (value in listOf("", "/")) {
             val stream = reality(""","spiderX":"$value"""")
             sameAsOmitted(config(reality()), config(stream))
             sameAsOmitted(config(download(reality())), config(download(stream)))
         }
-        for (value in listOf("null", "false", "{}", "[]", "\" \"", "\"/PRIVATE\"", "\"/?p=1\"", "\"//\"")) {
+        for (value in listOf("null", "false", "{}", "[]", "\" \"", "\"/?p=1\"", "\"//\"")) {
             val stream = reality(""","spiderX":$value""")
             losses(config(stream), "$edge.streamSettings.realitySettings.spiderX")
             losses(config(download(stream)), "$downloadPath.realitySettings.spiderX")

@@ -13,7 +13,7 @@ import java.io.StringReader
 /** Storage is offline: retain requested semantics; executable admission happens on every use. */
 internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
-    private val featureKeys = setOf("required-capabilities", "xray-observatories", "least-load", "mldsa65-verify")
+    private val featureKeys = setOf("required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path")
 
     private fun isFeatureKey(key: String?) = key in featureKeys || DnsNonIpPolicy.matches(key) || DnsNonIpPolicy.matchesCapture(key)
 
@@ -150,7 +150,7 @@ internal object CoreRequirements {
                     } else node.value.forEach { tuple ->
                         val child = tuple.valueNode
                         if ((tuple.keyNode as? ScalarNode)?.value == "reality-opts" && child is MappingNode &&
-                            "mldsa65-verify" in rootFields(child)) {
+                            rootFields(child).keys.any { it == "mldsa65-verify" || it == "spider-path" }) {
                             rootFields(node)
                             strict(child, 0, mutableSetOf(), intArrayOf(8192))
                         } else featureNodes(child, depth + 1, remaining)
@@ -178,7 +178,7 @@ internal object CoreRequirements {
         if (needsProtocol(root["rules"]) ||
             (root["sub-rules"] as? Map<*, *>)?.values?.any(::needsProtocol) == true
         ) feature(CoreCapabilities.BITTORRENT)
-        if (RealityVerification.validateTree(root)) feature(CoreCapabilities.REALITY)
+        if (RealityVerification.validateTree(root) { feature(CoreCapabilities.SPIDER_PATH) }) feature(CoreCapabilities.REALITY)
         val dns = DnsNonIpPolicy.policies(root)
         if (dns.isNotEmpty()) feature(CoreCapabilities.DNS_NON_IP)
         if (DnsNonIpPolicy.capture(root, dns) != null) feature(CoreCapabilities.DNS_CAPTURE)

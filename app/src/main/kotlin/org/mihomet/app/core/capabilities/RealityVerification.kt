@@ -17,13 +17,23 @@ internal object RealityVerification {
         return base + ("mldsa65-verify" to requireNotNull(key))
     }
 
-    fun validateTree(root: Map<*, *>): Boolean {
+    fun validSpiderPath(path: String): Boolean =
+        path.length in 1..2048 && path.startsWith('/') && !path.startsWith("//") &&
+            path.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "/._~-" }
+
+    fun validateTree(root: Map<*, *>, onSpiderPath: () -> Unit = {}): Boolean {
         var verified = false
         var remaining = 200_000
         fun visit(value: Any?, depth: Int, placement: Placement) {
             if (depth > 24 || --remaining < 0) CoreCapabilities.refuse()
             when (value) {
                 is Map<*, *> -> {
+                    if ("spider-path" in value) {
+                        val path = value["spider-path"] as? String ?: CoreCapabilities.refuse()
+                        if (placement != Placement.REALITY_OPTIONS || !validSpiderPath(path) ||
+                            (value["public-key"] as? String).isNullOrBlank()) CoreCapabilities.refuse()
+                        onSpiderPath()
+                    }
                     if ("mldsa65-verify" in value) {
                         if (placement != Placement.REALITY_OPTIONS) CoreCapabilities.refuse()
                         verified = true
