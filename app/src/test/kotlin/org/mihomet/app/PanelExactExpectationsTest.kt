@@ -53,10 +53,12 @@ class PanelExactExpectationsTest {
         val expected = File(directory, "expectations.json")
         assertTrue("Review $output and commit expectations.json", expected.isFile)
         val baseline = Json.parseToJsonElement(expected.readText()).jsonObject
-        val reviewed = if (BuildConfig.REALITY_SPIDER_PATH) {
-            val override = File(directory, "expectations-spider-path.json")
-            JsonObject(baseline + Json.parseToJsonElement(override.readText()).jsonObject)
-        } else baseline
-        assertEquals(reviewed, actual)
+        val reviewed = baseline.toMutableMap()
+        fun overlay(name: String) {
+            reviewed.putAll(Json.parseToJsonElement(File(directory, name).readText()).jsonObject)
+        }
+        if (BuildConfig.REALITY_SPIDER_PATH) overlay("expectations-spider-path.json")
+        if (BuildConfig.XRAY_ROUTING_IPS) overlay("expectations-routing-ips.json")
+        assertEquals(JsonObject(reviewed), actual)
     }
 }
