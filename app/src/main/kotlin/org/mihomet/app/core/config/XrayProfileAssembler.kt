@@ -16,6 +16,7 @@ internal object XrayProfileAssembler {
         val groups = model.groups
         val issues = model.issues.toMutableList()
         var importedRules = 0
+        var unmerged = model.alternativeRules
 
         fun issue(code: ConversionIssueCode, path: String) {
             issues.add(ConversionIssue(code, path))
@@ -30,7 +31,7 @@ internal object XrayProfileAssembler {
                 sourceRules = model.sourceRules,
                 importedRules = importedRules,
                 issues = issues.distinct(),
-                alternativeRules = model.alternativeRules
+                alternativeRules = unmerged
             )
             val warnings = report.issues.map { ConversionWarning.XrayLoss(it) }.toMutableList<ConversionWarning>()
             if (nodes.isEmpty()) warnings.add(ConversionWarning.NoNodesXray)
@@ -82,10 +83,25 @@ internal object XrayProfileAssembler {
         val ipv4Only = strategy == XrayDnsStrategy.IPV4 && hosts.values.all { ips -> ips.any { ':' !in it } }
         var capture: String? = null
         val rules = linkedSetOf<String>()
+        val branches = linkedMapOf<String, List<String>>()
         for (scope in model.scopes) {
             val routing = scope.item.obj("routing")
             val sourceRules = routing.array("rules")
-            if (scope !== routingScope && sourceRules.isNotEmpty()) continue
+            if (scope !== routingScope && sourceRules.isNotEmpty()) {
+                val member = scope.defaultTarget
+                if (org.mihomet.app.BuildConfig.XRAY_ROUTING_SCOPES && member != null &&
+                    member in mainMembers && member in model.nodeSignatures && branches.size < 256 &&
+                    model.scopes.count { it.defaultTarget == member } == 1 &&
+                    scope.item["dns"] == routingScope?.item?.get("dns") && "dns" !in scope.item
+                ) {
+                    XrayScopeRules.translate(scope, member, nativeBitTorrent)?.let { branch ->
+                        branches[member] = branch
+                        unmerged -= sourceRules.size
+                        issues.remove(ConversionIssue(ConversionIssueCode.ALTERNATIVE_RULES_NOT_MERGED, "configs[${scope.index}].routing"))
+                    }
+                }
+                continue
+            }
             val routeStrategy = if ("domainStrategy" in routing)
                 XraySourceFields.strategy(routing["domainStrategy"], routing = true) else "AsIs"
             val inbounds = XrayInboundRoutes(scope.item, nativeBitTorrent)
@@ -198,6 +214,10 @@ internal object XrayProfileAssembler {
             "proxy-groups" to (listOf(groups.getValue(mainName)) + groups.filterKeys { it != mainName }.values),
             "rules" to rules.toList()
         )
+        if (branches.isNotEmpty()) {
+            output["sub-rules"] = branches
+            output["rules"] = listOf("XRAY-SCOPE,$mainName,REJECT") + rules
+        }
         resolvers?.emit(output)
         if (hosts.isNotEmpty() || ipv4Only) {
             val dns = (output["dns"] as? Map<*, *>).orEmpty().toMutableMap()

@@ -140,12 +140,33 @@ class XrayConversionRegressionTest {
         assertEquals(10, report.sourceRules)
         assertEquals(6, report.importedRules)
         assertEquals(4, report.skippedRules)
-        assertEquals(2, report.alternativeRules)
-        assertTrue(report.issues.any {
+        val scoped = BuildConfig.XRAY_ROUTING_SCOPES
+        assertEquals(if (scoped) 0 else 2, report.alternativeRules)
+        assertEquals(!scoped, report.issues.any {
             it.code == ConversionIssueCode.ALTERNATIVE_RULES_NOT_MERGED && it.path == "configs[1].routing"
         })
-        assertFalse(result.yaml.contains("alt-a.example"))
-        assertFalse(result.yaml.contains("alt-b.example"))
+        assertEquals(scoped, result.yaml.contains("alt-a.example"))
+        assertEquals(scoped, result.yaml.contains("alt-b.example"))
+        assertEquals(scoped, result.yaml.contains("mihomet.routing.xray-scopes"))
+        if (scoped) {
+            val root = Yaml().load<Map<String, Any>>(result.yaml)
+            val rules = root["rules"] as List<String>
+            assertEquals("XRAY-SCOPE,PROXY,REJECT", rules.first())
+            assertFalse(rules.any { "alt-" in it })
+            val branches = root["sub-rules"] as Map<String, List<String>>
+            val (member, branch) = branches.entries.single()
+            assertEquals(listOf("DOMAIN,alt-a.example,$member", "DOMAIN,alt-b.example,$member", "MATCH,$member"), branch)
+        }
+
+        for (invalid in listOf(
+            alternative.substringBeforeLast("alternate") + "absent" + alternative.substringAfterLast("alternate"),
+            alternative.replace("\"routing\"", "\"dns\":{},\"routing\"")
+        )) {
+            val rejected = outcome("[$selected,$invalid]")
+            assertEquals(2, rejected.report!!.alternativeRules)
+            assertFalse(rejected.yaml.contains("XRAY-SCOPE"))
+            assertFalse(rejected.yaml.contains("alt-a.example"))
+        }
     }
 
     @Test fun `IPv6 and regex rules remain exact`() {

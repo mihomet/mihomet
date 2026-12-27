@@ -185,6 +185,7 @@ internal object CoreRequirements {
             return matches(root["rules"]) || (root["sub-rules"] as? Map<*, *>)?.values?.any(::matches) == true
         }
         if (needs(protocolRule)) feature(CoreCapabilities.BITTORRENT)
+        if (needs(Regex("""^\s*XRAY-SCOPE\s*,"""))) feature(CoreCapabilities.ROUTING_SCOPES)
         if (needs(ipRule)) feature(CoreCapabilities.ROUTING_IPS)
         if (RealityVerification.validateTree(
                 root, onKeepAlive = { feature(CoreCapabilities.XRAY_KEEP_ALIVE) },
