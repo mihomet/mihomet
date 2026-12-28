@@ -100,6 +100,7 @@ data class AppSettings(
     val accentColor: String = "",
 
     val showSpeedInNotification: Boolean = true,
+    val allowXraySystemDns: Boolean = false,
     val customDns: String = "",
     val controllerSecret: String = "",
     val testUrl: String = "https://www.gstatic.com/generate_204",
