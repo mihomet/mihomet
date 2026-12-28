@@ -830,6 +830,17 @@ private fun LocalProxySettings(settings: org.mihomet.app.data.preferences.AppSet
         }
     )
     if (login == null) return
+    if (org.mihomet.app.BuildConfig.LOCAL_SNIFF && settings.overrideSnifferEnabled) {
+        ExpressiveSwitchRow(
+            icon = Icons.Default.Router,
+            iconBg = AccentGreen.copy(alpha = 0.16f),
+            iconTint = accentContentColor(AccentGreen, AccentGreenDeep),
+            title = stringResource(R.string.local_sniff_title),
+            subtitle = stringResource(R.string.local_sniff_description),
+            checked = settings.localProxySniff,
+            onCheckedChange = viewModel::updateLocalProxySniff
+        )
+    }
     TextButton(onClick = { reveal = true }) { Text(stringResource(R.string.local_proxy_show)) }
     if (reveal) {
         AlertDialog(
