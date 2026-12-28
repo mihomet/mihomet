@@ -68,6 +68,27 @@ class ConfigGeneratorTest {
         }
     }
 
+    @Test
+    fun splitPortsRequireAuthenticationAndSeparateCoreSupport() {
+        val login = org.mihomet.app.data.preferences.LocalProxyLogin("ab".repeat(16))
+        val settings = AppSettings(localProxy = login, mixedPort = 19080, localHttpPort = 19081)
+        for (port in listOf(0, 1023, 65536, 19080, settings.controllerPort, settings.dnsPort, settings.tproxyPort,
+            org.mihomet.app.core.CoreConstants.DEFAULT_REDIR_PORT)) {
+            assertTrue(settings.copy(localHttpPort = port).isLocalPortInvalid())
+        }
+        assertFalse("auth-http-port" in ConfigGenerator.generateProbeConfig(sampleYaml, settings))
+        for (tun in listOf(null, 42)) {
+            assertFalse("auth-http-port" in ConfigGenerator.generateRuntimeConfig(sampleYaml, settings.copy(localProxy = null), tun))
+            val output = ConfigGenerator.generateRuntimeConfig(sampleYaml, settings, tun)
+            assertTrue("mihomet.local.split-ports" in output)
+            val root = Yaml().load<Map<String, Any>>(output)
+            val mixed = (root["listeners"] as List<*>).filterIsInstance<Map<*, *>>().single { it["type"] == "mixed" }
+            assertEquals(19080, mixed["port"])
+            assertEquals("19081", mixed["auth-http-port"])
+            assertEquals(true, mixed["auth-associate"])
+        }
+    }
+
     private val sampleYaml = """
         port: 7890
         mode: rule

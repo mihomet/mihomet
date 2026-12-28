@@ -819,7 +819,8 @@ private fun LocalProxySettings(settings: org.mihomet.app.data.preferences.AppSet
         iconBg = AccentGreen.copy(alpha = 0.16f),
         iconTint = accentContentColor(AccentGreen, AccentGreenDeep),
         title = stringResource(R.string.local_proxy_title),
-        subtitle = stringResource(R.string.local_proxy_description, settings.mixedPort),
+        subtitle = settings.localHttpPort?.let { stringResource(R.string.local_split_description, settings.mixedPort, it) }
+            ?: stringResource(R.string.local_proxy_description, settings.mixedPort),
         checked = login != null,
         onCheckedChange = { enabled ->
             when {
@@ -851,8 +852,10 @@ private fun LocalProxySettings(settings: org.mihomet.app.data.preferences.AppSet
             title = { Text(stringResource(R.string.local_proxy_title)) },
             text = {
                 androidx.compose.foundation.text.selection.SelectionContainer {
-                    Text(stringResource(R.string.local_proxy_login, org.mihomet.app.core.CoreConstants.LOOPBACK_IPV4,
-                        settings.mixedPort, login.username, login.password))
+                    val host = org.mihomet.app.core.CoreConstants.LOOPBACK_IPV4
+                    Text(settings.localHttpPort?.let {
+                        stringResource(R.string.local_split_login, host, settings.mixedPort, it, login.username, login.password)
+                    } ?: stringResource(R.string.local_proxy_login, host, settings.mixedPort, login.username, login.password))
                 }
             },
             confirmButton = { TextButton(onClick = { reveal = false }) { Text(stringResource(R.string.action_close)) } }
