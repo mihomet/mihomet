@@ -40,6 +40,17 @@ class DiagnosticSourceSemanticsTest {
         assertFalse(requireNotNull(anonymizeDiagnosticSource(source.replace("use_ip_v4", "PRIVATE"))).contains("PRIVATE"))
     }
 
+    @Test fun `DNS export exposes only fixed resolver categories`() {
+        val source = """{"outbounds":[{"protocol":"blackhole"}],"dns":{"servers":[
+            {"address":"https+local://PRIVATE:31337/PRIVATE?token=PRIVATE"},
+            {"address":"PRIVATE://PRIVATE"},{"address":"localhost"},{"address":"2001:db8::1"}]}}"""
+        val output = requireNotNull(anonymizeDiagnosticSource(source))
+        assertFalse(listOf("PRIVATE", "31337", "token", "2001:db8", "localhost").any { it in output })
+        val servers = Json.parseToJsonElement(output).jsonObject.getValue("dns").jsonObject.getValue("servers").jsonArray
+        assertEquals(listOf("[https-local]", "[other]", "[system]", "[ipv6]").map { JsonPrimitive(it) },
+            servers.map { it.jsonObject["address"] })
+    }
+
     @Test fun `DNS server switches retain only typed public values in their own scope`() {
         val source = """{"outbounds":[{"protocol":"blackhole"}],"dns":{"enableParallelQuery":true,
             "servers":[{"queryStrategy":"UseIPv4","skipFallback":false,"finalQuery":"PRIVATE",

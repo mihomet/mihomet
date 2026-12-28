@@ -424,6 +424,29 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
         else -> true
     }
 
+    // A fixed vocabulary only. Never copy a scheme, hostname, port, path or token from the input.
+    private fun resolverType(value: JsonElement): JsonElement {
+        val raw = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return redactedValue
+        val kind = when {
+            raw.equals("localhost", true) -> "system"
+            raw.equals("fakedns", true) -> "fake"
+            raw.contains("://") -> when (raw.substringBefore("://").lowercase()) {
+                "https" -> "https"
+                "https+local" -> "https-local"
+                "tcp" -> "tcp"
+                "tcp+local" -> "tcp-local"
+                "quic+local" -> "quic-local"
+                "h2c" -> "h2c"
+                "h2c+local" -> "h2c-local"
+                else -> "other"
+            }
+            ':' in raw && raw.all { it in "0123456789abcdefABCDEF:." } -> "ipv6"
+            raw.count { it == '.' } == 3 && raw.all { it in "0123456789." } -> "ipv4"
+            else -> "other"
+        }
+        return JsonPrimitive("[$kind]")
+    }
+
     // Never promote these keys to the global schema (headers, arbitrary metadata, etc.).
     // Preserve exact defaults, not private paths, mask contents or provider-specific numbers.
     private fun xrayOption(path: String, protocol: String, key: String, value: JsonElement): JsonElement? = when {
@@ -433,6 +456,7 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
             if (value == JsonPrimitive(true) || value == JsonPrimitive(false)) value else redactedValue
         path == "outbounds/streamsettings/wssettings" && key == "heartbeatPeriod" ->
             if (value == JsonPrimitive(0)) value else redactedValue
+        path == "dns/servers" && key == "address" -> resolverType(value)
         path == "dns/servers" && key in resolverPrivateFields -> redactedValue
         key == "queryStrategy" && (path == "dns" || path == "dns/servers") ->
             org.mihomet.app.core.config.XrayDnsStrategy.parse(value)?.let { JsonPrimitive(it.wireName) } ?: redactedValue

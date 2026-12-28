@@ -187,15 +187,26 @@ internal class XrayResolverRoutes private constructor(
                 }) {
                 return "udp://$value"
             }
+            // Parse literals without invoking a resolver. Zones are local to the source device.
+            if (':' in value && value.all { it in "0123456789abcdefABCDEF:." }) {
+                return try {
+                    URI("udp://[$value]").takeIf { it.host != null }?.toString()
+                } catch (_: URISyntaxException) {
+                    null
+                }
+            }
             val uri = try {
                 URI(value)
             } catch (_: URISyntaxException) {
                 return null
             }
-            return value.takeIf {
-                uri.scheme == "https" && uri.host != null && uri.userInfo == null &&
-                    uri.rawQuery == null && uri.rawFragment == null && uri.path.isNotEmpty() &&
-                    uri.rawPath == uri.path && (uri.port == -1 || uri.port in 1..65535)
+            if (uri.host == null || uri.userInfo != null || uri.rawQuery != null || uri.rawFragment != null ||
+                uri.rawAuthority.endsWith(':') || '%' in uri.host || uri.port != -1 && uri.port !in 1..65535
+            ) return null
+            return when (uri.scheme) {
+                "https" -> value.takeIf { uri.rawPath == uri.path }
+                "tcp" -> value.takeIf { uri.rawPath.isEmpty() }
+                else -> null
             }
         }
 
@@ -218,7 +229,7 @@ internal class XrayResolverRoutes private constructor(
             return servers.map {
                 val server = it as? String ?: return null
                 val address = server.substringBefore('#')
-                if (server.substringAfter('#', "").isBlank() || endpoint(address.removePrefix("udp://")) != address) return null
+                if (server.substringAfter('#', "").isBlank() || endpoint(address.removePrefix("udp://").removeSurrounding("[", "]")) != address) return null
                 server
             }
         }

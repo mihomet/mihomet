@@ -73,6 +73,7 @@ class SettingsRepository(
         val BYPASS_LAN = booleanPreferencesKey("bypass_lan")
         val VPN_ALLOW_BYPASS = booleanPreferencesKey("vpn_allow_bypass")
         val LOCAL_PROXY = stringPreferencesKey("local_proxy_encrypted")
+        val LOCAL_HTTP_PORT = intPreferencesKey("local_http_port")
         val LOCAL_SNIFF = booleanPreferencesKey("local_proxy_sniff")
         val VPN_HTTP_PROXY = booleanPreferencesKey("vpn_http_proxy")
         val BATT_PROMPT_SHOWN = booleanPreferencesKey("batt_prompt_shown")
@@ -153,6 +154,7 @@ class SettingsRepository(
                 bypassLan = preferences[PreferencesKeys.BYPASS_LAN] ?: false,
                 vpnAllowBypass = preferences[PreferencesKeys.VPN_ALLOW_BYPASS] ?: false,
                 localProxy = preferences[PreferencesKeys.LOCAL_PROXY]?.let(::readProxyLogin),
+                localHttpPort = preferences[PreferencesKeys.LOCAL_HTTP_PORT],
                 localProxySniff = preferences[PreferencesKeys.LOCAL_SNIFF] ?: false,
                 vpnHttpProxy = preferences[PreferencesKeys.VPN_HTTP_PROXY] ?: false,
                 battPromptShown = preferences[PreferencesKeys.BATT_PROMPT_SHOWN] ?: false,
@@ -391,8 +393,13 @@ class SettingsRepository(
         context.dataStore.edit { it[PreferencesKeys.PROXY_MODE] = mode.name }
     }
 
-    suspend fun updatePorts(mixed: Int, tproxy: Int, dns: Int, controller: Int) {
+    suspend fun updatePorts(mixed: Int, tproxy: Int, dns: Int, controller: Int, http: Int? = null) {
         context.dataStore.edit {
+            if (http != null && it[PreferencesKeys.LOCAL_PROXY] != null) {
+                it[PreferencesKeys.LOCAL_HTTP_PORT] = http
+            } else {
+                it.remove(PreferencesKeys.LOCAL_HTTP_PORT)
+            }
             it[PreferencesKeys.MIXED_PORT] = mixed
             it[PreferencesKeys.TPROXY_PORT] = tproxy
             it[PreferencesKeys.DNS_PORT] = dns
@@ -541,7 +548,10 @@ class SettingsRepository(
     suspend fun updateLocalProxy(enabled: Boolean) {
         val secret = if (enabled) SecretsCipher.encrypt(CoreConstants.generateRandomHexSecret()) else null
         context.dataStore.edit { prefs ->
-            if (secret == null) prefs.remove(PreferencesKeys.LOCAL_SNIFF)
+            if (secret == null) {
+                prefs.remove(PreferencesKeys.LOCAL_SNIFF)
+                prefs.remove(PreferencesKeys.LOCAL_HTTP_PORT)
+            }
             if (secret == null) prefs.remove(PreferencesKeys.LOCAL_PROXY) else {
                 check(prefs[PreferencesKeys.VPN_HTTP_PROXY] != true)
                 prefs[PreferencesKeys.LOCAL_PROXY] = secret

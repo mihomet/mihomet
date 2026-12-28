@@ -1,6 +1,8 @@
 package org.mihomet.app.ui.screens.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.RadioButton
@@ -33,8 +35,10 @@ import org.mihomet.app.ui.theme.ExpressiveShapes
 fun PortsConfigDialog(
     currentSettings: AppSettings,
     onDismiss: () -> Unit,
-    onSave: (Int, Int, Int, Int) -> Unit
+    onSave: (Int, Int, Int, Int, Int?) -> Unit
 ) {
+    val split = org.mihomet.app.BuildConfig.LOCAL_SPLIT && currentSettings.localProxy != null
+    var httpPort by remember(split) { mutableStateOf(if (split) currentSettings.localHttpPort?.toString().orEmpty() else "") }
     var mixedPort by remember { mutableStateOf(currentSettings.mixedPort.toString()) }
     var tproxyPort by remember { mutableStateOf(currentSettings.tproxyPort.toString()) }
     var dnsPort by remember { mutableStateOf(currentSettings.dnsPort.toString()) }
@@ -54,31 +58,47 @@ fun PortsConfigDialog(
     val dnsError = validate(dnsPort)
     val controllerError = validate(controllerPort)
 
-    val parsedPorts = listOf(mixedPort, tproxyPort, dnsPort, controllerPort).mapNotNull { it.toIntOrNull() }
+    val httpError = if (httpPort.isEmpty()) null else validate(httpPort)
+    val parsedPorts = listOf(mixedPort, tproxyPort, dnsPort, controllerPort, httpPort).mapNotNull { it.toIntOrNull() }
     val duplicateError =
-        if (parsedPorts.size == 4 && parsedPorts.size != parsedPorts.distinct().size) {
+        if (parsedPorts.size != parsedPorts.distinct().size ||
+            currentSettings.localProxy != null && org.mihomet.app.core.CoreConstants.DEFAULT_REDIR_PORT in
+                listOf(mixedPort.toIntOrNull(), httpPort.toIntOrNull())
+        ) {
             stringResource(R.string.settings_port_error_duplicate)
         } else {
             null
         }
-    val isValid = mixedError == null && tproxyError == null && dnsError == null &&
+    val isValid = httpError == null && mixedError == null && tproxyError == null && dnsError == null &&
             controllerError == null && duplicateError == null
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_ports_dialog_title), fontWeight = FontWeight.Black) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = mixedPort,
                     onValueChange = { mixedPort = it },
-                    label = { Text(stringResource(R.string.settings_port_mixed)) },
+                    label = { Text(stringResource(if (httpPort.isEmpty()) R.string.settings_port_mixed else R.string.settings_port_socks)) },
                     shape = ExpressiveShapes.Small,
                     singleLine = true,
                     isError = mixedError != null,
                     supportingText = { mixedError?.let { Text(it) } },
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (split) {
+                    OutlinedTextField(
+                        value = httpPort,
+                        onValueChange = { httpPort = it },
+                        label = { Text(stringResource(R.string.settings_port_http)) },
+                        shape = ExpressiveShapes.Small,
+                        singleLine = true,
+                        isError = httpError != null,
+                        supportingText = { Text(httpError ?: stringResource(R.string.settings_port_http_hint)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 OutlinedTextField(
                     value = tproxyPort,
                     onValueChange = { tproxyPort = it },
@@ -121,7 +141,7 @@ fun PortsConfigDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onSave(mixedPort.toInt(), tproxyPort.toInt(), dnsPort.toInt(), controllerPort.toInt())
+                    onSave(mixedPort.toInt(), tproxyPort.toInt(), dnsPort.toInt(), controllerPort.toInt(), httpPort.toIntOrNull())
                 },
                 enabled = isValid,
                 shape = ExpressiveShapes.Small

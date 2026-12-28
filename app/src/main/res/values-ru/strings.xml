@@ -631,7 +631,7 @@
     <string name="settings_core_installed_root">Установлено для root: %1$s</string>
     <string name="settings_core_check_failed">Не удалось проверить версии ядра или наличие обновления.</string>
     <string name="settings_core_install_failed">Не удалось обновить ядро. Перед повтором проверьте установленную и работающую версии.</string>
-    <string name="conv_local_proxy_override">%1$s — Вместо портов профиля можно включить общий порт HTTP и SOCKS5 с паролем. Распознавание трафика по профилю включается отдельно для совместимых конфигураций.</string>
+    <string name="conv_local_proxy_override">%1$s — Порты подписки автоматически не открываются. HTTP и SOCKS5 с паролем можно включить в настройках. Распознавание трафика по профилю включается отдельно.</string>
     <string name="local_sniff_title">Распознавание по профилю Xray</string>
     <string name="local_sniff_description">Для локального прокси с паролем. Профиль может заменить адрес назначения доменом из трафика HTTP, TLS или QUIC. При routeOnly домен влияет только на маршрут. Переподключитесь после изменения.</string>
     <string name="local_proxy_title">Локальный HTTP и SOCKS5</string>
@@ -641,4 +641,9 @@
     <string name="local_proxy_error">Не удалось сохранить данные доступа к прокси.</string>
     <string name="local_proxy_show">Показать логин и пароль</string>
     <string name="local_proxy_login">%1$s:%2$d\nЛогин  %3$s\nПароль  %4$s</string>
+    <string name="settings_port_socks">Порт SOCKS5</string>
+    <string name="settings_port_http">Отдельный порт HTTP</string>
+    <string name="settings_port_http_hint">Оставьте пустым для общего порта HTTP и SOCKS5.</string>
+    <string name="local_split_description">Только на этом устройстве. SOCKS5 %1$d, HTTP %2$d. Переподключитесь после изменений. При выключении пароль удаляется. Для UDP клиент должен указать свой порт.</string>
+    <string name="local_split_login">SOCKS5  %1$s:%2$d\nHTTP  %1$s:%3$d\nЛогин  %4$s\nПароль  %5$s</string>
 </resources>

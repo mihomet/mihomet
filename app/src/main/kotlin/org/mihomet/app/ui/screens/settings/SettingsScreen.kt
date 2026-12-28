@@ -167,8 +167,8 @@ fun SettingsScreen(
             PortsConfigDialog(
                 currentSettings = settings,
                 onDismiss = { showPortsDialog = false },
-                onSave = { mixed, tproxy, dns, controller ->
-                    viewModel.updatePorts(mixed, tproxy, dns, controller)
+                onSave = { mixed, tproxy, dns, controller, http ->
+                    viewModel.updatePorts(mixed, tproxy, dns, controller, http)
                     showPortsDialog = false
                 }
             )

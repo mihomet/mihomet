@@ -211,9 +211,9 @@ class SettingsViewModel(
         }
     }
 
-    fun updatePorts(mixed: Int, tproxy: Int, dns: Int, controller: Int) {
+    fun updatePorts(mixed: Int, tproxy: Int, dns: Int, controller: Int, http: Int? = null) {
         viewModelScope.launch {
-            settingsRepository.updatePorts(mixed, tproxy, dns, controller)
+            settingsRepository.updatePorts(mixed, tproxy, dns, controller, http)
         }
     }
 
