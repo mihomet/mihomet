@@ -56,6 +56,24 @@ class XrayExplicitDefaultsTest {
         assertEquals(paths.map { ConversionIssue(ConversionIssueCode.UNSUPPORTED_FIELD, it) }.toSet(), report.issues.toSet())
     }
 
+    @Test fun `WebSocket listener flags and disabled heartbeat preserve outbound behavior`() {
+        fun ws(option: String) = config(""""network":"ws","wsSettings":{"path":"/socket"$option}""")
+        val path = "$edge.streamSettings.wsSettings"
+        for (flag in listOf(true, false)) {
+            sameAsOmitted(ws(""), ws(""","acceptProxyProtocol":$flag,"heartbeatPeriod":0"""))
+        }
+        for (bad in listOf("null", "0", "[]", "\"false\"")) {
+            losses(ws(""","acceptProxyProtocol":$bad"""), "$path.acceptProxyProtocol")
+        }
+        for (bad in listOf("null", "13", "-1", "0.0", "false", "\"0\"")) {
+            losses(ws(""","heartbeatPeriod":$bad"""), "$path.heartbeatPeriod")
+        }
+        losses(ws(""","PRIVATE":true,"heartbeatPeriod":0"""), "$path.unmapped")
+        val report = requireNotNull(anonymizeDiagnosticSource(ws(""","acceptProxyProtocol":false,"heartbeatPeriod":31337""")))
+        assertTrue("acceptProxyProtocol" in report && "heartbeatPeriod" in report)
+        assertFalse("31337" in report)
+    }
+
     @Test fun `AsIs follows ASCII case folding without accepting lookalikes or coerced JSON`() {
         for (value in listOf("AsIs", "asis", "ASIS", "aSiS", "")) {
             val field = """"domainStrategy":"$value""""
