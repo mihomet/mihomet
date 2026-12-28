@@ -216,7 +216,19 @@ class XrayDnsSubscriptionTest {
             assertEquals(listOf(true, false), flags(""))
             assertNull(flags("192.0.2.3"))
         }
+        val timed = XrayJsonConverter.convert(withOptions(""""timeoutMs":137"""))
+        val canTime = BuildConfig.XRAY_DNS_ORDER && BuildConfig.XRAY_DNS_TIMEOUT_MS
+        assertEquals(canTime, "mihomet.dns.xray-timeout-ms" in timed.yaml)
+        assertEquals(canTime, "nameserver-policy" in timed.yaml)
+        if (canTime) {
+            fun times(custom: String) = ConverterSupport.newYaml().load<Map<String, Any>>(
+                ConfigGenerator.generateRuntimeConfig(timed.yaml, AppSettings(customDns = custom))
+            ).let { (it["dns"] as Map<*, *>)["xray-timeout-ms"] }
+            assertEquals(listOf(137, 0), times(""))
+            assertNull(times("192.0.2.3"))
+        }
         val expected = XrayJsonConverter.convert(base).yaml
+        assertEquals(expected, XrayJsonConverter.convert(withOptions(""""timeoutMs":0""")).yaml)
         for (strategy in listOf("UseIP", "use_ip_v4")) {
             val source = withOptions(
                 """"queryStrategy":"$strategy","skipFallback":false,"finalQuery":false,"disableCache":false,"serveStale":false"""
@@ -225,6 +237,7 @@ class XrayDnsSubscriptionTest {
             assertEquals(expected, XrayJsonConverter.convert(source).yaml)
         }
         for (option in listOf(
+            """"timeoutMs":-1""", """"timeoutMs":4294967296""", """"timeoutMs":"1"""", """"timeoutMs":1.5""",
             """"queryStrategy":"UseIPv6"""", """"queryStrategy":"UseSystem"""", """"disableCache":true""",
             """"serveStale":true""", """"skipFallback":"false"""", """"finalQuery":true"""
         )) {
@@ -344,6 +357,17 @@ class XrayDnsSubscriptionTest {
         val alternate = XrayJsonConverter.convert("[${source(1)},$restricted]")
         assertEquals(BuildConfig.XRAY_DNS_SKIP_FALLBACK, "mihomet.dns.xray-skip-fallback" in alternate.yaml)
         assertEquals(if (BuildConfig.XRAY_DNS_SKIP_FALLBACK) 0 else 3, alternate.report!!.alternativeRules)
+        val timed = restricted.replace(""""tag":"preferred"""", """"tag":"preferred","timeoutMs":250""")
+        val combined = XrayJsonConverter.convert("[${source(1)},$timed]")
+        val both = BuildConfig.XRAY_DNS_TIMEOUT_MS && BuildConfig.XRAY_DNS_SKIP_FALLBACK
+        assertEquals(if (both) 0 else 3, combined.report!!.alternativeRules)
+        if (both) {
+            val parsed = ConverterSupport.newYaml().load<Map<String, Any>>(combined.yaml)
+            val scopes = (parsed["dns"] as Map<*, *>)["xray-scopes"] as Map<*, *>
+            val child = scopes.values.single() as Map<*, *>
+            assertEquals(listOf(250, 0), child["xray-timeout-ms"])
+            assertEquals(listOf(false, true), child["xray-skip-fallback"])
+        }
         val different = source(2).replace("\"servers\":", "\"hosts\":{\"fixed.test\":\"192.0.2.3\"},\"queryStrategy\":\"UseIPv4\",\"servers\":")
         val scoped = XrayJsonConverter.convert("[${source(1)},$different]")
         assertEquals(BuildConfig.XRAY_DNS_SCOPED_HOSTS, "mihomet.dns.xray-scoped-hosts" in scoped.yaml)

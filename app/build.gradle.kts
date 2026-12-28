@@ -146,6 +146,9 @@ android {
         buildConfigField("boolean", "XRAY_DNS_SCOPES", coreProperties.getProperty(
             "capability.mihomet.dns.xray-scopes", "0"
         ).equals("1").toString())
+        buildConfigField("boolean", "XRAY_DNS_TIMEOUT_MS", coreProperties.getProperty(
+            "capability.mihomet.dns.xray-timeout-ms", "0"
+        ).equals("1").toString())
         buildConfigField("boolean", "XRAY_DNS_SKIP_FALLBACK", coreProperties.getProperty(
             "capability.mihomet.dns.xray-skip-fallback", "0"
         ).equals("1").toString())

@@ -13,7 +13,7 @@ import java.io.StringReader
 /** Storage is offline: retain requested semantics; executable admission happens on every use. */
 internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
-    private val featureKeys = setOf("xray-skip-fallback", "xray-ipv4-only", "xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive")
+    private val featureKeys = setOf("xray-timeout-ms", "xray-skip-fallback", "xray-ipv4-only", "xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive")
 
     private fun isFeatureKey(key: String?) = key in featureKeys || DnsNonIpPolicy.matches(key) || DnsNonIpPolicy.matchesCapture(key)
 
@@ -205,6 +205,13 @@ internal object CoreRequirements {
             requireFeature(policies.size in 1..31 && position in 0..policies.size)
             val servers = section["nameserver"] as? List<*> ?: CoreCapabilities.refuse()
             requireFeature(servers.size in 1..(32 - policies.size) && "fallback" !in section)
+            if ("xray-timeout-ms" in section) {
+                val times = section["xray-timeout-ms"] as? List<*> ?: CoreCapabilities.refuse()
+                requireFeature(times.size == servers.size + policies.size && times.all {
+                    (it is Int || it is Long) && (it as Number).toLong() in 0L..4294967295L
+                })
+                feature(CoreCapabilities.DNS_TIMEOUT_MS)
+            }
             if ("xray-skip-fallback" in section) {
                 val flags = section["xray-skip-fallback"] as? List<*> ?: CoreCapabilities.refuse()
                 requireFeature(flags.size == servers.size + policies.size && flags.all { it is Boolean })
@@ -212,7 +219,7 @@ internal object CoreRequirements {
             }
             feature(CoreCapabilities.DNS_ORDER)
         }
-        if (resolver != null && ("xray-default-index" in resolver || "xray-skip-fallback" in resolver)) ordered(resolver)
+        if (resolver != null && ("xray-default-index" in resolver || "xray-skip-fallback" in resolver || "xray-timeout-ms" in resolver)) ordered(resolver)
         if (resolver != null && "xray-scopes" in resolver) {
             val branches = resolver["xray-scopes"] as? Map<*, *> ?: CoreCapabilities.refuse()
             requireFeature(branches.size in 1..64 && branches.keys == (root["sub-rules"] as? Map<*, *>)?.keys)
