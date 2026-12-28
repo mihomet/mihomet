@@ -166,6 +166,9 @@ android {
         buildConfigField("boolean", "XRAY_ROUTING_SCOPES", coreProperties.getProperty(
             "capability.mihomet.routing.xray-scopes", "0"
         ).let { (it == "1").toString() })
+        buildConfigField("boolean", "LOCAL_SNIFF", coreProperties.getProperty(
+            "capability.mihomet.local.xray-sniff", "0"
+        ).equals("1").toString())
         buildConfigField("boolean", "LOCAL_AUTH", coreProperties.getProperty(
             "capability.mihomet.local.auth-associate", "0"
         ).equals("1").toString())

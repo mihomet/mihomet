@@ -528,7 +528,7 @@
     <string name="conv_xray_field">Setting is not portable and was omitted: %1$s</string>
     <string name="conv_xray_direct_dns">DIRECT uses Mihomo DNS for UseIP. System DNS fallback may differ from Xray. (%1$s)</string>
     <string name="conv_xray_routing_ip">Mihomo checks one resolved address. Xray may match any address returned by DNS. (%1$s)</string>
-    <string name="conv_xray_dns_resolver">DNS uses the app resolver. In fake-IP mode HTTPS and SVCB records may be empty. Other non-A/AAAA answers may also differ from Xray (%1$s).</string>
+    <string name="conv_xray_dns_resolver">Queries stay with the app resolver. Direct forwarding to the original DNS server is disabled. In fake-IP mode HTTPS and SVCB records may be empty. Other non-A/AAAA answers may also differ from Xray (%1$s).</string>
     <string name="conv_xray_dns_routes">DNS uses the first matching domain policy or the unfiltered resolver. Xray fallback retries are unavailable. A manual DNS setting overrides both (%1$s).</string>
     <string name="conv_xray_dns_policy">The app resolves A and AAAA queries. Blocking other query types requires a compatible core. If the core cannot enforce this rule, the profile will not start: %1$s</string>
     <string name="conv_xray_rule">Rule could not be preserved and was skipped entirely: %1$s</string>
@@ -629,7 +629,9 @@
     <string name="settings_core_installed_root">Installed for root mode: %1$s</string>
     <string name="settings_core_check_failed">Could not verify core versions or check for an update.</string>
     <string name="settings_core_install_failed">Core update failed. Check the installed and running versions before retrying.</string>
-    <string name="conv_local_proxy_override">%1$s — Profile ports and traffic sniffing settings were not imported. You can enable a single password-protected HTTP and SOCKS5 port in Advanced settings.</string>
+    <string name="conv_local_proxy_override">%1$s — You can enable one password-protected HTTP and SOCKS5 port in place of profile ports. Profile sniffing is a separate option for compatible configurations.</string>
+    <string name="local_sniff_title">Use Xray profile sniffing</string>
+    <string name="local_sniff_description">For the password-protected local proxy. The profile may replace the destination with a domain from HTTP, TLS or QUIC traffic. With routeOnly the domain only affects routing. Reconnect after changes.</string>
     <string name="local_proxy_title">Local HTTP and SOCKS5 proxy</string>
     <string name="local_proxy_description">Loopback only, port %1$d. Reconnect after changes. Turning this off deletes the password. UDP requires a client that declares its source port.</string>
     <string name="local_proxy_conflict">Turn off the other proxy first. Android VPN proxy and the password-protected listener share a port.</string>

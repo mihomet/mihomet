@@ -1,0 +1,51 @@
+{
+    "remnawave/subscription.xray.json": {
+        "sourceSha256": "e8f6cf64109d01719c3b56a0d8df24f9e08d1cd9cfb3745c3cbcf09e1cdd1e63",
+        "nodesSha256": "6b7634b61f7788f365567ffbd2b1696124fc19d7e8e5de69e00de5972dd53301",
+        "groupsSha256": "12a885d8701438edb91d808e3e019258582e98ad5301894c4934b87c4cd668a9",
+        "rulesSha256": "5a0f36ee4e22a04de8762225f281ac0ae26a41851427b680494a51826b35327a",
+        "report": {
+            "format": "xray",
+            "sourceNodes": 3,
+            "importedNodes": 2,
+            "duplicateNodes": 0,
+            "sourceRules": 1,
+            "importedRules": 0,
+            "issues": [
+                {
+                    "code": "LOCAL_PROXY_OVERRIDE",
+                    "path": "configs[0].inbounds"
+                },
+                {
+                    "code": "LOCAL_PROXY_OVERRIDE",
+                    "path": "configs[1].inbounds"
+                },
+                {
+                    "code": "LOCAL_PROXY_OVERRIDE",
+                    "path": "configs[2].inbounds"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[1].routing"
+                },
+                {
+                    "code": "ALTERNATIVE_RULES_NOT_MERGED",
+                    "path": "configs[2].routing"
+                },
+                {
+                    "code": "UNSUPPORTED_TRANSPORT",
+                    "path": "configs[2].outbounds[0].settings[0].streamSettings"
+                },
+                {
+                    "code": "UNSUPPORTED_RULE",
+                    "path": "configs[0].routing.rules[0].protocol"
+                },
+                {
+                    "code": "UNSUPPORTED_FIELD",
+                    "path": "configs[0].dns"
+                }
+            ],
+            "alternativeRules": 2
+        }
+    }
+}

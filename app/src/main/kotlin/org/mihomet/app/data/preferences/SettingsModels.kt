@@ -112,6 +112,7 @@ data class AppSettings(
     // Privacy-first product analytics. Disabled until the user explicitly opts in.
     val analyticsEnabled: Boolean = false,
     val overrideSnifferEnabled: Boolean = true,
+    val localProxySniff: Boolean = false,
     // Built-in auto-balancer: synthesize an AUTO url-test group when the profile
     // has no balancer of its own. Excludes = newline-separated name substrings
     // (bridges, gaming nodes, …) removed from the balance pool.

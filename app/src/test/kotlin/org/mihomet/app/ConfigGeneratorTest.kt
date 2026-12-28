@@ -9,6 +9,42 @@ import org.mihomet.app.data.preferences.ProxyMode
 import org.yaml.snakeyaml.Yaml
 
 class ConfigGeneratorTest {
+    @Test
+    fun localSniffingRequiresConsentAndCompleteProfileModes() {
+        val profile = sampleYaml + "\nxray-local-sniff: {default: {socks: route, http: replace}, branches: {}}\n"
+        val settings = AppSettings(
+            localProxy = org.mihomet.app.data.preferences.LocalProxyLogin("ab".repeat(16)),
+            localProxySniff = true, mixedPort = 19080, controllerSecret = "separate"
+        )
+        fun config(input: String = profile, prefs: AppSettings = settings) =
+            ConfigGenerator.generateRuntimeConfig(input, prefs, null)
+        assertFalse(config().contains("xray-local-sniff"))
+        assertFalse(config(prefs = settings.copy(localProxySniff = false)).contains("xray-local"))
+        assertFalse(config(prefs = settings.copy(localProxy = null)).contains("xray-local"))
+        assertFalse(config(prefs = settings.copy(overrideSnifferEnabled = false)).contains("xray-local"))
+        assertFalse(config(profile.replace("socks: route", "socks: invalid")).contains("xray-local"))
+        assertFalse(ConfigGenerator.generateProbeConfig(profile, settings).contains("xray-local"))
+        assertEquals(BuildConfig.LOCAL_SNIFF, config().contains("mihomet.local.xray-sniff"))
+    }
+
+    @Test
+    fun localSniffModesAreStrictAndSeparate() {
+        val sniff = """{"enabled":true,"destOverride":["tls","http","quic"]}"""
+        val route = sniff.dropLast(1) + ""","routeOnly":true}"""
+        val input = """{"inbounds":[
+            {"listen":"127.0.0.1","protocol":"socks","settings":{"udp":true},"sniffing":$route},
+            {"listen":"127.0.0.1","protocol":"http","settings":{},"sniffing":$sniff}
+        ]}"""
+        fun parse(source: String) = org.mihomet.app.core.config.XrayLocalSniff.modes(
+            kotlinx.serialization.json.Json.parseToJsonElement(source) as kotlinx.serialization.json.JsonObject
+        )
+        assertEquals(mapOf("socks" to "route", "http" to "replace"), parse(input))
+        assertNull(parse(input.replace("quic", "tls")))
+        assertNull(parse(input.replace("127.0.0.1", "0.0.0.0")))
+        assertNull(parse(input.replace("routeOnly", "metadataOnly")))
+        assertNull(parse(input.replace("true", "\"true\"")))
+    }
+
 
     @Test
     fun authenticatedLoopbackIsExclusiveAndNeverInstalledForProbes() {

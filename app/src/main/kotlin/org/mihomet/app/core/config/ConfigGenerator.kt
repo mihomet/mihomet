@@ -51,7 +51,7 @@ object ConfigGenerator {
     val ALLOWED_PROFILE_KEYS: Set<String> = setOf(
         "proxies", "proxy-groups", "proxy-providers",
         "rules", "rule-providers", "sub-rules",
-        "dns", "sniffer", "tun", "hosts", "required-capabilities", "xray-observatories", DnsNonIpPolicy.CAPTURE
+        "dns", "sniffer", XrayLocalSniff.KEY, "tun", "hosts", "required-capabilities", "xray-observatories", DnsNonIpPolicy.CAPTURE
     )
 
     /**
@@ -386,7 +386,7 @@ object ConfigGenerator {
         configMap["dns"] = existingDns
 
         // Sniffer for domain restoration on TLS/HTTP (enable is an app override)
-        configMap["sniffer"] = mapOf(
+        val sniffer = mutableMapOf<String, Any>(
             "enable" to settings.overrideSnifferEnabled,
             "override-destination" to false,
             "sniff" to mapOf(
@@ -394,6 +394,14 @@ object ConfigGenerator {
                 "HTTP" to mapOf("ports" to listOf(80, "8080-8880"))
             )
         )
+
+        val localSniff = configMap.remove(XrayLocalSniff.KEY)
+        if (!forProbe && org.mihomet.app.BuildConfig.LOCAL_SNIFF && settings.localProxy != null &&
+            settings.localProxySniff && settings.overrideSnifferEnabled
+        ) {
+            XrayLocalSniff.runtime(localSniff, configMap["sub-rules"])?.let { sniffer["xray-local"] = it }
+        }
+        configMap["sniffer"] = sniffer
 
         // Extract real proxies (exclude reserved built-in proxy names) and ensure UDP is active
         val rawProxies = configMap["proxies"] as? List<*>
