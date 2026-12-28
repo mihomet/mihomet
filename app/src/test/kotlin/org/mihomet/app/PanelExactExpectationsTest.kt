@@ -60,6 +60,18 @@ class PanelExactExpectationsTest {
         if (BuildConfig.REALITY_SPIDER_PATH) overlay("expectations-spider-path.json")
         if (BuildConfig.XRAY_ROUTING_IPS) overlay("expectations-routing-ips.json")
         if (BuildConfig.LOCAL_AUTH) overlay("expectations-local-auth.json")
+        if (BuildConfig.XRAY_BITTORRENT) {
+            val name = "remnawave/subscription.xray.json"
+            val original = reviewed.getValue(name).jsonObject
+            val report = requireNotNull(ConversionReport.fromJson(original.getValue("report").toString()))
+            val protocol = ConversionIssue(ConversionIssueCode.UNSUPPORTED_RULE, "configs[0].routing.rules[0].protocol")
+            assertTrue(protocol in report.issues)
+            val rules = listOf("XRAY-PROTOCOL,bittorrent,DIRECT", "MATCH,PROXY")
+            reviewed[name] = JsonObject(original + mapOf(
+                "rulesSha256" to JsonPrimitive(hash(canonical(rules).toString())),
+                "report" to Json.parseToJsonElement(report.copy(importedRules = 1, issues = report.issues - protocol).toJson())
+            ))
+        }
         assertEquals(JsonObject(reviewed), actual)
     }
 }
