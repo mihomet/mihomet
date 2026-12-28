@@ -20,7 +20,18 @@ class XrayConversionRegressionTest {
         """
         val first = source("primary", "11111111-2222-4333-8444-555555555555", true)
         val second = source("alternate", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", false)
-        val yaml = outcome("[$first,$second]").yaml
+        val converted = outcome("[$first,$second]")
+        val yaml = converted.yaml
+        if (BuildConfig.LOCAL_AUTH && BuildConfig.LOCAL_SPLIT) {
+            assertEquals(LocalProxyPorts(1080, 1081), converted.localPorts)
+            for (changed in listOf(
+                second.replace("1081", "1082"), second.replace("1081", "1080"),
+                second.replace("1081", "80"), second.replace("1081", "65536"),
+                second.replace("1081", "\"1081\""), second.replace("127.0.0.1", "0.0.0.0"),
+                second.replace("http\",\"listen", "socks\",\"listen"),
+                second.replace("\"udp\":true", "\"udp\":true,\"auth\":\"password\"")
+            )) assertNull(outcome("[$first,$changed]").localPorts)
+        } else assertNull(converted.localPorts)
         if (!BuildConfig.LOCAL_SNIFF || !BuildConfig.LOCAL_AUTH || !BuildConfig.XRAY_ROUTING_SCOPES) {
             assertFalse(yaml.contains(XrayLocalSniff.KEY))
             return

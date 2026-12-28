@@ -100,6 +100,19 @@ class ProfilesViewModel(
 
     fun showReport(report: ConversionReport?) { reportFlow.value = report?.let { ConversionDiagnostic(report = it) } }
 
+    suspend fun applyLocalPorts(diagnostic: ConversionDiagnostic): Boolean {
+        val ports = diagnostic.localPorts ?: return false
+        if (reportFlow.value !== diagnostic) return false
+        return try {
+            settingsRepository.applyLocalPorts(ports)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun dismissDiagnostic() { reportFlow.value = null }
 
     private fun recordImportFailure(error: Throwable) {
@@ -450,7 +463,8 @@ class ProfilesViewModel(
 
     /** Use the final (enriched) outcome for both the sheet and the short confirmation. */
     private fun showConversionResult(message: String, result: ProfileRefreshResult): String {
-        val diagnostic = ConversionDiagnostic(result.outcome.report, result.outcome.warnings, sourcePayload = result.sourcePayload)
+        val diagnostic = ConversionDiagnostic(result.outcome.report, result.outcome.warnings,
+            sourcePayload = result.sourcePayload, localPorts = result.outcome.localPorts)
         reportFlow.value = diagnostic.takeIf { it.safeWarnings.isNotEmpty() }
         return diagnostic.importConfirmation(context, message)
     }

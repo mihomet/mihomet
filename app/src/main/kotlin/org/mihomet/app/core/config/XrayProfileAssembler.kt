@@ -35,7 +35,10 @@ internal object XrayProfileAssembler {
             )
             val warnings = report.issues.map { ConversionWarning.XrayLoss(it) }.toMutableList<ConversionWarning>()
             if (nodes.isEmpty()) warnings.add(ConversionWarning.NoNodesXray)
-            return ConversionOutcome(yaml, warnings, report, format = "xray")
+            val ports = if (yaml.isNotEmpty() && org.mihomet.app.BuildConfig.LOCAL_AUTH &&
+                org.mihomet.app.BuildConfig.LOCAL_SPLIT
+            ) LocalProxyPorts.common(model.scopes.map { it.item }) else null
+            return ConversionOutcome(yaml, warnings, report, format = "xray", localPorts = ports)
         }
 
         if (nodes.isEmpty()) return result("")
