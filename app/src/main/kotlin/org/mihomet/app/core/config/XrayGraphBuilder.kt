@@ -39,7 +39,12 @@ internal class XrayGraphBuilder(private val scopes: List<XrayConfigScope>, inval
             .thenBy { it.item.obj("routing").array("rules").size })
         sourceRules = routingScope?.item?.obj("routing")?.array("rules")?.size ?: 0
         scopes.filter { it.item.array("inbounds").isNotEmpty() }
-            .forEach { issue(ConversionIssueCode.UNSUPPORTED_FIELD, "configs[${it.index}].inbounds") }
+            .forEach {
+                val code = if (org.mihomet.app.BuildConfig.LOCAL_AUTH && isLocalProxySet(it.item)) {
+                    ConversionIssueCode.LOCAL_PROXY_OVERRIDE
+                } else ConversionIssueCode.UNSUPPORTED_FIELD
+                issue(code, "configs[${it.index}].inbounds")
+            }
         alternativeRules = scopes.filter { it !== routingScope }
             .sumOf { it.item.obj("routing").array("rules").size }
         scopes.filter { it !== routingScope && it.item.obj("routing").array("rules").isNotEmpty() }

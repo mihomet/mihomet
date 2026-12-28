@@ -631,6 +631,7 @@
     <string name="settings_core_installed_root">Установлено для root: %1$s</string>
     <string name="settings_core_check_failed">Не удалось проверить версии ядра или наличие обновления.</string>
     <string name="settings_core_install_failed">Не удалось обновить ядро. Перед повтором проверьте установленную и работающую версии.</string>
+    <string name="conv_local_proxy_override">%1$s — Порты и настройки распознавания трафика из профиля не перенесены. В расширенных настройках можно включить общий порт HTTP и SOCKS5 с паролем.</string>
     <string name="local_proxy_title">Локальный HTTP и SOCKS5</string>
     <string name="local_proxy_description">Только на этом устройстве, порт %1$d. После изменений переподключитесь. При выключении пароль удаляется. Для UDP клиент должен указать свой порт.</string>
     <string name="local_proxy_conflict">Сначала выключите другой прокси. Системный прокси VPN и прокси с паролем используют один порт.</string>
