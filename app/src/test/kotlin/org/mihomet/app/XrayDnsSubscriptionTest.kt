@@ -131,7 +131,13 @@ class XrayDnsSubscriptionTest {
         assertFalse(report.toJson().contains("resolver.invalid"))
         fun parse(yaml: String) = ConverterSupport.newYaml().load<Map<String, Any>>(yaml)
         val profile = parse(result.yaml)
-        assertEquals(parse(XrayJsonConverter.convert(subscription()).yaml)["rules"], profile["rules"])
+        // Only the primary has a resolver policy. A branch without its own DNS must
+        // not inherit this policy, even when the packet rules would be translatable.
+        assertEquals(235, report.alternativeRules)
+        assertFalse("sub-rules" in profile)
+        val plain = parse(XrayJsonConverter.convert(subscription()).yaml)["rules"] as List<*>
+        if (BuildConfig.XRAY_ROUTING_SCOPES) assertEquals("XRAY-SCOPE,PROXY,REJECT", plain.first())
+        assertEquals(if (BuildConfig.XRAY_ROUTING_SCOPES) plain.drop(1) else plain, profile["rules"])
         val groups = (profile["proxy-groups"] as List<*>).filterIsInstance<Map<*, *>>()
         val pool = groups.single { it["type"] == "load-balance" }["name"]
         val proxies = (profile["proxies"] as List<*>).filterIsInstance<Map<*, *>>()
@@ -199,6 +205,17 @@ class XrayDnsSubscriptionTest {
     @Test fun `per-server defaults preserve resolver order only with equivalent parent options`() {
         val base = splitSource()
         fun withOptions(options: String) = base.replaceFirst(""""tag":"one"""", """"tag":"one",$options""")
+        val restricted = XrayJsonConverter.convert(withOptions(""""skipFallback":true"""))
+        val supported = BuildConfig.XRAY_DNS_ORDER && BuildConfig.XRAY_DNS_SKIP_FALLBACK
+        assertEquals(supported, "mihomet.dns.xray-skip-fallback" in restricted.yaml)
+        assertEquals(supported, "nameserver-policy" in restricted.yaml)
+        if (supported) {
+            fun flags(custom: String) = ConverterSupport.newYaml().load<Map<String, Any>>(
+                ConfigGenerator.generateRuntimeConfig(restricted.yaml, AppSettings(customDns = custom))
+            ).let { (it["dns"] as Map<*, *>)["xray-skip-fallback"] }
+            assertEquals(listOf(true, false), flags(""))
+            assertNull(flags("192.0.2.3"))
+        }
         val expected = XrayJsonConverter.convert(base).yaml
         for (strategy in listOf("UseIP", "use_ip_v4")) {
             val source = withOptions(
@@ -209,7 +226,7 @@ class XrayDnsSubscriptionTest {
         }
         for (option in listOf(
             """"queryStrategy":"UseIPv6"""", """"queryStrategy":"UseSystem"""", """"disableCache":true""",
-            """"serveStale":true""", """"skipFallback":"false"""", """"skipFallback":true""", """"finalQuery":true"""
+            """"serveStale":true""", """"skipFallback":"false"""", """"finalQuery":true"""
         )) {
             val invalid = XrayJsonConverter.convert(withOptions(option))
             assertFalse("nameserver-policy" in invalid.yaml)
@@ -323,6 +340,10 @@ class XrayDnsSubscriptionTest {
         assertEquals(listOf("udp://192.0.2.62#$member"), branch["nameserver"])
         assertEquals("udp://192.0.2.52#DIRECT", (branch["nameserver-policy"] as Map<*, *>).values.single())
         assertFalse("xray-scopes" in (runtime("192.0.2.77")["dns"] as Map<*, *>))
+        val restricted = source(2).replace(""""tag":"default"""", """"tag":"default","skipFallback":true""")
+        val alternate = XrayJsonConverter.convert("[${source(1)},$restricted]")
+        assertEquals(BuildConfig.XRAY_DNS_SKIP_FALLBACK, "mihomet.dns.xray-skip-fallback" in alternate.yaml)
+        assertEquals(if (BuildConfig.XRAY_DNS_SKIP_FALLBACK) 0 else 3, alternate.report!!.alternativeRules)
         val different = source(2).replace("\"servers\":", "\"hosts\":{\"fixed.test\":\"192.0.2.3\"},\"queryStrategy\":\"UseIPv4\",\"servers\":")
         val scoped = XrayJsonConverter.convert("[${source(1)},$different]")
         assertEquals(BuildConfig.XRAY_DNS_SCOPED_HOSTS, "mihomet.dns.xray-scoped-hosts" in scoped.yaml)
