@@ -339,6 +339,20 @@ class SettingsViewModel(
         }
     }
 
+    fun updateLocalProxy(enabled: Boolean, failed: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    settingsRepository.updateLocalProxy(enabled)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed()
+            }
+        }
+    }
+
     fun updateVpnHttpProxy(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.updateVpnHttpProxy(enabled)

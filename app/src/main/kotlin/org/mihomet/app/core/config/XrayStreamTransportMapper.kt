@@ -4,6 +4,11 @@ import kotlinx.serialization.json.*
 
 /** Maps the active stream transport; inactive blocks never affect the converted node. */
 internal object XrayStreamTransportMapper {
+    fun heartbeat(raw: JsonElement?): Long? {
+        if (!org.mihomet.app.BuildConfig.XRAY_WS_HEARTBEAT || raw !is JsonPrimitive || raw.isString) return null
+        return raw.content.toUIntOrNull()?.toLong()?.takeIf { it > 0 }
+    }
+
     fun apply(map: MutableMap<String, Any>, net: String, streamSettings: JsonObject) {
         // WS Settings
         if (net == "ws") {
@@ -26,6 +31,7 @@ internal object XrayStreamTransportMapper {
                 val earlyHeader = wsSettings?.get("earlyDataHeaderName")?.jsonPrimitive?.contentOrNull
                 if (!earlyHeader.isNullOrBlank()) wsOpts["early-data-header-name"] = earlyHeader
             }
+            heartbeat(wsSettings?.get("heartbeatPeriod"))?.let { wsOpts["xray-heartbeat"] = it }
             map["ws-opts"] = wsOpts
         }
 
