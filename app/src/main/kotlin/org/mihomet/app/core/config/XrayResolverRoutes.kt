@@ -13,6 +13,7 @@ internal class XrayResolverRoutes private constructor(
     val count: Int,
     private val defaultServers: List<String>,
     private val defaultIndex: Int,
+    private val timeouts: List<Long>,
     private val skipFallback: List<Boolean>,
     private val policies: Map<String, String>,
     private val providers: Map<String, Any>,
@@ -24,6 +25,7 @@ internal class XrayResolverRoutes private constructor(
         putAll(scopedSettings)
         put("nameserver", defaultServers)
         put("nameserver-policy", policies)
+        if (timeouts.any { it != 0L }) put("xray-timeout-ms", timeouts)
         if (skipFallback.any { it }) put("xray-skip-fallback", skipFallback)
         if (ordered) put("xray-default-index", defaultIndex)
     }
@@ -46,7 +48,7 @@ internal class XrayResolverRoutes private constructor(
         // UseIP inherits the enabled address families. UseIPv4 can only be redundant on IPv4.
         private fun compatibleServer(server: JsonObject, dns: JsonObject): Boolean = server.all { (key, value) ->
             when (key) {
-                "address", "tag", "domains" -> true
+                "address", "tag", "domains", "timeoutMs" -> true
                 "skipFallback" -> value == JsonPrimitive(false) ||
                     (org.mihomet.app.BuildConfig.XRAY_DNS_SKIP_FALLBACK && value == JsonPrimitive(true))
                 "finalQuery", "disableCache", "serveStale" -> value == JsonPrimitive(false)
@@ -116,11 +118,19 @@ internal class XrayResolverRoutes private constructor(
             val policies = linkedMapOf<String, String>()
             val providers = linkedMapOf<String, Any>()
             val defaults = mutableListOf<String>()
+            val timeouts = mutableListOf<Long>()
             val skip = mutableListOf<Boolean>()
             var defaultIndex = -1
             for ((index, element) in servers.withIndex()) {
                 val server = element as? JsonObject ?: return null
                 if (!compatibleServer(server, dns)) return null
+                val timeout = if ("timeoutMs" !in server) 0L else {
+                    val raw = server["timeoutMs"] as? JsonPrimitive ?: return null
+                    if (raw.isString) return null
+                    raw.content.toUIntOrNull()?.toLong() ?: return null
+                }
+                if (timeout != 0L && !org.mihomet.app.BuildConfig.XRAY_DNS_TIMEOUT_MS) return null
+                timeouts.add(timeout)
                 skip.add(server["skipFallback"] == JsonPrimitive(true))
                 val target = routes.remove(server.string("tag") ?: return null) ?: return null
                 val address = endpoint(server.string("address") ?: return null) ?: return null
@@ -151,8 +161,8 @@ internal class XrayResolverRoutes private constructor(
             if (defaults.isEmpty() || policies.isEmpty() || routes.isNotEmpty()) return null
             val settings = if (scope === model.routingScope) emptyMap() else
                 scopedSettings(dns, model.routingScope?.item?.obj("dns") ?: return null) ?: return null
-            val result = XrayResolverRoutes(ruleCount, defaults, defaultIndex, skip, policies, providers, settings)
-            return result.takeIf { it.ordered || (defaults.size == 1 && skip.none { it }) }
+            val result = XrayResolverRoutes(ruleCount, defaults, defaultIndex, timeouts, skip, policies, providers, settings)
+            return result.takeIf { it.ordered || (defaults.size == 1 && skip.none { it } && timeouts.all { it == 0L }) }
         }
 
         private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -187,6 +197,7 @@ internal class XrayResolverRoutes private constructor(
                 dns.remove("xray-scopes")
                 dns.remove("xray-default-index")
                 dns.remove("xray-skip-fallback")
+                dns.remove("xray-timeout-ms")
                 if (remaining.isEmpty()) dns.remove("nameserver-policy") else dns["nameserver-policy"] = remaining
                 return null
             }

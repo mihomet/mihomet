@@ -429,6 +429,10 @@ private class DiagnosticSourceRedactor(root: JsonElement) {
     private fun xrayOption(path: String, protocol: String, key: String, value: JsonElement): JsonElement? = when {
         path == "dns" && key in dnsFlags || path == "dns/servers" && key in resolverFlags ->
             if (value == JsonPrimitive(true) || value == JsonPrimitive(false)) value else redactedValue
+        path == "outbounds/streamsettings/wssettings" && key == "acceptProxyProtocol" ->
+            if (value == JsonPrimitive(true) || value == JsonPrimitive(false)) value else redactedValue
+        path == "outbounds/streamsettings/wssettings" && key == "heartbeatPeriod" ->
+            if (value == JsonPrimitive(0)) value else redactedValue
         path == "dns/servers" && key in resolverPrivateFields -> redactedValue
         key == "queryStrategy" && (path == "dns" || path == "dns/servers") ->
             org.mihomet.app.core.config.XrayDnsStrategy.parse(value)?.let { JsonPrimitive(it.wireName) } ?: redactedValue
