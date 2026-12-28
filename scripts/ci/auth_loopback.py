@@ -29,8 +29,13 @@ def silent(s):
  raise AssertionError('unexpected forwarded packet')
 with tempfile.TemporaryDirectory() as d,bound() as target,bound(socket.SOCK_DGRAM) as echo,bound(socket.SOCK_DGRAM) as client,bound(socket.SOCK_DGRAM) as other:
  target.listen()
- with bound() as reserved:proxy=port(reserved)
+ with bound() as reserved,bound() as second:
+  proxy=port(reserved)
+  http=port(second) if os.getenv('SPLIT_LOCAL') else proxy
  cfg=dict(listeners=[dict(name='auth',type='mixed',listen=host,port=proxy,udp=False,users=[dict(username='usr',password=password)],**{'auth-associate':True})],rules=['MATCH,DIRECT'])
+ if http!=proxy:
+  cfg['listeners'][0]['auth-http-port']=http
+  cfg['required-capabilities']=[dict(id='mihomet.local.'+name,revision=1) for name in ['auth-associate','split-ports']]
  f=pathlib.Path(d)/'config.yaml'
  f.write_text(json.dumps(cfg))
  core=subprocess.Popen([os.environ.get('AUTH_CORE','interop-mihomo/route-core'),'-d',d,'-f',str(f)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -44,8 +49,15 @@ with tempfile.TemporaryDirectory() as d,bound() as target,bound(socket.SOCK_DGRA
    s.sendall(b'\x05\x01\x00')
    assert expect(s,2)==b'\x05\xff'
   login('wrong').close()
+  if http!=proxy:
+   for n,msg in [(proxy,b'GET http://localhost/ HTTP/1.1\r\nHost: localhost\r\n\r\n'),(http,b'\x05\x01\x02'),(http,b'\x04\x01')]:
+    with socket.create_connection((host,n),2) as sock:
+     sock.sendall(msg)
+     try:assert sock.recv(32)==b''
+     except ConnectionResetError:pass
+   print('Cross-protocol isolation PASS')
   for pw in ['', 'wrong', password]:
-   with socket.create_connection((host,proxy),2) as s:
+   with socket.create_connection((host,http),2) as s:
     hdr='Proxy-Authorization: Basic '+base64.b64encode(('usr:'+pw).encode()).decode()+'\r\n' if pw else ''
     dest=f'{host}:{port(target)}'
     s.sendall(f'CONNECT {dest} HTTP/1.1\r\nHost: {dest}\r\n{hdr}\r\n'.encode())
@@ -55,7 +67,7 @@ with tempfile.TemporaryDirectory() as d,bound() as target,bound(socket.SOCK_DGRA
      s.sendall(b'http')
      with target.accept()[0] as c:assert expect(c,4)==b'http'
     else:assert status in [b'403',b'407']
-  with socket.create_connection((host,proxy),2) as s:
+  with socket.create_connection((host,http),2) as s:
    s.sendall(f'GET http://{dest}/check HTTP/1.1\r\nHost: {dest}\r\n{hdr}Connection: close\r\n\r\n'.encode())
    with target.accept()[0] as c:
     c.settimeout(2)
