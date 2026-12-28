@@ -43,7 +43,7 @@ class DiagnosticSourceSemanticsTest {
     @Test fun `DNS server switches retain only typed public values in their own scope`() {
         val source = """{"outbounds":[{"protocol":"blackhole"}],"dns":{"enableParallelQuery":true,
             "servers":[{"queryStrategy":"UseIPv4","skipFallback":false,"finalQuery":"PRIVATE",
-            "clientIp":"PRIVATE","headers":{"serveStale":true}},{"disableCache":true}]}}"""
+            "clientIp":"PRIVATE","timeoutMs":31337,"expectedIPs":["PRIVATE"],"headers":{"serveStale":true}},{"disableCache":true}]}}"""
         val output = requireNotNull(anonymizeDiagnosticSource(source))
         assertFalse(output.contains("PRIVATE"))
         assertFalse(output.contains("serveStale"))
@@ -52,6 +52,8 @@ class DiagnosticSourceSemanticsTest {
         val servers = dns.getValue("servers").jsonArray
         assertEquals(JsonPrimitive("UseIPv4"), servers[0].jsonObject["queryStrategy"])
         assertEquals(JsonPrimitive(false), servers[0].jsonObject["skipFallback"])
+        assertTrue(servers[0].jsonObject.keys.containsAll(listOf("clientIp", "timeoutMs", "expectedIPs")))
+        assertFalse(output.contains("31337"))
         assertEquals(JsonPrimitive(true), servers[1].jsonObject["disableCache"])
     }
 
