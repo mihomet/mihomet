@@ -8,6 +8,40 @@ import org.yaml.snakeyaml.Yaml
 
 @Suppress("UNCHECKED_CAST")
 class XrayConversionRegressionTest {
+    @Test fun localSniffingFollowsTheSelectedBranchThroughRuntimeGeneration() {
+        fun source(tag: String, user: String, route: Boolean) = """
+            {"inbounds":[
+              {"protocol":"socks","listen":"127.0.0.1","port":1080,"settings":{"udp":true},
+               "sniffing":{"enabled":true,"routeOnly":$route,"destOverride":["tls","quic","http"]}},
+              {"protocol":"http","listen":"127.0.0.1","port":1081,"settings":{},
+               "sniffing":{"enabled":true,"routeOnly":false,"destOverride":["tls","http","quic"]}}],
+             "outbounds":[${node(tag, user)}],
+             "routing":{"rules":[{"domain":["full:$tag.invalid"],"outboundTag":"$tag"}]}}
+        """
+        val first = source("primary", "11111111-2222-4333-8444-555555555555", true)
+        val second = source("alternate", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", false)
+        val yaml = outcome("[$first,$second]").yaml
+        if (!BuildConfig.LOCAL_SNIFF || !BuildConfig.LOCAL_AUTH || !BuildConfig.XRAY_ROUTING_SCOPES) {
+            assertFalse(yaml.contains(XrayLocalSniff.KEY))
+            return
+        }
+        val prefs = org.mihomet.app.data.preferences.AppSettings(
+            localProxy = org.mihomet.app.data.preferences.LocalProxyLogin("ab".repeat(16)),
+            localProxySniff = true, mixedPort = 19080, controllerSecret = "separate"
+        )
+        for (tun in listOf(null, 42)) {
+            val raw = ConfigGenerator.generateRuntimeConfig(yaml, prefs, tun)
+            val root = Yaml().load<Map<String, Any>>(raw)
+            val local = (root["sniffer"] as Map<*, *>)["xray-local"] as Map<*, *>
+            assertEquals(mapOf("socks" to "route", "http" to "replace"), local["default"])
+            val branches = local["branches"] as Map<*, *>
+            assertEquals((root["sub-rules"] as Map<*, *>).keys, branches.keys)
+            assertEquals(mapOf("socks" to "replace", "http" to "replace"), branches.values.single())
+            assertTrue(raw.contains("mihomet.local.xray-sniff"))
+        }
+        assertFalse(outcome("[$first,${second.replace("quic", "unknown")}]").yaml.contains(XrayLocalSniff.KEY))
+    }
+
     private fun node(tag: String = "proxy", user: String = "11111111-2222-4333-8444-555555555555", extra: String = ""): String =
         """{"tag":"$tag","protocol":"vless","settings":{"address":"example.com","port":443,"id":"$user"}$extra}"""
     private fun config(outbounds: String, routing: String = ""): String = """{"outbounds":[$outbounds]$routing}"""

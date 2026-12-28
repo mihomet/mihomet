@@ -104,7 +104,11 @@ internal object XrayProfileAssembler {
                     val child = if ("dns" in scope.item || routingScope?.item?.containsKey("dns") == true) {
                         if (!org.mihomet.app.BuildConfig.XRAY_DNS_SCOPES || resolvers?.ordered != true ||
                             branchDns.size >= 64) continue
-                        XrayResolverRoutes.read(scope, model, direct)?.takeIf { it.ordered } ?: continue
+                        XrayResolverRoutes.read(scope, model, direct) { path ->
+                            val code = ConversionIssueCode.ALTERNATIVE_RULES_NOT_MERGED
+                            val index = issues.indexOf(ConversionIssue(code, "configs[${scope.index}].routing"))
+                            if (index >= 0) issues[index] = ConversionIssue(code, path)
+                        }?.takeIf { it.ordered } ?: continue
                     } else null
                     val shared = sharedDns(scope, routingScope, dnsTargets)
                     XrayScopeRules.translate(scope, member, nativeBitTorrent, child?.count ?: 0, direct + shared)?.let { branch ->
