@@ -296,6 +296,10 @@ class SettingsViewModel(
         }
     }
 
+    fun updateLocalProxySniff(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.updateLocalProxySniff(enabled) }
+    }
+
     fun updateOverrideSnifferEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.updateOverrideSnifferEnabled(enabled)
