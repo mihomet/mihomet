@@ -112,6 +112,7 @@ data class AppSettings(
     // Privacy-first product analytics. Disabled until the user explicitly opts in.
     val analyticsEnabled: Boolean = false,
     val overrideSnifferEnabled: Boolean = true,
+    val localHttpPort: Int? = null,
     val localProxySniff: Boolean = false,
     // Built-in auto-balancer: synthesize an AUTO url-test group when the profile
     // has no balancer of its own. Excludes = newline-separated name substrings
@@ -161,7 +162,9 @@ data class AppSettings(
     val localProxy: LocalProxyLogin? = null
 ) {
     fun isLocalPortInvalid() = mixedPort !in 1024..65535 ||
-        mixedPort in listOf(controllerPort, dnsPort, tproxyPort, CoreConstants.DEFAULT_REDIR_PORT)
+        mixedPort in listOf(controllerPort, dnsPort, tproxyPort, CoreConstants.DEFAULT_REDIR_PORT) ||
+        localHttpPort != null && (localHttpPort !in 1024..65535 ||
+            localHttpPort in listOf(mixedPort, controllerPort, dnsPort, tproxyPort, CoreConstants.DEFAULT_REDIR_PORT))
 }
 
 data class LocalProxyLogin(val password: String) {

@@ -372,6 +372,20 @@ class XrayDnsSubscriptionTest {
             assertFalse("XRAY-SCOPE" in rejected.yaml)
         }
         val alternateSource = source(2)
+        for ((resolver, expected) in mapOf(
+            "tcp://192.0.2.10:5353" to "tcp://192.0.2.10:5353",
+            "2001:db8::53" to "udp://[2001:db8::53]",
+            "https://dns.test" to "https://dns.test"
+        )) {
+            val variant = alternateSource.replace("192.0.2.52", resolver)
+            val converted = XrayJsonConverter.convert("[${source(1)},$variant]")
+            assertEquals(0, converted.report!!.alternativeRules)
+            assertTrue("$expected#DIRECT" in converted.yaml)
+        }
+        for (invalid in listOf("tcp+local://dns.test", "tcp://dns.test#DIRECT", "https://user@dns.test", "tcp://dns.test:0", "https://dns.test?token=x", "2001:::1")) {
+            val variant = alternateSource.replace("192.0.2.52", invalid)
+            assertEquals(3, XrayJsonConverter.convert("[${source(1)},$variant]").report!!.alternativeRules)
+        }
         for ((malformed, path) in listOf(
             alternateSource.replace("192.0.2.52", "private.invalid") to "servers[0].address",
             alternateSource.replaceFirst(""""tag":"preferred"""", """"tag":"preferred","timeoutMs":-1""") to "servers[0].timeoutMs",

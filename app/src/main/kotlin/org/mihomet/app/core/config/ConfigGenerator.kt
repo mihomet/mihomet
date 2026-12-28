@@ -287,11 +287,12 @@ object ConfigGenerator {
             val port = settings.mixedPort
             if (settings.vpnHttpProxy || settings.isLocalPortInvalid()) throw AppException(AppErrorCode.CORE_ROOT_PORT_CONFLICT)
             // App-owned credentials only. Never open a shared unauthenticated UDP socket.
-            val listener = mapOf(
+            val listener = mutableMapOf<String, Any>(
                 "name" to "mihomet-local", "type" to "mixed", "listen" to CoreConstants.LOOPBACK_IPV4,
                 "port" to port, "udp" to false, "auth-associate" to true,
                 "users" to listOf(mapOf("username" to login.username, "password" to login.password))
             )
+            settings.localHttpPort?.let { listener["auth-http-port"] = it.toString() }
             configMap["listeners"] = (configMap["listeners"] as? List<*>).orEmpty() + listOf(listener)
         }
         configMap["allow-lan"] = false
