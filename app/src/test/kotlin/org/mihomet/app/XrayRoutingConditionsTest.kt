@@ -51,6 +51,23 @@ class XrayRoutingConditionsTest {
         assertEquals(listOf(fallback), assemble(input.replace("true", """true,"metadataOnly":true"""), true).rules())
     }
 
+    @Test fun `loopback proxy option never silently imports profile listeners`() {
+        val inbound = """{"listen":"127.0.0.1","port":1080,"protocol":"socks","settings":{"udp":true}}"""
+        fun checkProxy(listener: String, local: Boolean) {
+            val input = source("""{"network":"tcp","outboundTag":"deny"}""")
+                .replaceFirst("{", """{"inbounds":[$listener],""")
+            val result = UniversalConfigConverter.convertToMihomoYamlWithOutcome(input)
+            val loss = requireNotNull(result.report).issues.single { it.path.endsWith(".inbounds") }
+            val expected = if (local && BuildConfig.LOCAL_AUTH) ConversionIssueCode.LOCAL_PROXY_OVERRIDE
+                else ConversionIssueCode.UNSUPPORTED_FIELD
+            assertEquals(expected, loss.code)
+            assertFalse(result.yaml.contains("listeners:"))
+        }
+        checkProxy(inbound, true)
+        checkProxy(inbound.replace("127.0.0.1", "0.0.0.0"), false)
+        checkProxy(inbound.replace("true", """true,"accounts":[{}]"""), false)
+    }
+
     @Test fun `declared local proxy union preserves constraints without covering transparent traffic`() {
         val listeners = """[{"protocol":"socks","tag":"a","settings":{"udp":true}},{"protocol":"http","tag":"b"}]"""
         val input = source(

@@ -156,5 +156,15 @@ data class AppSettings(
     val sendHwid: Boolean = true,
     // User override of the `x-hwid` value; blank = the device-derived id
     // (HwidProvider). Only consulted while [sendHwid] is on.
-    val customHwid: String = ""
-)
+    val customHwid: String = "",
+    val localProxy: LocalProxyLogin? = null
+) {
+    fun isLocalPortInvalid() = mixedPort !in 1024..65535 ||
+        mixedPort in listOf(controllerPort, dnsPort, tproxyPort, CoreConstants.DEFAULT_REDIR_PORT)
+}
+
+data class LocalProxyLogin(val password: String) {
+    init { require(password.matches(Regex("[a-f0-9]{32}"))) }
+    val username: String get() = "mihomet"
+    override fun toString() = "LocalProxyLogin(<hidden>)"
+}

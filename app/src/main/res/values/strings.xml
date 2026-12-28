@@ -629,4 +629,12 @@
     <string name="settings_core_installed_root">Installed for root mode: %1$s</string>
     <string name="settings_core_check_failed">Could not verify core versions or check for an update.</string>
     <string name="settings_core_install_failed">Core update failed. Check the installed and running versions before retrying.</string>
+    <string name="conv_local_proxy_override">%1$s — Profile ports and traffic sniffing settings were not imported. You can enable a single password-protected HTTP and SOCKS5 port in Advanced settings.</string>
+    <string name="local_proxy_title">Local HTTP and SOCKS5 proxy</string>
+    <string name="local_proxy_description">Loopback only, port %1$d. Reconnect after changes. Turning this off deletes the password. UDP requires a client that declares its source port.</string>
+    <string name="local_proxy_conflict">Turn off the other proxy first. Android VPN proxy and the password-protected listener share a port.</string>
+    <string name="local_proxy_port">Choose a free mixed port above 1023 in port settings.</string>
+    <string name="local_proxy_error">Could not save proxy credentials.</string>
+    <string name="local_proxy_show">Show login and password</string>
+    <string name="local_proxy_login">%1$s:%2$d\nLogin  %3$s\nPassword  %4$s</string>
 </resources>
