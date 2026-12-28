@@ -169,6 +169,9 @@ android {
         buildConfigField("boolean", "LOCAL_SNIFF", coreProperties.getProperty(
             "capability.mihomet.local.xray-sniff", "0"
         ).equals("1").toString())
+        buildConfigField("boolean", "LOCAL_SPLIT", coreProperties.getProperty(
+            "capability.mihomet.local.split-ports", "0"
+        ).equals("1").toString())
         buildConfigField("boolean", "LOCAL_AUTH", coreProperties.getProperty(
             "capability.mihomet.local.auth-associate", "0"
         ).equals("1").toString())
