@@ -10,6 +10,28 @@ import org.yaml.snakeyaml.Yaml
 
 class ConfigGeneratorTest {
 
+    @Test
+    fun authenticatedLoopbackIsExclusiveAndNeverInstalledForProbes() {
+        val login = org.mihomet.app.data.preferences.LocalProxyLogin("ab".repeat(16))
+        val settings = AppSettings(localProxy = login, mixedPort = 19080, controllerSecret = "separate")
+        assertFalse(settings.toString().contains(login.password))
+        assertFalse(ConfigGenerator.generateProbeConfig(sampleYaml, settings).contains(login.password))
+        for (tun in listOf(null, 42)) {
+            val output = ConfigGenerator.generateRuntimeConfig(sampleYaml, settings, tun)
+            val root = Yaml().load<Map<String, Any>>(output)
+            val mixed = (root["listeners"] as List<*>).filterIsInstance<Map<*, *>>().single { it["type"] == "mixed" }
+            assertEquals("127.0.0.1", mixed["listen"])
+            assertEquals(false, mixed["udp"])
+            assertEquals(true, mixed["auth-associate"])
+            assertEquals(19080, mixed["port"])
+            assertEquals(listOf(mapOf("username" to login.username, "password" to login.password)), mixed["users"])
+            assertFalse("mixed-port" in root)
+            assertTrue("mihomet.local.auth-associate" in output)
+            assertTrue(runCatching { ConfigGenerator.generateRuntimeConfig(sampleYaml, settings.copy(vpnHttpProxy = true), tun) }.isFailure)
+            assertTrue(runCatching { ConfigGenerator.generateRuntimeConfig(sampleYaml, settings.copy(mixedPort = settings.dnsPort), tun) }.isFailure)
+        }
+    }
+
     private val sampleYaml = """
         port: 7890
         mode: rule

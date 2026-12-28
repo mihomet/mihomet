@@ -290,6 +290,10 @@ internal fun AdvancedSection(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
+            if (org.mihomet.app.BuildConfig.LOCAL_AUTH) {
+                LocalProxySettings(settings, viewModel)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            }
             // HTTP proxy via VPN (VpnService.setHttpProxy, opt-in)
             ExpressiveSwitchRow(
                 icon = Icons.Default.Http,
@@ -300,7 +304,8 @@ internal fun AdvancedSection(
                 checked = settings.vpnHttpProxy,
                 onCheckedChange = {
                     AppHaptics.perform(context, HapticType.CLICK, view)
-                    viewModel.updateVpnHttpProxy(it)
+                    if (settings.localProxy == null) viewModel.updateVpnHttpProxy(it)
+                    else android.widget.Toast.makeText(context, R.string.local_proxy_conflict, android.widget.Toast.LENGTH_LONG).show()
                 }
             )
 
@@ -801,4 +806,45 @@ private fun AutoBalancerExcludesDialog(
             }
         }
     )
+}
+
+@Composable
+private fun LocalProxySettings(settings: org.mihomet.app.data.preferences.AppSettings, viewModel: SettingsViewModel) {
+    val context = LocalContext.current
+    val login = settings.localProxy
+    var reveal by remember(login) { mutableStateOf(false) }
+    fun notifyUser(message: Int) = android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+    ExpressiveSwitchRow(
+        icon = Icons.Default.Router,
+        iconBg = AccentGreen.copy(alpha = 0.16f),
+        iconTint = accentContentColor(AccentGreen, AccentGreenDeep),
+        title = stringResource(R.string.local_proxy_title),
+        subtitle = stringResource(R.string.local_proxy_description, settings.mixedPort),
+        checked = login != null,
+        onCheckedChange = { enabled ->
+            when {
+                settings.vpnHttpProxy -> notifyUser(R.string.local_proxy_conflict)
+                enabled && settings.isLocalPortInvalid() -> notifyUser(R.string.local_proxy_port)
+                else -> viewModel.updateLocalProxy(enabled) { notifyUser(R.string.local_proxy_error) }
+            }
+        }
+    )
+    if (login == null) return
+    TextButton(onClick = { reveal = true }) { Text(stringResource(R.string.local_proxy_show)) }
+    if (reveal) {
+        AlertDialog(
+            properties = androidx.compose.ui.window.DialogProperties(
+                securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn
+            ),
+            onDismissRequest = { reveal = false },
+            title = { Text(stringResource(R.string.local_proxy_title)) },
+            text = {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(stringResource(R.string.local_proxy_login, org.mihomet.app.core.CoreConstants.LOOPBACK_IPV4,
+                        settings.mixedPort, login.username, login.password))
+                }
+            },
+            confirmButton = { TextButton(onClick = { reveal = false }) { Text(stringResource(R.string.action_close)) } }
+        )
+    }
 }

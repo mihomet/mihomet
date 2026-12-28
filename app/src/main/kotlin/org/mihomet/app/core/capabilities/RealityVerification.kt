@@ -3,7 +3,7 @@ package org.mihomet.app.core.capabilities
 import java.util.Base64
 
 internal object RealityVerification {
-    private enum class Placement { GENERAL, PROXIES, OUTBOUND, PROVIDERS, PROVIDER, INLINE_PAYLOAD, XHTTP, DOWNLOAD, REALITY_OPTIONS }
+    private enum class Placement { GENERAL, PROXIES, OUTBOUND, PROVIDERS, PROVIDER, INLINE_PAYLOAD, WEBSOCKET, XHTTP, DOWNLOAD, REALITY_OPTIONS }
 
     fun validateKey(key: Any?) {
         val text = key as? String ?: CoreCapabilities.refuse()
@@ -25,6 +25,7 @@ internal object RealityVerification {
         root: Map<*, *>,
         onMux: () -> Unit = {},
         onFragment: () -> Unit = {},
+        onHeartbeat: () -> Unit = {},
         onKeepAlive: () -> Unit = {},
         onSpiderPath: () -> Unit = {}
     ): Boolean {
@@ -34,6 +35,13 @@ internal object RealityVerification {
             if (depth > 24 || --remaining < 0) CoreCapabilities.refuse()
             when (value) {
                 is Map<*, *> -> {
+                    if ("xray-heartbeat" in value) {
+                        val period = value["xray-heartbeat"]
+                        if (placement != Placement.WEBSOCKET || (period !is Int && period !is Long) ||
+                            period.toString().toLong() !in 1L..4294967295L ||
+                            (value["v2ray-http-upgrade"] ?: false) != false) CoreCapabilities.refuse()
+                        onHeartbeat()
+                    }
                     if ("xray-keep-alive" in value) {
                         val setting = value["xray-keep-alive"] as? String ?: CoreCapabilities.refuse()
                         if (placement != Placement.OUTBOUND || !XrayKeepAlive.valid(value, setting)) CoreCapabilities.refuse()
@@ -71,6 +79,8 @@ internal object RealityVerification {
                             placement == Placement.GENERAL && value === root && key == "proxy-providers" -> Placement.PROVIDERS
                             placement == Placement.PROVIDERS && child is Map<*, *> -> Placement.PROVIDER
                             placement == Placement.PROVIDER && key == "payload" && value["type"] == "inline" -> Placement.INLINE_PAYLOAD
+                            placement == Placement.OUTBOUND && key == "ws-opts" && value["network"] == "ws" &&
+                                value["type"] in setOf("vless", "vmess", "trojan") && child is Map<*, *> -> Placement.WEBSOCKET
                             // Stage 7 parses one independent VLESS XHTTP download TLS stream.
                             placement == Placement.OUTBOUND && key == "xhttp-opts" && value["type"] == "vless" &&
                                 value["network"] == "xhttp" && child is Map<*, *> -> Placement.XHTTP

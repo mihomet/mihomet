@@ -13,7 +13,7 @@ import java.io.StringReader
 /** Storage is offline: retain requested semantics; executable admission happens on every use. */
 internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
-    private val featureKeys = setOf("xray-timeout-ms", "xray-skip-fallback", "xray-ipv4-only", "xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive")
+    private val featureKeys = setOf("auth-associate", "xray-timeout-ms", "xray-skip-fallback", "xray-ipv4-only", "xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive", "xray-heartbeat")
 
     private fun isFeatureKey(key: String?) = key in featureKeys || DnsNonIpPolicy.matches(key) || DnsNonIpPolicy.matchesCapture(key)
 
@@ -141,7 +141,7 @@ internal object CoreRequirements {
                         require(staticProxy)
                         strict(node, 0, mutableSetOf(), intArrayOf(8192))
                     }
-                    if (node.value.any { (it.keyNode as? ScalarNode)?.value in setOf("xray-mux", "xray-fragment", "xray-keep-alive") }) {
+                    if (node.value.any { (it.keyNode as? ScalarNode)?.value in setOf("xray-mux", "xray-fragment", "xray-keep-alive", "xray-heartbeat") }) {
                         strict(node, 0, mutableSetOf(), intArrayOf(8192))
                     }
                     if (node.value.any { DnsNonIpPolicy.matches((it.keyNode as? ScalarNode)?.value) }) {
@@ -184,11 +184,15 @@ internal object CoreRequirements {
             fun matches(rules: Any?) = (rules as? List<*>)?.any { it is String && pattern.containsMatchIn(it) } == true
             return matches(root["rules"]) || (root["sub-rules"] as? Map<*, *>)?.values?.any(::matches) == true
         }
+        if ((root["listeners"] as? List<*>)?.any { (it as? Map<*, *>)?.get("auth-associate") == true } == true) {
+            feature(CoreCapabilities.LOCAL_AUTH)
+        }
         if (needs(protocolRule)) feature(CoreCapabilities.BITTORRENT)
         if (needs(Regex("""^\s*XRAY-SCOPE\s*,"""))) feature(CoreCapabilities.ROUTING_SCOPES)
         if (needs(ipRule)) feature(CoreCapabilities.ROUTING_IPS)
         if (RealityVerification.validateTree(
-                root, onKeepAlive = { feature(CoreCapabilities.XRAY_KEEP_ALIVE) },
+                root, onHeartbeat = { feature(CoreCapabilities.XRAY_WS_HEARTBEAT) },
+                onKeepAlive = { feature(CoreCapabilities.XRAY_KEEP_ALIVE) },
                 onFragment = { feature(CoreCapabilities.XRAY_FRAGMENT) },
                 onMux = { feature(CoreCapabilities.XRAY_MUX) }, onSpiderPath = { feature(CoreCapabilities.SPIDER_PATH) }
             )) feature(CoreCapabilities.REALITY)

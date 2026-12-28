@@ -136,7 +136,8 @@ internal object XraySourceFields {
                     if (it != JsonPrimitive(false) && it != JsonPrimitive(true)) omitted("$path.acceptProxyProtocol")
                 }
                 ws["heartbeatPeriod"]?.let {
-                    if (it != JsonPrimitive(0)) omitted("$path.heartbeatPeriod")
+                    if (it != JsonPrimitive(0) && (protocol !in setOf("vless", "vmess", "trojan") ||
+                            XrayStreamTransportMapper.heartbeat(it) == null)) omitted("$path.heartbeatPeriod")
                 }
             }
             "grpc" -> fields(stream.obj("grpcSettings"), setOf("serviceName", "multiMode", "user_agent"), "streamSettings.grpcSettings")
