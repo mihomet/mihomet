@@ -126,7 +126,19 @@ internal object XraySourceFields {
         }
         val stream = outbound.obj("streamSettings")
         when (XrayTransportOptions.network(stream)) {
-            "ws", "websocket" -> fields(stream.obj("wsSettings"), setOf("host", "path", "headers", "maxEarlyData", "earlyDataHeaderName"), "streamSettings.wsSettings")
+            "ws", "websocket" -> {
+                val ws = stream.obj("wsSettings")
+                val path = "streamSettings.wsSettings"
+                fields(ws, setOf("host", "path", "headers", "maxEarlyData", "earlyDataHeaderName",
+                    "acceptProxyProtocol", "heartbeatPeriod"), path)
+                // Xray reads acceptProxyProtocol only in the listener, never in the outbound dialer.
+                ws["acceptProxyProtocol"]?.let {
+                    if (it != JsonPrimitive(false) && it != JsonPrimitive(true)) omitted("$path.acceptProxyProtocol")
+                }
+                ws["heartbeatPeriod"]?.let {
+                    if (it != JsonPrimitive(0)) omitted("$path.heartbeatPeriod")
+                }
+            }
             "grpc" -> fields(stream.obj("grpcSettings"), setOf("serviceName", "multiMode", "user_agent"), "streamSettings.grpcSettings")
             "httpupgrade" -> fields(stream.obj("httpupgradeSettings"), setOf("host", "path", "headers"), "streamSettings.httpupgradeSettings")
             "http", "h2" -> fields(stream.obj("httpSettings"), setOf("host", "path"), "streamSettings.httpSettings")
