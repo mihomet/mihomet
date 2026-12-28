@@ -43,7 +43,8 @@ internal class XrayResolverRoutes private constructor(
 
     companion object {
         private const val PREFIX = "mihomet-xray-resolver-"
-        private val geosite = Regex("geosite:[A-Za-z0-9_-]+(?:@!?[A-Za-z0-9_-]+)?")
+        // A literal -! inside a list name (e.g. geolocation-!cn) is distinct from @!attr.
+        private val geosite = Regex("geosite:[A-Za-z0-9_-]+(?:-![A-Za-z0-9_]+)?(?:@!?[A-Za-z0-9_-]+)?")
         // The parent cannot override cache/fallback flags here (read rejects those keys).
         // UseIP inherits the enabled address families. UseIPv4 can only be redundant on IPv4.
         private fun compatibleServer(server: JsonObject, dns: JsonObject): Boolean = server.all { (key, value) ->
@@ -63,25 +64,35 @@ internal class XrayResolverRoutes private constructor(
 
         private val ruleFields = setOf("type", "inboundTag", "outboundTag", "balancerTag")
 
-        private fun scopedSettings(dns: JsonObject, primary: JsonObject): Map<String, Any>? {
+        private fun scopedSettings(
+            dns: JsonObject,
+            primary: JsonObject,
+            reject: (String) -> Nothing?
+        ): Map<String, Any>? {
             if (dns["hosts"] == primary["hosts"] && dns["queryStrategy"] == primary["queryStrategy"]) return emptyMap()
             if (!org.mihomet.app.BuildConfig.XRAY_DNS_SCOPED_HOSTS) return null
             val strategy = if ("queryStrategy" in dns) XrayDnsStrategy.parse(dns["queryStrategy"]) else XrayDnsStrategy.IP
-            if (strategy != XrayDnsStrategy.IP && strategy != XrayDnsStrategy.IPV4) return null
+            if (strategy != XrayDnsStrategy.IP && strategy != XrayDnsStrategy.IPV4) return reject("queryStrategy")
             var invalid = false
             val hosts = XrayDnsHosts.read(dns["hosts"]) { invalid = true }
-            if (invalid || hosts.size > 256 || hosts.values.any { it.size > 64 }) return null
+            if (invalid || hosts.size > 256 || hosts.values.any { it.size > 64 }) return reject("hosts")
             val ipv4 = strategy == XrayDnsStrategy.IPV4
             val records = if (ipv4) hosts.mapValues { (_, ips) -> ips.filterNot { ':' in it } } else hosts
-            if (records.values.any { it.isEmpty() }) return null
+            if (records.values.any { it.isEmpty() }) return reject("hosts")
             return mapOf("hosts" to records, "xray-ipv4-only" to ipv4)
         }
 
         fun read(
             scope: XrayConfigScope,
             model: XrayGraphModel,
-            direct: Map<String, String> = emptyMap()
+            direct: Map<String, String> = emptyMap(),
+            onRejected: (String) -> Unit = {}
         ): XrayResolverRoutes? {
+            // Only static schema names and array offsets can reach the exported report.
+            fun reject(path: String): Nothing? {
+                onRejected("configs[${scope.index}].dns.$path")
+                return null
+            }
             val dns = scope.item.obj("dns")
             if (dns.keys.any { it !in setOf("servers", "hosts", "queryStrategy") }) return null
             val servers = dns.array("servers")
@@ -122,18 +133,18 @@ internal class XrayResolverRoutes private constructor(
             val skip = mutableListOf<Boolean>()
             var defaultIndex = -1
             for ((index, element) in servers.withIndex()) {
-                val server = element as? JsonObject ?: return null
-                if (!compatibleServer(server, dns)) return null
+                val server = element as? JsonObject ?: return reject("servers[$index]")
+                if (!compatibleServer(server, dns)) return reject("servers[$index]")
                 val timeout = if ("timeoutMs" !in server) 0L else {
-                    val raw = server["timeoutMs"] as? JsonPrimitive ?: return null
-                    if (raw.isString) return null
-                    raw.content.toUIntOrNull()?.toLong() ?: return null
+                    val raw = server["timeoutMs"] as? JsonPrimitive ?: return reject("servers[$index].timeoutMs")
+                    if (raw.isString) return reject("servers[$index].timeoutMs")
+                    raw.content.toUIntOrNull()?.toLong() ?: return reject("servers[$index].timeoutMs")
                 }
-                if (timeout != 0L && !org.mihomet.app.BuildConfig.XRAY_DNS_TIMEOUT_MS) return null
+                if (timeout != 0L && !org.mihomet.app.BuildConfig.XRAY_DNS_TIMEOUT_MS) return reject("servers[$index].timeoutMs")
                 timeouts.add(timeout)
                 skip.add(server["skipFallback"] == JsonPrimitive(true))
-                val target = routes.remove(server.string("tag") ?: return null) ?: return null
-                val address = endpoint(server.string("address") ?: return null) ?: return null
+                val target = server.string("tag")?.let(routes::remove) ?: return reject("servers[$index].tag")
+                val address = server.string("address")?.let(::endpoint) ?: return reject("servers[$index].address")
                 val upstream = address + "#" + try {
                     URI(null, null, null, target).rawFragment
                 } catch (_: URISyntaxException) {
@@ -147,20 +158,21 @@ internal class XrayResolverRoutes private constructor(
                     continue
                 }
                 val domains = server.array("domains")
-                if (domains.isEmpty()) return null
+                if (domains.isEmpty()) return reject("servers[$index].domains")
                 val name = if (scope === model.routingScope) PREFIX + index else "${PREFIX}s${scope.index}-$index"
-                val payload = domains.map {
-                    val value = (it as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
-                    if (value != value.trim() || value == "regexp:") return null
-                    if (value.startsWith("geosite:") && !geosite.matches(value)) return null
-                    XrayRouting.domainTerm(value) ?: return null
+                val payload = domains.mapIndexed { position, item ->
+                    fun invalid(): Nothing? = reject("servers[$index].domains[$position]")
+                    val value = (item as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return invalid()
+                    if (value != value.trim() || value == "regexp:") return invalid()
+                    if (value.startsWith("geosite:") && !geosite.matches(value)) return invalid()
+                    XrayRouting.domainTerm(value) ?: return invalid()
                 }
                 providers[name] = mapOf("type" to "inline", "behavior" to "classical", "payload" to payload)
                 policies["rule-set:$name"] = upstream
             }
             if (defaults.isEmpty() || policies.isEmpty() || routes.isNotEmpty()) return null
             val settings = if (scope === model.routingScope) emptyMap() else
-                scopedSettings(dns, model.routingScope?.item?.obj("dns") ?: return null) ?: return null
+                scopedSettings(dns, model.routingScope?.item?.obj("dns") ?: return null, ::reject) ?: return null
             val result = XrayResolverRoutes(ruleCount, defaults, defaultIndex, timeouts, skip, policies, providers, settings)
             return result.takeIf { it.ordered || (defaults.size == 1 && skip.none { it } && timeouts.all { it == 0L }) }
         }
