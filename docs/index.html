@@ -20,8 +20,9 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="site-assets/logo.png" type="image/png">
   <link rel="stylesheet" href="site-assets/style.css">
+  <link rel="stylesheet" href="site-assets/landing.css">
 </head>
-<body>
+<body class="landing">
 <a class="skip" href="#main">К содержимому</a>
 <div class="wrap">
   <header>
@@ -32,34 +33,43 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="eyebrow">Android-клиент · стабильная <a href="https://github.com/mihomet/mihomet/releases/tag/v1.4.0" translate="no">1.4.0</a></p>
-        <h1 id="hero-title">Разные подписки.<br>Понятный импорт.</h1>
+        <h1 id="hero-title">Разные форматы.<br><span>Один Mihomet.</span></h1>
         <p class="lead"><span translate="no">Xray</span>, <span translate="no">sing-box</span>, <span translate="no">Clash</span> и ссылки — в одном Android-клиенте на <span translate="no">Mihomo</span>. Конвертер покажет, что удалось перенести и какие параметры требуют внимания.</p>
         <p class="platform">Android 8+ <span aria-hidden="true">/</span> Без обязательного root <span aria-hidden="true">/</span> Открытый код</p>
         <div class="actions"><a class="button primary" href="https://github.com/mihomet/mihomet/releases/download/v1.4.0/Mihomet-v1.4.0-arm64-v8a.apk">Скачать для Android <span aria-hidden="true">↓</span></a><a class="text-action" href="#start">Как начать</a></div>
         <p class="small">Стабильная 1.4.0 · ARM64 · 30,5&nbsp;МБ.<br><a href="#downloads">APK для других устройств</a></p>
         <p class="requirement">Нужна своя подписка или конфигурация.<br><span translate="no">Mihomet</span> не предоставляет серверы.</p>
+        <p class="trust-link"><a href="#questions">Перед установкой: ограничения и безопасность</a></p>
       </div>
       <figure class="conversion-desk" aria-labelledby="conversion-caption">
-        <div class="import-source">
-          <p class="diagram-label">Ваша конфигурация</p>
-          <ul class="source-formats">
-            <li><span translate="no">Xray</span><span class="file-type" translate="no">JSON</span></li>
-            <li><span translate="no">sing-box</span><span class="file-type" translate="no">JSON</span></li>
-            <li><span translate="no">Clash</span><span class="file-type" translate="no">YAML</span></li>
-            <li>Ссылки<span class="file-type" translate="no">URI</span></li>
-          </ul>
-          <p class="import-note">Перенос поддерживаемых параметров</p>
-          <span class="flow-arrow" aria-hidden="true">→</span>
+        <div class="visual-head"><span class="instrument-mark" aria-hidden="true"></span><span>Маршрут импорта</span><span class="visual-index">01 / 02</span></div>
+        <div class="diagram">
+          <div class="import-source">
+            <p class="diagram-label">01 · Ваша конфигурация</p>
+            <ul class="source-formats"><li><span>Xray</span><code>JSON</code></li><li><span>sing-box</span><code>JSON</code></li><li><span>Clash</span><code>YAML</code></li><li><span>Ссылки</span><code>URI</code></li></ul>
+            <p class="import-note">Перенос поддерживаемых параметров</p>
+          </div>
+          <div class="route-lines" aria-hidden="true">
+            <svg viewBox="0 0 100 240" preserveAspectRatio="none" focusable="false">
+              <g fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+                <path d="M0 25 H26 Q38 25 38 40 V104 Q38 120 54 120 H95"></path>
+                <path d="M0 88 H23 Q38 88 38 104"></path>
+                <path d="M0 151 H23 Q38 151 38 136"></path>
+                <path d="M0 215 H26 Q38 215 38 200 V136 Q38 120 54 120"></path>
+              </g>
+              <g fill="currentColor"><circle cx="3" cy="25" r="3"/><circle cx="3" cy="88" r="3"/><circle cx="3" cy="151" r="3"/><circle cx="3" cy="215" r="3"/><circle cx="95" cy="120" r="4"/></g>
+            </svg>
+          </div>
+          <div class="import-result">
+            <p class="diagram-label">02 · Отчёт в приложении</p>
+            <div class="device"><img src="site-assets/conversion-report-v1.3.8.webp" alt="Отчёт Mihomet: импортированы 2 из 2 тестовых узлов, сохранено 1 из 1 правил, параметр DNS отмечен как непереносимый" width="432" height="960" fetchpriority="high"></div>
+          </div>
         </div>
-        <div class="import-result">
-          <p class="diagram-label">Отчёт в приложении</p>
-          <img src="site-assets/conversion-report-v1.3.8.webp" alt="Отчёт Mihomet: импортированы 2 из 2 тестовых узлов, сохранено 1 из 1 правил, параметр DNS отмечен как непереносимый" width="432" height="960" fetchpriority="high">
-        </div>
-        <figcaption id="conversion-caption">Схема импорта. Экран версии 1.3.8 с тестовым профилем.<br>Результат вашей подписки может отличаться.</figcaption>
+        <figcaption id="conversion-caption"><span class="caption-dot" aria-hidden="true"></span>Схема импорта. Экран версии 1.3.8 с тестовым профилем. Результат вашей подписки может отличаться.</figcaption>
       </figure>
     </section>
     <section class="section converter-section" aria-labelledby="converter">
-      <div class="section-intro"><h2 id="converter">Видно, что перенеслось.<br>И что требует внимания.</h2><p>У сервисов разные настройки. Поэтому важен не только список серверов, но и результат конвертации.</p></div>
+      <div class="section-intro"><p class="section-index">01 / Конвертация</p><h2 id="converter">Видно, что перенеслось.<br>И что требует внимания.</h2><p>У сервисов разные настройки. Поэтому важен не только список серверов, но и результат конвертации.</p></div>
       <dl class="capabilities">
         <div><dt>Разные источники</dt><dd>URL подписки, URI/Base64-списки, Clash/Mihomo YAML, Xray/Happ и sing-box JSON, файлы WireGuard/AmneziaWG. Переносятся поддерживаемые параметры; формат сам по себе не гарантирует совместимость.</dd></div>
         <div><dt>Отчёт о переносе</dt><dd>Проверьте импортированные узлы, правила и замечания. Если что-то не перенеслось, отчёт поможет объяснить проблему разработчику.</dd></div>
@@ -67,14 +77,14 @@
       </dl>
     </section>
     <section class="section" aria-labelledby="modes" id="connection-modes">
-      <div class="section-intro"><p class="eyebrow">Два режима, одна подписка</p><h2 id="modes">Для первого подключения<br>root не нужен.</h2><p>Режим выбирается в настройках. Он определяет способ проксирования, а не добавляет серверы.</p></div>
+      <div class="section-intro"><p class="section-index">02 / Маршрутизация</p><p class="eyebrow">Два режима, одна подписка</p><h2 id="modes">Для первого подключения<br>root не нужен.</h2><p>Режим выбирается в настройках. Он определяет способ проксирования, а не добавляет серверы.</p></div>
       <div class="mode-options">
-        <article><span class="mode-label">Для обычного запуска</span><h3>Без Root (VPN)</h3><p>Подтвердите системный запрос Android на VPN. Root-доступ, Magisk и KernelSU этому режиму не нужны.</p><p class="small">Если другой VPN уже работает, сначала выберите, какой клиент должен использовать VPN Android.</p></article>
-        <article><span class="mode-label">Для опытных пользователей</span><h3>Root (TProxy)</h3><p>Требует root-доступа и совместимой прошивки. Использует прозрачное проксирование через iptables/nftables.</p><p class="small">Это дополнительный режим. Наличие root не означает, что его нужно включать для первого запуска.</p></article>
+        <article><div class="mode-graphic"><svg viewBox="0 0 160 60" aria-hidden="true" focusable="false"><rect x="3" y="3" width="31" height="52" rx="8"/><path d="M14 11h9M16 45h5M34 30h32l14-17 16 17h61"/><circle cx="80" cy="13" r="4"/><circle cx="156" cy="30" r="4"/></svg></div><span class="mode-label">Для обычного запуска</span><h3>Без Root (VPN)</h3><p>Подтвердите системный запрос Android на VPN. Root-доступ, Magisk и KernelSU этому режиму не нужны.</p><p class="small">Если другой VPN уже работает, сначала выберите, какой клиент должен использовать VPN Android.</p></article>
+        <article><div class="mode-graphic"><svg viewBox="0 0 160 60" aria-hidden="true" focusable="false"><rect x="3" y="3" width="31" height="52" rx="8"/><path d="M14 11h9M16 45h5M34 30h42m0 0 25-18h46m-71 18 25 18h46"/><circle cx="76" cy="30" r="4"/><circle cx="149" cy="12" r="4"/><circle cx="149" cy="48" r="4"/></svg></div><span class="mode-label">Для опытных пользователей</span><h3>Root (TProxy)</h3><p>Требует root-доступа и совместимой прошивки. Использует прозрачное проксирование через iptables/nftables.</p><p class="small">Это дополнительный режим. Наличие root не означает, что его нужно включать для первого запуска.</p></article>
       </div>
     </section>
     <section class="section" aria-labelledby="start">
-      <h2 id="start">От APK до первого подключения.</h2>
+      <p class="section-index">03 / Первый запуск</p><h2 id="start">От APK до первого подключения.</h2>
       <ol class="steps">
         <li><h3>Установите Mihomet</h3><p>Для большинства современных телефонов нужен ARM64. Разрешите установку APK для браузера или файлового менеджера, которым открываете файл.</p></li>
         <li><h3>Добавьте свою подписку</h3><p>Скопируйте ссылку своего сервиса. Откройте «Подписки» → «Импорт из буфера», подтвердите импорт и проверьте отчёт. Выберите нужный профиль.</p></li>
@@ -103,7 +113,7 @@
       <div class="notice"><strong>Важно о текущей сборке.</strong> Ссылка выше ведёт на стабильную 1.4.0. Видео выше снято на версии 1.3.9 как пример импорта; для текущих ограничений и исправлений см. <a href="https://github.com/mihomet/mihomet/releases/tag/v1.4.0">заметки и ограничения релиза</a>.</div>
     </section>
     <section class="section" id="downloads" aria-labelledby="download-title">
-      <h2 id="download-title">Выберите свой APK.</h2>
+      <p class="section-index">04 / Релиз</p><h2 id="download-title">Выберите свой APK.</h2>
       <p>Прямые загрузки стабильной 1.4.0 с официального GitHub Releases. Если архитектура неизвестна, начните с ARM64 для современного телефона; при ошибке уточните ABI своего устройства. Обновление устанавливается поверх приложения — при ошибке подписи сначала проверьте источник APK, сохранив данные.</p>
       <ul class="download-options">
         <li><a href="https://github.com/mihomet/mihomet/releases/download/v1.4.0/Mihomet-v1.4.0-arm64-v8a.apk"><strong translate="no">ARM64<small>arm64-v8a · 30,5 МБ</small></strong><span>Большинство современных телефонов</span><span class="download-arrow" aria-hidden="true">↓</span></a></li>
@@ -118,14 +128,14 @@
       <p><a href="https://github.com/mihomet/mihomet/releases/tag/v1.4.0">Открыть официальный релиз 1.4.0</a> · <a href="https://github.com/mihomet/mihomet/releases/latest">Последний стабильный релиз</a></p>
     </section>
     <section class="section" aria-labelledby="questions">
-      <h2 id="questions">Перед установкой.</h2>
+      <p class="section-index">05 / Перед установкой</p><h2 id="questions">Перед установкой.</h2>
       <details><summary>Это бесплатный VPN с серверами?</summary><p>Это открытый Android-клиент для ядра Mihomo. Собственные серверы и подписки в комплект не входят. Нужна конфигурация от вашего сервиса или вашего сервера.</p></details>
       <details><summary>Перенесётся ли моя подписка без изменений?</summary><p>Это зависит от формата, настроек панели и возможностей ядра. Xray и Mihomo не эквивалентны. Смотрите отчёт о конвертации и <a href="https://github.com/mihomet/mihomet/blob/v1.4.0/docs/compatibility-research.ru.md">исследование совместимости в исходниках релиза 1.4.0</a>; сложные стратегии балансировки и отдельные транспорты могут требовать другой конфигурации.</p></details>
       <details><summary>Что делать, если импорт или подключение не работают?</summary><p>Начните с <a href="quick-start.html#troubleshooting">проверок по шагам</a>. Для отзыва достаточно версии приложения, Android и результата: «установил», «импортировал», «подключился» или «остановился на шаге». Обычный отчёт не включает исходник; всё равно проверьте его и снимки перед отправкой. Ссылки подписок, UUID, пароли, ключи и HWID публично не нужны. <a href="https://github.com/mihomet/mihomet/issues/new/choose">Сообщить о проблеме на GitHub ↗</a></p></details>
       <details><summary>Что известно о безопасности?</summary><p>Проект экспериментальный, код сгенерирован ИИ. Независимого аудита безопасности не было. Не используйте для банковских и рабочих данных на основном телефоне; для проверки подойдут отдельное устройство/профиль и тестовая подписка. <a href="https://github.com/mihomet/mihomet#-trust--threat-model-read-before-installing">Модель угроз и проверка APK ↗</a></p></details>
     </section>
     <section class="section feedback-section" aria-labelledby="follow">
-      <h2 id="follow">Попробовали? Расскажите, что получилось.</h2>
+      <p class="section-index">06 / Обратная связь</p><h2 id="follow">Попробовали? Расскажите, что получилось.</h2>
       <p>Какой формат импортировали, что сработало и где остановились — такой отзыв помогает улучшать совместимость с реальными сервисами.</p>
       <div class="actions"><a class="button primary" href="https://github.com/mihomet/mihomet/issues/new?template=first_use.yml">Оставить отзыв ↗</a><a class="button" href="https://t.me/Mihomet_VPN">Следить за обновлениями ↗</a></div>
       <p class="small">Публичная форма GitHub, нужен аккаунт. Не указывайте ссылку подписки и ключи.</p>
