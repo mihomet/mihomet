@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mihomet/core
-          ref: 41c0fc2a18bd4ac258cb6b793a6c94a495906eb1
+          ref: 99f9784e3e2f522c0f31e1d1e0fd0bbdc0a10739
           path: candidate-core
           persist-credentials: false
 
@@ -61,7 +61,7 @@ jobs:
           UPSTREAM_COMMIT: d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0
         run: |
           set -euo pipefail
-          echo "560a8cb23dc37678115edd43f14b5fd865b3e1f04101721b2076ea06b6c9a1e2  candidate-core/core-patch/mihomo-android-nonroot.patch" | sha256sum -c -
+          echo "89b1f1194909e78979468f463bb0138b96005360d4e523d9308c46a4e67fcf16  candidate-core/core-patch/mihomo-android-nonroot.patch" | sha256sum -c -
           cd candidate-core/core-build
           test "$(cat candidate-version.txt)" = v1.19.36-mihomet.1
           # End the pinned production recipe immediately after its first ABI.
@@ -83,6 +83,7 @@ jobs:
           grep -aq 'mihomet.ws.xray-heartbeat' "$core"
           grep -aq 'mihomet.local.xray-sniff' "$core"
           grep -aq 'mihomet.local.auth-associate' "$core"
+          grep -aq 'mihomet.local.split-ports' "$core"
           grep -aq 'mihomet.tls.xray-fragment' "$core"
           grep -aq 'mihomet.vless.xray-mux' "$core"
           grep -aq 'mihomet.reality.spider-path' "$core"
@@ -105,6 +106,7 @@ jobs:
             echo capability.mihomet.ws.xray-heartbeat=1
             echo capability.mihomet.local.xray-sniff=1
             echo capability.mihomet.local.auth-associate=1
+            echo capability.mihomet.local.split-ports=1
             echo capability.mihomet.tls.xray-fragment=1
             echo capability.mihomet.vless.xray-mux=1
             echo capability.mihomet.reality.spider-path=1
@@ -143,6 +145,7 @@ jobs:
           grep -F 'XRAY_WS_HEARTBEAT = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'LOCAL_SNIFF = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'LOCAL_AUTH = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'LOCAL_SPLIT = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'XRAY_FRAGMENT = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'XRAY_MUX = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'REALITY_SPIDER_PATH = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
