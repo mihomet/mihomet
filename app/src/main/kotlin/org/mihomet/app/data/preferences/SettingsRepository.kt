@@ -72,6 +72,7 @@ class SettingsRepository(
         val TUN_MTU = intPreferencesKey("tun_mtu")
         val BYPASS_LAN = booleanPreferencesKey("bypass_lan")
         val VPN_ALLOW_BYPASS = booleanPreferencesKey("vpn_allow_bypass")
+        val LOCAL_PROXY = stringPreferencesKey("local_proxy_encrypted")
         val VPN_HTTP_PROXY = booleanPreferencesKey("vpn_http_proxy")
         val BATT_PROMPT_SHOWN = booleanPreferencesKey("batt_prompt_shown")
         val HAPP_CRYPTO_KEYS = stringPreferencesKey("happ_crypto_keys")
@@ -150,6 +151,7 @@ class SettingsRepository(
                 tunMtu = TunOptions.sanitizeMtu(preferences[PreferencesKeys.TUN_MTU]),
                 bypassLan = preferences[PreferencesKeys.BYPASS_LAN] ?: false,
                 vpnAllowBypass = preferences[PreferencesKeys.VPN_ALLOW_BYPASS] ?: false,
+                localProxy = preferences[PreferencesKeys.LOCAL_PROXY]?.let(::readProxyLogin),
                 vpnHttpProxy = preferences[PreferencesKeys.VPN_HTTP_PROXY] ?: false,
                 battPromptShown = preferences[PreferencesKeys.BATT_PROMPT_SHOWN] ?: false,
                 subscriptionUserAgent = preferences[PreferencesKeys.SUBSCRIPTION_USER_AGENT].orEmpty(),
@@ -241,6 +243,7 @@ class SettingsRepository(
             )
             return true
         }
+        if (prefs[PreferencesKeys.LOCAL_PROXY] != null) return true
         val controllerSecret = prefs[PreferencesKeys.CONTROLLER_SECRET]
         if (controllerSecret?.startsWith(SecretsCipher.MARKER) == true) return true
 
@@ -513,9 +516,36 @@ class SettingsRepository(
         context.dataStore.edit { it[PreferencesKeys.VPN_ALLOW_BYPASS] = enabled }
     }
 
+    @Volatile private var proxyCache: Pair<String, LocalProxyLogin>? = null
+
+    private fun readProxyLogin(stored: String): LocalProxyLogin? {
+        if (!stored.startsWith(SecretsCipher.MARKER)) return null
+        proxyCache?.takeIf { it.first == stored }?.let { return it.second }
+        return try {
+            LocalProxyLogin(SecretsCipher.decrypt(stored)).also { proxyCache = stored to it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // Never fall back to an unauthenticated listener.
+        }
+    }
+
+    suspend fun updateLocalProxy(enabled: Boolean) {
+        val secret = if (enabled) SecretsCipher.encrypt(CoreConstants.generateRandomHexSecret()) else null
+        context.dataStore.edit { prefs ->
+            if (secret == null) prefs.remove(PreferencesKeys.LOCAL_PROXY) else {
+                check(prefs[PreferencesKeys.VPN_HTTP_PROXY] != true)
+                prefs[PreferencesKeys.LOCAL_PROXY] = secret
+            }
+        }
+        if (!enabled) proxyCache = null
+    }
+
     /** Toggles the HTTP-proxy-via-VPN opt-in (VpnService setHttpProxy + mixed-port). */
     suspend fun updateVpnHttpProxy(enabled: Boolean) {
-        context.dataStore.edit { it[PreferencesKeys.VPN_HTTP_PROXY] = enabled }
+        context.dataStore.edit {
+            if (!enabled || it[PreferencesKeys.LOCAL_PROXY] == null) it[PreferencesKeys.VPN_HTTP_PROXY] = enabled
+        }
     }
 
     /**

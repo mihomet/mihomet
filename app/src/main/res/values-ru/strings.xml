@@ -631,4 +631,11 @@
     <string name="settings_core_installed_root">Установлено для root: %1$s</string>
     <string name="settings_core_check_failed">Не удалось проверить версии ядра или наличие обновления.</string>
     <string name="settings_core_install_failed">Не удалось обновить ядро. Перед повтором проверьте установленную и работающую версии.</string>
+    <string name="local_proxy_title">Локальный HTTP и SOCKS5</string>
+    <string name="local_proxy_description">Только на этом устройстве, порт %1$d. После изменений переподключитесь. При выключении пароль удаляется. Для UDP клиент должен указать свой порт.</string>
+    <string name="local_proxy_conflict">Сначала выключите другой прокси. Системный прокси VPN и прокси с паролем используют один порт.</string>
+    <string name="local_proxy_port">Укажите свободный смешанный порт выше 1023 в настройках портов.</string>
+    <string name="local_proxy_error">Не удалось сохранить данные доступа к прокси.</string>
+    <string name="local_proxy_show">Показать логин и пароль</string>
+    <string name="local_proxy_login">%1$s:%2$d\nЛогин  %3$s\nПароль  %4$s</string>
 </resources>

@@ -13,7 +13,7 @@ import java.io.StringReader
 /** Storage is offline: retain requested semantics; executable admission happens on every use. */
 internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
-    private val featureKeys = setOf("xray-timeout-ms", "xray-skip-fallback", "xray-ipv4-only", "xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive", "xray-heartbeat")
+    private val featureKeys = setOf("auth-associate", "xray-timeout-ms", "xray-skip-fallback", "xray-ipv4-only", "xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive", "xray-heartbeat")
 
     private fun isFeatureKey(key: String?) = key in featureKeys || DnsNonIpPolicy.matches(key) || DnsNonIpPolicy.matchesCapture(key)
 
@@ -183,6 +183,9 @@ internal object CoreRequirements {
         fun needs(pattern: Regex): Boolean {
             fun matches(rules: Any?) = (rules as? List<*>)?.any { it is String && pattern.containsMatchIn(it) } == true
             return matches(root["rules"]) || (root["sub-rules"] as? Map<*, *>)?.values?.any(::matches) == true
+        }
+        if ((root["listeners"] as? List<*>)?.any { (it as? Map<*, *>)?.get("auth-associate") == true } == true) {
+            feature(CoreCapabilities.LOCAL_AUTH)
         }
         if (needs(protocolRule)) feature(CoreCapabilities.BITTORRENT)
         if (needs(Regex("""^\s*XRAY-SCOPE\s*,"""))) feature(CoreCapabilities.ROUTING_SCOPES)
