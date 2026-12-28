@@ -407,7 +407,7 @@ fun ProfilesScreen(
 
         // Audit P0 §1.1: every external import waits for explicit confirmation.
         state.conversionDiagnostic?.takeIf { state.behaviorConsent == null }?.let { diagnostic ->
-            ConversionReportSheet(diagnostic, viewModel::dismissDiagnostic)
+            ConversionReportSheet(diagnostic, viewModel::applyLocalPorts, viewModel::dismissDiagnostic)
         }
         state.pendingImport?.let { pending ->
             DeepLinkImportDialog(

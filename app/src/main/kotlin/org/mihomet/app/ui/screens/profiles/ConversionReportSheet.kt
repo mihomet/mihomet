@@ -9,6 +9,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -22,8 +25,14 @@ import org.mihomet.app.ui.components.DiagnosticExportActions
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConversionReportSheet(diagnostic: ConversionDiagnostic, onDismiss: () -> Unit) {
+fun ConversionReportSheet(
+    diagnostic: ConversionDiagnostic,
+    onApplyPorts: (suspend (ConversionDiagnostic) -> Boolean)? = null,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val portResult = remember(diagnostic) { mutableStateOf<Int?>(null) }
     val report = diagnostic.report
     val groups = diagnostic.warningGroups
     val expanded = remember(diagnostic) { mutableStateMapOf<Int, Boolean>() }
@@ -55,6 +64,22 @@ fun ConversionReportSheet(diagnostic: ConversionDiagnostic, onDismiss: () -> Uni
                     if (report.duplicateNodes > 0) Text(stringResource(R.string.conversion_report_duplicates, report.duplicateNodes))
                 }
                 if (descriptions.isEmpty() && failure == null) Text(stringResource(if (report == null) R.string.conversion_report_unavailable else R.string.conversion_report_complete), color = MaterialTheme.colorScheme.primary)
+            }
+            if (onApplyPorts != null) diagnostic.localPorts?.let { ports ->
+                item {
+                    Text(stringResource(R.string.profile_ports_offer, ports.socks, ports.http))
+                    if (portResult.value == null) {
+                        OutlinedButton(onClick = {
+                            portResult.value = 0
+                            scope.launch {
+                                portResult.value = if (onApplyPorts(diagnostic)) R.string.profile_ports_saved
+                                    else R.string.profile_ports_unavailable
+                            }
+                        }) { Text(stringResource(R.string.profile_ports_apply)) }
+                    } else {
+                        portResult.value?.takeIf { it != 0 }?.let { Text(stringResource(it)) }
+                    }
+                }
             }
             if (groups.size < descriptions.size) {
                 item {

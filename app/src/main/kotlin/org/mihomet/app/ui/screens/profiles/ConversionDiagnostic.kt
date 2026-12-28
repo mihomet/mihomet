@@ -12,7 +12,8 @@ data class ConversionDiagnostic(
     val warnings: List<ConversionWarning> = emptyList(),
     val failureCode: AppErrorCode? = null,
     /** Sensitive source is excluded from normal diagnostics and exports. */
-    val sourcePayload: String? = null
+    val sourcePayload: String? = null,
+    val localPorts: org.mihomet.app.core.config.LocalProxyPorts? = null
 ) {
     override fun toString(): String =
         "ConversionDiagnostic(failureCode=$failureCode, sourcePayloadPresent=${sourcePayload != null})"

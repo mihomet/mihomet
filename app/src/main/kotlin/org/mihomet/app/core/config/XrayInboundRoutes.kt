@@ -80,6 +80,33 @@ internal fun isLocalProxySet(config: JsonObject): Boolean = config.array("inboun
         }
 }
 
+/** A suggestion for an existing authenticated listener. No credentials or bind addresses are imported. */
+data class LocalProxyPorts internal constructor(val socks: Int, val http: Int) {
+    override fun toString() = "LocalProxyPorts([private])"
+
+    internal companion object {
+        fun common(configs: List<JsonObject>): LocalProxyPorts? {
+            var common: LocalProxyPorts? = null
+            for (config in configs) {
+                if (!isLocalProxySet(config)) return null
+                val ports = mutableMapOf<String, Int>()
+                for (value in config.array("inbounds")) {
+                    val inbound = value as? JsonObject ?: return null
+                    val raw = inbound["port"] as? JsonPrimitive ?: return null
+                    val port = raw.content.toIntOrNull() ?: return null
+                    if (raw != JsonPrimitive(port) || port !in 1024..65535 ||
+                        ports.put(inbound.text("protocol"), port) != null
+                    ) return null
+                }
+                val next = LocalProxyPorts(ports["socks"] ?: return null, ports["http"] ?: return null)
+                if (next.socks == next.http || common != null && common != next) return null
+                common = next
+            }
+            return common
+        }
+    }
+}
+
 internal object XrayLocalSniff {
     const val KEY = "xray-local-sniff"
     private val protocols = setOf("http", "socks")

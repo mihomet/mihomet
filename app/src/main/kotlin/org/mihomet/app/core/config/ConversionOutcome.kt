@@ -15,5 +15,7 @@ data class ConversionOutcome(
     val warnings: List<ConversionWarning> = emptyList(),
     val report: ConversionReport? = null,
     /** Stable allowlist key for aggregate analytics; never contains source text. */
-    val format: String? = null
+    val format: String? = null,
+    /** Live import only. Never serialize into the profile or shared report. */
+    val localPorts: LocalProxyPorts? = null
 )
