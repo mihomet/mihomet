@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mihomet/core
-          ref: 639877f94ef30ca179e9cd6329ea6b66a01335b6
+          ref: 24409e8672ae57246597e6c881f80958b3088c63
           path: candidate-core
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -61,7 +61,7 @@ jobs:
           git -C interop-mihomo apply --check "$PWD/candidate-core/core-patch/mihomo-android-nonroot.patch"
           git -C interop-mihomo apply "$PWD/candidate-core/core-patch/mihomo-android-nonroot.patch"
           docker run --rm -v "$PWD/interop-mihomo:/src" -w /src -e GOMAXPROCS=3 -e GOMEMLIMIT=3GiB golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f sh -ec '
-            go test -p 2 -mod=readonly ./adapter ./adapter/outbound ./tunnel ./dns ./config -run "^Test(XrayScope|PlatformAddress|FreedomUseIP|XrayOrder|ManualGETProbe|HealthCheckRaw|XrayRouteIPs)" -count=3 -timeout=40s -v
+            go test -p 2 -mod=readonly ./adapter ./adapter/outbound ./tunnel ./dns ./config -run "^Test(XrayScope|PlatformAddress|FreedomUseIP|XrayOrder|XraySkipFallback|ManualGETProbe|HealthCheckRaw|XrayRouteIPs)" -count=3 -timeout=40s -v
             go build -mod=readonly -p 2 -buildvcs=false -ldflags "-X github.com/metacubex/mihomo/constant.Version=v1.19.36-mihomet.0" -o /src/route-core .'
       - name: Verify the controller sends GET over a real connection
         run: |
@@ -113,7 +113,7 @@ jobs:
         run: python3 scripts/ci/scope_dns_loopback.py
       - name: Check converter with native routing
         run: |
-          for feature in direct.xray-use-ip dns.xray-order dns.xray-scoped-hosts dns.xray-scopes routing.xray-ips routing.xray-scopes tcp.xray-keep-alive tls.xray-fragment vless.xray-mux reality.spider-path; do
+          for feature in direct.xray-use-ip dns.xray-order dns.xray-scoped-hosts dns.xray-skip-fallback dns.xray-scopes routing.xray-ips routing.xray-scopes tcp.xray-keep-alive tls.xray-fragment vless.xray-mux reality.spider-path; do
             printf '\ncapability.mihomet.%s=1\n' "$feature" >> gradle/mihomo-core.properties
           done
           MIHOMET_TEST_CORE="$PWD/interop-mihomo/route-core" ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:detekt --continue
