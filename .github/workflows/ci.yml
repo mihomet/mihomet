@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mihomet/core
-          ref: 24409e8672ae57246597e6c881f80958b3088c63
+          ref: 86afce3be8433826669ec854342d35e96f87a908
           path: candidate-core
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -113,7 +113,7 @@ jobs:
         run: python3 scripts/ci/scope_dns_loopback.py
       - name: Check converter with native routing
         run: |
-          for feature in direct.xray-use-ip dns.xray-order dns.xray-scoped-hosts dns.xray-skip-fallback dns.xray-scopes routing.xray-ips routing.xray-scopes tcp.xray-keep-alive tls.xray-fragment vless.xray-mux reality.spider-path; do
+          for feature in direct.xray-use-ip dns.xray-order dns.xray-scoped-hosts dns.xray-skip-fallback dns.xray-timeout-ms dns.xray-scopes routing.xray-ips routing.xray-scopes tcp.xray-keep-alive tls.xray-fragment vless.xray-mux reality.spider-path; do
             printf '\ncapability.mihomet.%s=1\n' "$feature" >> gradle/mihomo-core.properties
           done
           MIHOMET_TEST_CORE="$PWD/interop-mihomo/route-core" ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:detekt --continue
