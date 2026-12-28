@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mihomet/core
-          ref: 639877f94ef30ca179e9cd6329ea6b66a01335b6
+          ref: 24409e8672ae57246597e6c881f80958b3088c63
           path: candidate-core
           persist-credentials: false
 
@@ -61,7 +61,7 @@ jobs:
           UPSTREAM_COMMIT: d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0
         run: |
           set -euo pipefail
-          echo "cbff0b09e8fca7834c18e9d536afcd16f4d975f55615db070fd8eb845802fa22  candidate-core/core-patch/mihomo-android-nonroot.patch" | sha256sum -c -
+          echo "33799c81d6f053bfa88746b1ef36feefd0935b3cb9f6fa601e52f5183bd2e9a4  candidate-core/core-patch/mihomo-android-nonroot.patch" | sha256sum -c -
           cd candidate-core/core-build
           test "$(cat candidate-version.txt)" = v1.19.36-mihomet.1
           # End the pinned production recipe immediately after its first ABI.
@@ -73,6 +73,7 @@ jobs:
           grep -aq 'mihomet.routing.xray-bittorrent' "$core"
           grep -aq 'mihomet.routing.xray-scopes' "$core"
           grep -aq 'mihomet.routing.xray-ips' "$core"
+          grep -aq 'mihomet.dns.xray-skip-fallback' "$core"
           grep -aq 'mihomet.dns.xray-scoped-hosts' "$core"
           grep -aq 'mihomet.dns.xray-scopes' "$core"
           grep -aq 'mihomet.dns.xray-order' "$core"
@@ -90,6 +91,7 @@ jobs:
             echo capability.mihomet.routing.xray-bittorrent=1
             echo capability.mihomet.routing.xray-scopes=1
             echo capability.mihomet.routing.xray-ips=1
+            echo capability.mihomet.dns.xray-skip-fallback=1
             echo capability.mihomet.dns.xray-scoped-hosts=1
             echo capability.mihomet.dns.xray-scopes=1
             echo capability.mihomet.dns.xray-order=1
@@ -123,6 +125,7 @@ jobs:
           grep -F 'XRAY_BITTORRENT = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'XRAY_ROUTING_SCOPES = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'XRAY_ROUTING_IPS = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
+          grep -F 'XRAY_DNS_SKIP_FALLBACK = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'XRAY_DNS_SCOPED_HOSTS = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'XRAY_DNS_SCOPES = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
           grep -F 'XRAY_DNS_ORDER = true' app/build/generated/source/buildConfig/release/org/mihomet/app/BuildConfig.java
