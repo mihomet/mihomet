@@ -530,7 +530,7 @@
     <string name="conv_xray_field">Настройка не переносится и была пропущена: %1$s</string>
     <string name="conv_xray_direct_dns">Для UseIP прямые подключения используют DNS Mihomo. При ошибке обращение к системному DNS может отличаться от Xray. (%1$s)</string>
     <string name="conv_xray_routing_ip">Mihomo проверяет один IP-адрес. В Xray правило может сработать для любого адреса из ответа DNS. (%1$s)</string>
-    <string name="conv_xray_dns_resolver">Используется DNS приложения. В режиме fake-IP ответы HTTPS и SVCB могут быть пустыми. Кроме A и AAAA, ответы на другие запросы тоже могут отличаться от Xray (%1$s).</string>
+    <string name="conv_xray_dns_resolver">Запросы остаются в DNS приложения. Прямая отправка исходному DNS-серверу отключена. В режиме fake-IP ответы HTTPS и SVCB могут быть пустыми. Кроме A и AAAA, ответы на другие запросы тоже могут отличаться от Xray (%1$s).</string>
     <string name="conv_xray_dns_routes">DNS использует первое совпавшее правило домена или сервер без фильтра. Повторные запросы к резервным серверам Xray не переносятся. Ручной выбор DNS заменяет оба маршрута (%1$s).</string>
     <string name="conv_xray_dns_policy">Запросы A и AAAA обрабатывает приложение. Для блокировки остальных типов запросов нужно совместимое ядро. Если ядро не поддерживает это правило, профиль не запустится: %1$s</string>
     <string name="conv_xray_rule">Правило нельзя сохранить точно; оно пропущено целиком: %1$s</string>
@@ -631,6 +631,9 @@
     <string name="settings_core_installed_root">Установлено для root: %1$s</string>
     <string name="settings_core_check_failed">Не удалось проверить версии ядра или наличие обновления.</string>
     <string name="settings_core_install_failed">Не удалось обновить ядро. Перед повтором проверьте установленную и работающую версии.</string>
+    <string name="conv_local_proxy_override">%1$s — Вместо портов профиля можно включить общий порт HTTP и SOCKS5 с паролем. Распознавание трафика по профилю включается отдельно для совместимых конфигураций.</string>
+    <string name="local_sniff_title">Распознавание по профилю Xray</string>
+    <string name="local_sniff_description">Для локального прокси с паролем. Профиль может заменить адрес назначения доменом из трафика HTTP, TLS или QUIC. При routeOnly домен влияет только на маршрут. Переподключитесь после изменения.</string>
     <string name="local_proxy_title">Локальный HTTP и SOCKS5</string>
     <string name="local_proxy_description">Только на этом устройстве, порт %1$d. После изменений переподключитесь. При выключении пароль удаляется. Для UDP клиент должен указать свой порт.</string>
     <string name="local_proxy_conflict">Сначала выключите другой прокси. Системный прокси VPN и прокси с паролем используют один порт.</string>

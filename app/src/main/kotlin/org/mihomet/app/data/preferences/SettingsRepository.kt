@@ -73,6 +73,7 @@ class SettingsRepository(
         val BYPASS_LAN = booleanPreferencesKey("bypass_lan")
         val VPN_ALLOW_BYPASS = booleanPreferencesKey("vpn_allow_bypass")
         val LOCAL_PROXY = stringPreferencesKey("local_proxy_encrypted")
+        val LOCAL_SNIFF = booleanPreferencesKey("local_proxy_sniff")
         val VPN_HTTP_PROXY = booleanPreferencesKey("vpn_http_proxy")
         val BATT_PROMPT_SHOWN = booleanPreferencesKey("batt_prompt_shown")
         val HAPP_CRYPTO_KEYS = stringPreferencesKey("happ_crypto_keys")
@@ -152,6 +153,7 @@ class SettingsRepository(
                 bypassLan = preferences[PreferencesKeys.BYPASS_LAN] ?: false,
                 vpnAllowBypass = preferences[PreferencesKeys.VPN_ALLOW_BYPASS] ?: false,
                 localProxy = preferences[PreferencesKeys.LOCAL_PROXY]?.let(::readProxyLogin),
+                localProxySniff = preferences[PreferencesKeys.LOCAL_SNIFF] ?: false,
                 vpnHttpProxy = preferences[PreferencesKeys.VPN_HTTP_PROXY] ?: false,
                 battPromptShown = preferences[PreferencesKeys.BATT_PROMPT_SHOWN] ?: false,
                 subscriptionUserAgent = preferences[PreferencesKeys.SUBSCRIPTION_USER_AGENT].orEmpty(),
@@ -530,9 +532,16 @@ class SettingsRepository(
         }
     }
 
+    suspend fun updateLocalProxySniff(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.LOCAL_SNIFF] = enabled && prefs[PreferencesKeys.LOCAL_PROXY] != null
+        }
+    }
+
     suspend fun updateLocalProxy(enabled: Boolean) {
         val secret = if (enabled) SecretsCipher.encrypt(CoreConstants.generateRandomHexSecret()) else null
         context.dataStore.edit { prefs ->
+            if (secret == null) prefs.remove(PreferencesKeys.LOCAL_SNIFF)
             if (secret == null) prefs.remove(PreferencesKeys.LOCAL_PROXY) else {
                 check(prefs[PreferencesKeys.VPN_HTTP_PROXY] != true)
                 prefs[PreferencesKeys.LOCAL_PROXY] = secret

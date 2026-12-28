@@ -233,6 +233,9 @@ internal object XrayProfileAssembler {
             "proxy-groups" to (listOf(groups.getValue(mainName)) + groups.filterKeys { it != mainName }.values),
             "rules" to rules.toList()
         )
+        if (org.mihomet.app.BuildConfig.LOCAL_SNIFF && org.mihomet.app.BuildConfig.LOCAL_AUTH) {
+            XrayLocalSniff.profile(routingScope, model.scopes, branches.keys)?.let { output[XrayLocalSniff.KEY] = it }
+        }
         if (branches.isNotEmpty()) {
             output["sub-rules"] = branches
             output["rules"] = listOf("XRAY-SCOPE,$mainName,REJECT") + rules

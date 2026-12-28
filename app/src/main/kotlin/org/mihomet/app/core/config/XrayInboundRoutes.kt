@@ -62,3 +62,71 @@ internal class XrayInboundRoutes(config: JsonObject, nativeBitTorrent: Boolean) 
         return "IN-TYPE," + listOf("SOCKS", "HTTP", "HTTPS").filter(types::contains).joinToString("/")
     }
 }
+
+// Only offer the app-owned equivalent for explicit loopback listeners. This never
+// authorizes opening ports or trusting any credentials supplied by the profile.
+internal fun isLocalProxySet(config: JsonObject): Boolean = config.array("inbounds").all { value ->
+    val inbound = value as? JsonObject ?: return@all false
+    val settings = inbound["settings"] as? JsonObject ?: return@all false
+    inbound.text("listen") == org.mihomet.app.core.CoreConstants.LOOPBACK_IPV4 &&
+        inbound.keys.all { it in setOf("listen", "port", "tag", "protocol", "settings", "sniffing") } &&
+        when (inbound.text("protocol")) {
+            "socks" -> settings.keys.all { it == "auth" || it == "udp" } &&
+                (settings["auth"] ?: JsonPrimitive("noauth")) == JsonPrimitive("noauth") &&
+                settings["udp"] == JsonPrimitive(true)
+            "http" -> settings.keys.all { it == "allowTransparent" } &&
+                (settings["allowTransparent"] ?: JsonPrimitive(false)) == JsonPrimitive(false)
+            else -> false
+        }
+}
+
+internal object XrayLocalSniff {
+    const val KEY = "xray-local-sniff"
+    private val protocols = setOf("http", "socks")
+    private val overrides = setOf("http", "tls", "quic").map { JsonPrimitive(it) }.toSet()
+
+    fun modes(config: JsonObject): Map<String, String>? {
+        if (!isLocalProxySet(config)) return null
+        val modes = mutableMapOf<String, String>()
+        for (value in config.array("inbounds")) {
+            val inbound = value as? JsonObject ?: return null
+            val sniff = inbound.obj("sniffing")
+            val destinations = sniff["destOverride"] as? JsonArray ?: return null
+            if (sniff.keys.any { it !in setOf("enabled", "destOverride", "routeOnly") } ||
+                sniff["enabled"] != JsonPrimitive(true) || destinations.size != overrides.size ||
+                destinations.toSet() != overrides
+            ) return null
+            val mode = when (sniff["routeOnly"]) {
+                JsonPrimitive(true) -> "route"
+                null, JsonPrimitive(false) -> "replace"
+                else -> return null
+            }
+            if (modes.put(inbound.text("protocol"), mode) != null) return null
+        }
+        return modes.takeIf { it.keys == protocols }
+    }
+
+    fun profile(primary: XrayConfigScope?, scopes: List<XrayConfigScope>, keys: Set<String>): Map<String, Any>? {
+        if (primary == null || scopes.size != keys.size + 1) return null
+        val default = modes(primary.item) ?: return null
+        val branches = keys.associateWith { key ->
+            val scope = scopes.singleOrNull { it.defaultTarget == key } ?: return null
+            if (scope === primary) return null
+            modes(scope.item) ?: return null
+        }
+        return mapOf("default" to default, "branches" to branches)
+    }
+
+    fun runtime(value: Any?, rules: Any?): Map<String, Any>? {
+        val source = value as? Map<*, *> ?: return null
+        val branches = source["branches"] as? Map<*, *> ?: return null
+        if (source.keys != setOf("default", "branches") || branches.size > 256 ||
+            branches.keys != (rules as? Map<*, *>).orEmpty().keys
+        ) return null
+        fun valid(raw: Any?) = raw is Map<*, *> && raw.keys == protocols &&
+            raw.values.all { it == "route" || it == "replace" }
+        val default = source["default"] ?: return null
+        if (!valid(default) || branches.any { it.key !is String || !valid(it.value) }) return null
+        return mapOf("listener" to "mihomet-local", "default" to default, "branches" to branches)
+    }
+}
