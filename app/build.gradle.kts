@@ -161,6 +161,9 @@ android {
         buildConfigField("boolean", "XRAY_ROUTING_SCOPES", coreProperties.getProperty(
             "capability.mihomet.routing.xray-scopes", "0"
         ).let { (it == "1").toString() })
+        buildConfigField("boolean", "XRAY_WS_HEARTBEAT", coreProperties.getProperty(
+            "capability.mihomet.ws.xray-heartbeat", "0"
+        ).equals("1").toString())
         buildConfigField("boolean", "XRAY_KEEP_ALIVE", coreProperties.getProperty(
             "capability.mihomet.tcp.xray-keep-alive", "0"
         ).equals("1").toString())

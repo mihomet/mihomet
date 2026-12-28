@@ -65,7 +65,16 @@ class XrayExplicitDefaultsTest {
         for (bad in listOf("null", "0", "[]", "\"false\"")) {
             losses(ws(""","acceptProxyProtocol":$bad"""), "$path.acceptProxyProtocol")
         }
-        for (bad in listOf("null", "13", "-1", "0.0", "false", "\"0\"")) {
+        for (period in listOf(13L, 4294967295L)) {
+            val source = ws(""","heartbeatPeriod":$period""")
+            if (BuildConfig.XRAY_WS_HEARTBEAT) {
+                val result = imported(source)
+                assertTrue(result.report!!.issues.isEmpty())
+                assertTrue("xray-heartbeat: $period" in result.yaml)
+                assertTrue("mihomet.ws.xray-heartbeat" in result.yaml)
+            } else losses(source, "$path.heartbeatPeriod")
+        }
+        for (bad in listOf("null", "4294967296", "-1", "0.0", "false", "\"0\"")) {
             losses(ws(""","heartbeatPeriod":$bad"""), "$path.heartbeatPeriod")
         }
         losses(ws(""","PRIVATE":true,"heartbeatPeriod":0"""), "$path.unmapped")
