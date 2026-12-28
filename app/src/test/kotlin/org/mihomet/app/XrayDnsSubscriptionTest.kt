@@ -353,6 +353,37 @@ class XrayDnsSubscriptionTest {
         assertEquals(listOf("udp://192.0.2.62#$member"), branch["nameserver"])
         assertEquals("udp://192.0.2.52#DIRECT", (branch["nameserver-policy"] as Map<*, *>).values.single())
         assertFalse("xray-scopes" in (runtime("192.0.2.77")["dns"] as Map<*, *>))
+        val geo = source(2).replace("full:shared.test", "geosite:geolocation-!cn")
+        val mappedGeo = XrayJsonConverter.convert("[${source(1)},$geo]")
+        assertEquals(0, mappedGeo.report!!.alternativeRules)
+        for (tun in listOf(null, 17)) {
+            val yaml = ConfigGenerator.generateRuntimeConfig(mappedGeo.yaml, AppSettings(), tun)
+            assertTrue("GEOSITE,geolocation-!cn" in yaml)
+            assertTrue("XRAY-SCOPE" in yaml)
+        }
+        for (bad in listOf("private,!test", "!private", "private-!", "private-!!cn")) {
+            val invalid = geo.replace("geolocation-!cn", bad)
+            val rejected = XrayJsonConverter.convert("[${source(1)},$invalid]")
+            val failure = requireNotNull(rejected.report)
+            assertEquals(3, failure.alternativeRules)
+            assertEquals("configs[1].dns.servers[0].domains[0]",
+                failure.issues.single { it.code == ConversionIssueCode.ALTERNATIVE_RULES_NOT_MERGED }.path)
+            assertFalse("private" in failure.toJson())
+            assertFalse("XRAY-SCOPE" in rejected.yaml)
+        }
+        val alternateSource = source(2)
+        for ((malformed, path) in listOf(
+            alternateSource.replace("192.0.2.52", "private.invalid") to "servers[0].address",
+            alternateSource.replaceFirst(""""tag":"preferred"""", """"tag":"preferred","timeoutMs":-1""") to "servers[0].timeoutMs",
+            alternateSource.replace("\"servers\"", "\"hosts\":{\"private.invalid\":\"alias.invalid\"},\"servers\"") to "hosts"
+        )) {
+            if (path == "hosts" && !BuildConfig.XRAY_DNS_SCOPED_HOSTS) continue
+            val rejected = XrayJsonConverter.convert("[${source(1)},$malformed]")
+            val failure = requireNotNull(rejected.report)
+            assertEquals(3, failure.alternativeRules)
+            assertTrue(failure.issues.any { it.path == "configs[1].dns.$path" })
+            assertFalse("private" in failure.toJson())
+        }
         val restricted = source(2).replace(""""tag":"default"""", """"tag":"default","skipFallback":true""")
         val alternate = XrayJsonConverter.convert("[${source(1)},$restricted]")
         assertEquals(BuildConfig.XRAY_DNS_SKIP_FALLBACK, "mihomet.dns.xray-skip-fallback" in alternate.yaml)
