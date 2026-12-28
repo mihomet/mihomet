@@ -650,4 +650,7 @@
     <string name="profile_ports_apply">Применить порты ко всем профилям</string>
     <string name="profile_ports_saved">Порты сохранены. Переподключитесь для применения.</string>
     <string name="profile_ports_unavailable">Порты не изменены. Проверьте, включён ли локальный прокси с паролем и нет ли конфликтов портов.</string>
+    <string name="settings_xray_system_dns">Системный DNS для Xray</string>
+    <string name="settings_xray_system_dns_hint">Разрешить всем профилям Xray с localhost отправлять запросы через Android вне туннеля. При выключении используются следующие серверы профиля. Приоритет у DNS, заданного вручную. Переподключитесь после изменения.</string>
+    <string name="conv_system_dns_consent">%1$s — Для localhost нужен доступ к системному DNS в расширенных настройках. По умолчанию используются следующие DNS-серверы профиля.</string>
 </resources>

@@ -379,6 +379,9 @@ object ConfigGenerator {
         //    - RU plaintext/encrypted presets and fully custom servers → as-is.
         val customDns = settings.customDns.trim()
         val profileServers = XrayResolverRoutes.runtimeServers(existingDns, customDns.isNotBlank())
+        if (!forProbe && profileServers != null && settings.allowXraySystemDns) {
+            XrayResolverRoutes.enableSystemDns(existingDns)
+        }
         existingDns["nameserver"] = profileServers ?: when (DnsPresets.categoryOf(customDns)) {
             null -> if (customDns.isBlank()) DnsPresets.DEFAULT_NAMESERVER else listOf(customDns)
             DnsCategory.GLOBAL -> listOf(customDns) + DnsPresets.DEFAULT_NAMESERVER

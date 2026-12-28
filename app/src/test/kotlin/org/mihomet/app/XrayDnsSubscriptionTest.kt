@@ -372,6 +372,27 @@ class XrayDnsSubscriptionTest {
             assertFalse("XRAY-SCOPE" in rejected.yaml)
         }
         val alternateSource = source(2)
+        val local = alternateSource.replace("192.0.2.52", "localhost")
+        val convertedLocal = XrayJsonConverter.convert("[${source(1)},$local]")
+        val localReport = requireNotNull(convertedLocal.report)
+        assertEquals(0, localReport.alternativeRules)
+        assertEquals(listOf("dns.servers"), localReport.issues.filter { it.code.name == "SYSTEM_DNS_CONSENT" }.map { it.path })
+        val consent = AppSettings(allowXraySystemDns = true)
+        fun slot(settings: AppSettings, fd: Int?): Any? {
+            val yaml = ConfigGenerator.generateRuntimeConfig(convertedLocal.yaml, settings, fd)
+            val root = ConverterSupport.newYaml().load<Map<String, Any>>(yaml)
+            val scoped = (root["dns"] as Map<*, *>)["xray-scopes"] as Map<*, *>
+            return ((scoped.values.single() as Map<*, *>)["nameserver-policy"] as Map<*, *>).values.single()
+        }
+        for (fd in listOf(null, 42)) {
+            assertEquals("rcode://server_failure", slot(AppSettings(), fd))
+            assertEquals("system://", slot(consent, fd))
+        }
+        assertFalse("system://" in ConfigGenerator.generateProbeConfig(convertedLocal.yaml, consent))
+        assertFalse("xray-scopes" in ConfigGenerator.generateRuntimeConfig(convertedLocal.yaml, consent.copy(customDns = "192.0.2.77")))
+        val unsafe = alternateSource.replace("192.0.2.62", "localhost")
+        assertEquals(3, XrayJsonConverter.convert("[${source(1)},$unsafe]").report!!.alternativeRules)
+
         for ((resolver, expected) in mapOf(
             "tcp://192.0.2.10:5353" to "tcp://192.0.2.10:5353",
             "2001:db8::53" to "udp://[2001:db8::53]",

@@ -248,6 +248,9 @@ internal object XrayProfileAssembler {
             output["rules"] = listOf("XRAY-SCOPE,$mainName,REJECT") + rules
         }
         resolvers?.emit(output, branchDns)
+        if (resolvers?.usesSystemDns == true || branchDns.values.any { it.usesSystemDns }) {
+            issue(ConversionIssueCode.SYSTEM_DNS_CONSENT, "dns.servers")
+        }
         if (hosts.isNotEmpty() || ipv4Only) {
             val dns = (output["dns"] as? Map<*, *>).orEmpty().toMutableMap()
             if (hosts.isNotEmpty()) {

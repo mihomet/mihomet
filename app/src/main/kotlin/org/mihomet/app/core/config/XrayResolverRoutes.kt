@@ -19,6 +19,7 @@ internal class XrayResolverRoutes private constructor(
     private val providers: Map<String, Any>,
     private val scopedSettings: Map<String, Any>
 ) {
+    val usesSystemDns = policies.keys.any { it.startsWith(SYSTEM_PREFIX) }
     val ordered = org.mihomet.app.BuildConfig.XRAY_DNS_ORDER && defaultServers.size + policies.size <= 32
 
     private fun settings() = buildMap<String, Any> {
@@ -43,6 +44,8 @@ internal class XrayResolverRoutes private constructor(
 
     companion object {
         private const val PREFIX = "mihomet-xray-resolver-"
+        private const val SYSTEM_PREFIX = "rule-set:${PREFIX}system-"
+        private const val UNAVAILABLE = "rcode://server_failure"
         // A literal -! inside a list name (e.g. geolocation-!cn) is distinct from @!attr.
         private val geosite = Regex("geosite:[A-Za-z0-9_-]+(?:-![A-Za-z0-9_]+)?(?:@!?[A-Za-z0-9_-]+)?")
         // The parent cannot override cache/fallback flags here (read rejects those keys).
@@ -144,8 +147,14 @@ internal class XrayResolverRoutes private constructor(
                 timeouts.add(timeout)
                 skip.add(server["skipFallback"] == JsonPrimitive(true))
                 val target = server.string("tag")?.let(routes::remove) ?: return reject("servers[$index].tag")
-                val address = server.string("address")?.let(::endpoint) ?: return reject("servers[$index].address")
-                val upstream = address + "#" + try {
+                // Xray localhost calls the OS directly, outside the tag dispatcher. Only accept
+                // domain-scoped entries with a real fallback. Keep the saved profile safe even
+                // when used without the app. SERVFAIL advances the ordered resolver to the next slot.
+                val rawAddress = server.string("address")
+                val system = rawAddress.equals("localhost", ignoreCase = true) && "domains" in server &&
+                    org.mihomet.app.BuildConfig.XRAY_DNS_ORDER
+                val upstream = if (system) UNAVAILABLE else (rawAddress?.let(::endpoint)
+                    ?: return reject("servers[$index].address")) + "#" + try {
                     URI(null, null, null, target).rawFragment
                 } catch (_: URISyntaxException) {
                     return null
@@ -159,7 +168,8 @@ internal class XrayResolverRoutes private constructor(
                 }
                 val domains = server.array("domains")
                 if (domains.isEmpty()) return reject("servers[$index].domains")
-                val name = if (scope === model.routingScope) PREFIX + index else "${PREFIX}s${scope.index}-$index"
+                val suffix = if (scope === model.routingScope) "$index" else "s${scope.index}-$index"
+                val name = if (system) "${PREFIX}system-$suffix" else PREFIX + suffix
                 val payload = domains.mapIndexed { position, item ->
                     fun invalid(): Nothing? = reject("servers[$index].domains[$position]")
                     val value = (item as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return invalid()
@@ -174,6 +184,9 @@ internal class XrayResolverRoutes private constructor(
             val settings = if (scope === model.routingScope) emptyMap() else
                 scopedSettings(dns, model.routingScope?.item?.obj("dns") ?: return null, ::reject) ?: return null
             val result = XrayResolverRoutes(ruleCount, defaults, defaultIndex, timeouts, skip, policies, providers, settings)
+            if (result.usesSystemDns && (!result.ordered || skip.subList(defaultIndex, defaultIndex + defaults.size).all { it })) {
+                return reject("servers")
+            }
             return result.takeIf { it.ordered || (defaults.size == 1 && skip.none { it } && timeouts.all { it == 0L }) }
         }
 
@@ -208,6 +221,21 @@ internal class XrayResolverRoutes private constructor(
                 "tcp" -> value.takeIf { uri.rawPath.isEmpty() }
                 else -> null
             }
+        }
+
+        // Change only generated slots. Preserve policy order, fallback flags and per-server timeouts.
+        fun enableSystemDns(dns: MutableMap<String, Any>) {
+            fun policies(section: Map<*, *>): Map<*, *> {
+                val current = section["nameserver-policy"] as? Map<*, *> ?: return section
+                if ("xray-default-index" !in section) return section
+                val updated = current.mapValues { (key, value) ->
+                    if (key is String && key.startsWith(SYSTEM_PREFIX) && value == UNAVAILABLE) "system://" else value
+                }
+                return section.mapValues { (key, value) -> if (key == "nameserver-policy") updated else value }
+            }
+            policies(dns)["nameserver-policy"]?.let { dns["nameserver-policy"] = it }
+            val branches = dns["xray-scopes"] as? Map<*, *> ?: return
+            dns["xray-scopes"] = branches.mapValues { (_, value) -> if (value is Map<*, *>) policies(value) else value }
         }
 
         // A manual resolver supersedes both halves of a converted split DNS policy.
