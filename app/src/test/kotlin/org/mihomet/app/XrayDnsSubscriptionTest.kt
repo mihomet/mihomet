@@ -389,7 +389,13 @@ class XrayDnsSubscriptionTest {
             assertEquals("system://", slot(consent, fd))
         }
         assertFalse("system://" in ConfigGenerator.generateProbeConfig(convertedLocal.yaml, consent))
-        assertFalse("xray-scopes" in ConfigGenerator.generateRuntimeConfig(convertedLocal.yaml, consent.copy(customDns = "192.0.2.77")))
+        val manual = ConverterSupport.newYaml().load<Map<String, Any>>(
+            ConfigGenerator.generateRuntimeConfig(convertedLocal.yaml, consent.copy(customDns = "192.0.2.77"))
+        )
+        val manualDns = manual["dns"] as Map<*, *>
+        assertFalse("xray-scopes" in manualDns)
+        assertEquals(listOf("192.0.2.77"), manualDns["nameserver"])
+        assertEquals(setOf<Any?>(member), (manual["sub-rules"] as Map<*, *>).keys)
         val unsafe = alternateSource.replace("192.0.2.62", "localhost")
         assertEquals(3, XrayJsonConverter.convert("[${source(1)},$unsafe]").report!!.alternativeRules)
 
