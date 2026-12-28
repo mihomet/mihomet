@@ -59,6 +59,7 @@ class PanelExactExpectationsTest {
         }
         if (BuildConfig.REALITY_SPIDER_PATH) overlay("expectations-spider-path.json")
         if (BuildConfig.XRAY_ROUTING_IPS) overlay("expectations-routing-ips.json")
+        if (BuildConfig.LOCAL_AUTH) overlay("expectations-local-auth.json")
         assertEquals(JsonObject(reviewed), actual)
     }
 }
