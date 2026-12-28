@@ -51,6 +51,7 @@ class SettingsRepository(
         val AMOLED_BLACK = booleanPreferencesKey("amoled_black")
         val SELECTED_NODE_NAME = stringPreferencesKey("selected_node_name")
         val SHOW_SPEED_NOTIFICATION = booleanPreferencesKey("show_speed_notification")
+        val XRAY_SYSTEM_DNS = booleanPreferencesKey("allow_xray_system_dns")
         val CUSTOM_DNS = stringPreferencesKey("custom_dns")
         val CONTROLLER_SECRET = stringPreferencesKey("controller_secret")
         val TEST_URL = stringPreferencesKey("test_url")
@@ -124,6 +125,7 @@ class SettingsRepository(
                 darkTheme = preferences[PreferencesKeys.DARK_THEME] ?: true,
                 amoledBlack = preferences[PreferencesKeys.AMOLED_BLACK] ?: false,
                 showSpeedInNotification = preferences[PreferencesKeys.SHOW_SPEED_NOTIFICATION] ?: true,
+                allowXraySystemDns = preferences[PreferencesKeys.XRAY_SYSTEM_DNS] ?: false,
                 customDns = preferences[PreferencesKeys.CUSTOM_DNS] ?: "",
                 controllerSecret = resolveControllerSecret(preferences[PreferencesKeys.CONTROLLER_SECRET]),
                 testUrl = preferences[PreferencesKeys.TEST_URL]
@@ -425,6 +427,10 @@ class SettingsRepository(
 
     suspend fun updateTestTimeout(timeoutMs: Int) {
         context.dataStore.edit { it[PreferencesKeys.TEST_TIMEOUT_MS] = timeoutMs }
+    }
+
+    suspend fun updateXraySystemDns(enabled: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.XRAY_SYSTEM_DNS] = enabled }
     }
 
     suspend fun updateCustomDns(dns: String) {
