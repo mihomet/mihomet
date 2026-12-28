@@ -648,4 +648,7 @@
     <string name="profile_ports_apply">Apply ports to all profiles</string>
     <string name="profile_ports_saved">Ports saved. Reconnect to apply.</string>
     <string name="profile_ports_unavailable">Ports unchanged. Check that the local proxy is enabled with a password and the ports do not conflict.</string>
+    <string name="settings_xray_system_dns">System DNS for Xray</string>
+    <string name="settings_xray_system_dns_hint">Allow all Xray profiles with localhost to query Android DNS outside the tunnel. When off, the next profile resolvers are tried. A manual DNS override takes priority. Reconnect after changing this setting.</string>
+    <string name="conv_system_dns_consent">%1$s — localhost needs permission to use system DNS in advanced settings. By default the next profile resolvers are tried.</string>
 </resources>

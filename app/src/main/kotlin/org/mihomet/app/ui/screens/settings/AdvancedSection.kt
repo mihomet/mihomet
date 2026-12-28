@@ -180,6 +180,18 @@ internal fun AdvancedSection(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
+            if (org.mihomet.app.BuildConfig.XRAY_DNS_ORDER) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(stringResource(R.string.settings_xray_system_dns), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(stringResource(R.string.settings_xray_system_dns_hint), fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = settings.allowXraySystemDns, onCheckedChange = viewModel::updateXraySystemDns)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            }
+
             // IPv6
             Row(
                 modifier = Modifier.fillMaxWidth(),
