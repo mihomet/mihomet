@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mihomet/core
-          ref: 7868d4762b1c48942f372e1b8778edaf4810e494
+          ref: dd33d0145da0543d079622ef3cdd0354f7539082
           path: candidate-core
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -105,6 +105,8 @@ jobs:
                   core.wait(timeout=5)
                   server.shutdown()
           PYTHON
+      - name: Check authenticated loopback and per-session UDP
+        run: python3 scripts/ci/auth_loopback.py
       - name: Verify serial resolver traffic with four UDP upstreams
         run: python3 scripts/ci/dns_order_loopback.py
       - name: Verify live selector dispatch and reload
@@ -113,7 +115,7 @@ jobs:
         run: python3 scripts/ci/scope_dns_loopback.py
       - name: Check converter with native routing
         run: |
-          for feature in direct.xray-use-ip dns.xray-order dns.xray-scoped-hosts dns.xray-skip-fallback dns.xray-timeout-ms dns.xray-scopes routing.xray-ips routing.xray-scopes ws.xray-heartbeat tcp.xray-keep-alive tls.xray-fragment vless.xray-mux reality.spider-path; do
+          for feature in direct.xray-use-ip dns.xray-order dns.xray-scoped-hosts dns.xray-skip-fallback dns.xray-timeout-ms dns.xray-scopes routing.xray-ips routing.xray-scopes local.auth-associate ws.xray-heartbeat tcp.xray-keep-alive tls.xray-fragment vless.xray-mux reality.spider-path; do
             printf '\ncapability.mihomet.%s=1\n' "$feature" >> gradle/mihomo-core.properties
           done
           MIHOMET_TEST_CORE="$PWD/interop-mihomo/route-core" ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:detekt --continue
