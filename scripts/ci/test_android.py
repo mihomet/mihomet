@@ -145,7 +145,7 @@ class AndroidReaderTest(unittest.TestCase):
         optional_features = {
             'mihomet.dns.xray-capture', 'mihomet.dns.xray-non-ip-query',
             'mihomet.routing.xray-bittorrent',
-            'mihomet.local.xray-sniff',
+            'mihomet.local.xray-sniff', 'mihomet.local.split-ports',
             'mihomet.dns.xray-timeout-ms',
             'mihomet.dns.xray-skip-fallback',
             'mihomet.direct.xray-use-ip', 'mihomet.dns.xray-order', 'mihomet.dns.xray-scoped-hosts', 'mihomet.dns.xray-scopes', 'mihomet.routing.xray-ips', 'mihomet.routing.xray-scopes', 'mihomet.local.auth-associate', 'mihomet.ws.xray-heartbeat', 'mihomet.tcp.xray-keep-alive', 'mihomet.tls.xray-fragment',

@@ -644,4 +644,8 @@
     <string name="settings_port_http_hint">Leave blank to share the SOCKS5 port.</string>
     <string name="local_split_description">Loopback only. SOCKS5 %1$d, HTTP %2$d. Reconnect after changes. Turning this off deletes the password. UDP requires clients to declare a source port.</string>
     <string name="local_split_login">SOCKS5  %1$s:%2$d\nHTTP  %1$s:%3$d\nLogin  %4$s\nPassword  %5$s</string>
+    <string name="profile_ports_offer">All configurations use SOCKS5 %1$d and HTTP %2$d. If the password-protected local proxy is enabled, you can replace its ports for all profiles. Password and sniffing settings stay unchanged.</string>
+    <string name="profile_ports_apply">Apply ports to all profiles</string>
+    <string name="profile_ports_saved">Ports saved. Reconnect to apply.</string>
+    <string name="profile_ports_unavailable">Ports unchanged. Check that the local proxy is enabled with a password and the ports do not conflict.</string>
 </resources>

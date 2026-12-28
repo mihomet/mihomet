@@ -14,6 +14,16 @@ import org.mihomet.app.ui.screens.profiles.buildConversionDiagnosticText
 import org.mihomet.app.ui.screens.profiles.buildConversionFailureDiagnostic
 
 class ConversionDiagnosticTest {
+    @Test fun suggestedLocalPortsNeverEnterSharedDiagnostics() {
+        val diagnostic = ConversionDiagnostic(localPorts = LocalProxyPorts(39081, 39082))
+        val text = buildConversionDiagnosticText(diagnostic, "test", emptyList())
+        for (port in listOf("39081", "39082")) {
+            assertFalse(port in text)
+            assertFalse(port in diagnostic.toString())
+            assertFalse(port in diagnostic.localPorts.toString())
+        }
+    }
+
     @Test fun `partial report exports counts schema paths and issue codes`() {
         val report = ConversionReport(format = "xray", sourceNodes = 3, importedNodes = 2,
             alternativeRules = 7,

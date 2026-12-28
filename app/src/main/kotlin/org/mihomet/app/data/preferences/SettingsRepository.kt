@@ -539,6 +539,25 @@ class SettingsRepository(
         }
     }
 
+    // Called only by the explicit confirmation in the live conversion sheet.
+    // Recheck authentication and conflicts in the same transaction as the write.
+    internal suspend fun applyLocalPorts(ports: org.mihomet.app.core.config.LocalProxyPorts) {
+        check(org.mihomet.app.BuildConfig.LOCAL_SPLIT && org.mihomet.app.BuildConfig.LOCAL_AUTH)
+        context.dataStore.edit { prefs ->
+            check(prefs[PreferencesKeys.VPN_HTTP_PROXY] != true)
+            check(prefs[PreferencesKeys.LOCAL_PROXY]?.let(::readProxyLogin) != null)
+            val proposed = AppSettings(
+                mixedPort = ports.socks, localHttpPort = ports.http,
+                dnsPort = prefs[PreferencesKeys.DNS_PORT] ?: CoreConstants.DEFAULT_DNS_PORT,
+                tproxyPort = prefs[PreferencesKeys.TPROXY_PORT] ?: CoreConstants.DEFAULT_TPROXY_PORT,
+                controllerPort = prefs[PreferencesKeys.CONTROLLER_PORT] ?: CoreConstants.DEFAULT_CONTROLLER_PORT
+            )
+            check(!proposed.isLocalPortInvalid())
+            prefs[PreferencesKeys.MIXED_PORT] = ports.socks
+            prefs[PreferencesKeys.LOCAL_HTTP_PORT] = ports.http
+        }
+    }
+
     suspend fun updateLocalProxySniff(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[PreferencesKeys.LOCAL_SNIFF] = enabled && prefs[PreferencesKeys.LOCAL_PROXY] != null
