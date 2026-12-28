@@ -62,3 +62,20 @@ internal class XrayInboundRoutes(config: JsonObject, nativeBitTorrent: Boolean) 
         return "IN-TYPE," + listOf("SOCKS", "HTTP", "HTTPS").filter(types::contains).joinToString("/")
     }
 }
+
+// Only offer the app-owned equivalent for explicit loopback listeners. This never
+// authorizes opening ports or trusting any credentials supplied by the profile.
+internal fun isLocalProxySet(config: JsonObject): Boolean = config.array("inbounds").all { value ->
+    val inbound = value as? JsonObject ?: return@all false
+    val settings = inbound["settings"] as? JsonObject ?: return@all false
+    inbound.text("listen") == org.mihomet.app.core.CoreConstants.LOOPBACK_IPV4 &&
+        inbound.keys.all { it in setOf("listen", "port", "tag", "protocol", "settings", "sniffing") } &&
+        when (inbound.text("protocol")) {
+            "socks" -> settings.keys.all { it == "auth" || it == "udp" } &&
+                (settings["auth"] ?: JsonPrimitive("noauth")) == JsonPrimitive("noauth") &&
+                settings["udp"] == JsonPrimitive(true)
+            "http" -> settings.keys.all { it == "allowTransparent" } &&
+                (settings["allowTransparent"] ?: JsonPrimitive(false)) == JsonPrimitive(false)
+            else -> false
+        }
+}
