@@ -110,7 +110,9 @@ jobs:
           python3 scripts/ci/auth_loopback.py
           SPLIT_LOCAL=1 python3 scripts/ci/auth_loopback.py
       - name: Check scope-bound authenticated sniffing
-        run: python3 scripts/ci/sniffcheck.py
+        run: |
+          python3 scripts/ci/sniffcheck.py
+          SPLIT_LOCAL=1 python3 scripts/ci/sniffcheck.py
       - name: Verify serial resolver traffic with four UDP upstreams
         run: python3 scripts/ci/dns_order_loopback.py
       - name: Verify live selector dispatch and reload

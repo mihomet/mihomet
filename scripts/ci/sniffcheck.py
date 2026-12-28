@@ -32,11 +32,16 @@ with tempfile.TemporaryDirectory() as d,bound() as target,socket.socket() as alt
  target.listen()
  alternate.bind(('127.0.0.2',port(target)))
  alternate.listen()
- with bound() as a,bound() as b:proxy=port(a);api=port(b)
+ with bound() as a,bound() as b,bound() as h:
+  proxy=port(a);api=port(b)
+  http_port=port(h) if os.getenv('SPLIT_LOCAL') else proxy
  secret=secrets.token_hex(16)
  policy={'listener':'auth','default':dict(socks='route',http='replace'),'branches':{'other':dict(socks='replace',http='route')}}
  cfg=dict(listeners=[dict(name='auth',type='mixed',listen=host,port=proxy,udp=False,users=[dict(username='usr',password=password)],**{'auth-associate':True})],rules=['XRAY-SCOPE,choice,REJECT','DOMAIN,local.test,DIRECT','MATCH,REJECT'],hosts={'local.test':'127.0.0.2'},sniffer={'enable':True,'sniff':{'TLS':{'ports':[443]}},'xray-local':policy})
  cfg.update({'external-controller':f'{host}:{api}','secret':secret,'required-capabilities':[dict(id='mihomet.local.xray-sniff',revision=1)],'proxies':[dict(name='other',type='direct')],'proxy-groups':[dict(name='choice',type='select',proxies=['DIRECT','other'])],'sub-rules':{'other':['DOMAIN,local.test,DIRECT','MATCH,REJECT','MATCH,other']}})
+ if http_port!=proxy:
+  cfg['listeners'][0]['auth-http-port']=http_port
+  cfg['required-capabilities'].extend(dict(id='mihomet.local.'+name,revision=1) for name in ['auth-associate','split-ports'])
  f=pathlib.Path(d)/'config.yaml'
  binary=os.environ.get('AUTH_CORE','interop-mihomo/route-core')
  for bad in [dict(listener='missing'),dict(branches={}),dict(default=dict(http='replace',socks='invalid')),dict(branches={'unknown':policy['default']})]:
@@ -58,7 +63,7 @@ with tempfile.TemporaryDirectory() as d,bound() as target,socket.socket() as alt
    assert apiConn.getresponse().status==204
    apiConn.close()
    for socks in (True,False):
-    with (login(password) if socks else socket.create_connection((host,proxy),2)) as s:
+    with (login(password) if socks else socket.create_connection((host,http_port),2)) as s:
      if socks:
       s.sendall(b'\x05\x01\x00'+addr(port(target)))
       assert expect(s,10)[1]==0
