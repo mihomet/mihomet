@@ -292,6 +292,7 @@ object ConfigGenerator {
                 "port" to port, "udp" to false, "auth-associate" to true,
                 "users" to listOf(mapOf("username" to login.username, "password" to login.password))
             )
+            if (org.mihomet.app.BuildConfig.LOCAL_DNS && settings.allowLocalDns) listener["allow-original-dns"] = true
             settings.localHttpPort?.let { listener["auth-http-port"] = it.toString() }
             configMap["listeners"] = (configMap["listeners"] as? List<*>).orEmpty() + listOf(listener)
         }
