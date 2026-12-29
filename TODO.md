@@ -112,8 +112,7 @@ cross-core equivalence is not assumed; broader sing-box expansion is deferred.
 - [x] **P0.2** Core updater: only `mihomet/core` releases, RSA-4096 signed `manifest.json`
   (signature → sha256 → size → `mihomo -v` from the *new* binary) → backup + atomic install + rollback;
   fail-closed without manifest/signature. Signing key: `/mnt/Data/mihomet-keys/`, helper
-  `scripts/sign-core-manifest.sh`. **Follow-up: mihomet/core releases must start shipping the signed
-  manifest.json — until then the runtime updater refuses all updates (by design).**
+  `scripts/sign-core-manifest.sh`. **Follow-up complete:** [core-v1.19.36-mihomet.1](https://github.com/mihomet/core/releases/tag/core-v1.19.36-mihomet.1) ships both `manifest.json` and `manifest.json.sig`; runtime updates still fail closed when either is missing or invalid. Installed APKs must trust the active manifest signing key.
 - [x] **P1.1** ConfigGenerator profile-key whitelist (`listeners`, `tunnels`, `external-ui`, `geox-url`,
   `interface-name`, … dropped with warnings) + hostile-profile strict test.
 - [x] **P1.2** Probe core: per-run random secret + ephemeral port + client closed.

@@ -1,23 +1,23 @@
 # Mihomet: your first connection
 
-[Русский](quick-start.ru.md) · [Download APK 1.3.10](https://github.com/mihomet/mihomet/releases/tag/v1.3.10) · [Project updates](https://t.me/Mihomet_VPN)
+[Русский](quick-start.ru.md) · [Download latest stable APK](https://github.com/mihomet/mihomet/releases/latest) · [Project updates](https://t.me/Mihomet_VPN)
 
-Checked against the published stable release **1.3.10 on December 11, 2026**. This guide describes that APK. Changes in `main` and test builds do not automatically reach your installed version.
+**Current stable release: 1.4.0.** [Download the latest stable APK](https://github.com/mihomet/mihomet/releases/latest). This guide was checked against **1.3.10 on December 11, 2026**; version-specific screenshots and behavior below describe that historical build. Check the current release notes for differences. Changes in `main` and test builds do not automatically reach your installed version.
 
 Mihomet is an Android client for Mihomo with subscription conversion. **Bring your own subscription or configuration**: servers are not included. Android 8.0 or newer is required. Normal VPN mode does not need root.
 
 ## 1. Install the APK
 
-1. Open the [website downloads](https://mihomet.github.io/mihomet/en/#downloads) or the official [1.3.10 release](https://github.com/mihomet/mihomet/releases/tag/v1.3.10).
+1. Open the [website downloads](https://mihomet.cmd.page/en/#downloads) or the official [latest stable release](https://github.com/mihomet/mihomet/releases/latest). The [1.3.10 release](https://github.com/mihomet/mihomet/releases/tag/v1.3.10) is retained only for reproducing this dated guide.
 2. Choose an APK for your device architecture:
-    - **ARM64 / `arm64-v8a`** — most modern phones, 30.1 MB;
-    - **ARMv7 / `armeabi-v7a`** — older 32-bit devices, 30.4 MB;
-    - **`x86_64`** — emulators and Intel devices, 31.7 MB. No 32-bit x86 APK is published.
+    - **ARM64 / `arm64-v8a`** — most modern phones;
+    - **ARMv7 / `armeabi-v7a`** — older 32-bit devices;
+    - **`x86_64`** — emulators and Intel devices. No 32-bit x86 APK is published.
 3. Open the downloaded file. If Android asks, allow installation for the browser or file manager opening the APK. You can revoke that permission after installation.
 
 Install updates over your existing app. **Do not uninstall the app or delete its data to work around a signature error.** Check the APK source and installed build type first: debug builds and official releases may use different certificates.
 
-Each APK’s SHA-256 is available from the [official release API](https://api.github.com/repos/mihomet/mihomet/releases/tags/v1.3.10) in the file’s `digest` field under `assets`. A checksum confirms file equality, not the absence of vulnerabilities. The project is experimental and AI-generated, without an independent security audit. Read the [threat model](../README.md#-trust--threat-model-read-before-installing); use a separate device/profile and a test subscription to try it.
+Each APK’s SHA-256 is available from the [latest stable release API](https://api.github.com/repos/mihomet/mihomet/releases/latest) (for other versions, use the matching GitHub release) in the file’s `digest` field under `assets`. A checksum confirms file equality, not the absence of vulnerabilities. The project is experimental and AI-generated, without an independent security audit. Read the [threat model](../README.md#-trust--threat-model-read-before-installing); use a separate device/profile and a test subscription to try it.
 
 ## 2. Import your subscription
 

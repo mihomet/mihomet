@@ -187,7 +187,7 @@ The GitHub release workflows keep the keystore in the `KEYSTORE_BASE64` reposito
 
 ## 🛡 Trust & threat model (read before installing)
 
-- The project's code is **entirely AI-generated** (ZCode/GLM, Antigravity/Gemini) under the direction of a single maintainer who did not write it by hand and **does not vouch for its security**.
+- The project's code is **entirely AI-generated** (including ZCode/GLM, Antigravity/Gemini and OpenAI Codex) under the direction of a single maintainer who did not write it by hand and **does not vouch for its security**.
 - **No independent external security audit with a named auditor has been completed.** The
   internal security review of 2026-10-31 (24 findings, all closed) is a self-report.
 - Automated verification covers host checks and API 26/API 35 emulators. Physical
@@ -195,7 +195,7 @@ The GitHub release workflows keep the keystore in the `KEYSTORE_BASE64` reposito
   November 30, 2026; this does not establish full VPN roaming or root/TProxy
   traffic coverage across devices.
 - **Do not use it on your primary phone** for banking or work data. Use a separate profile/device, a throwaway subscription, and avoid the root mode.
-- Verify APKs against the [file SHA-256 values](https://api.github.com/repos/mihomet/mihomet/releases/tags/v1.3.10) from GitHub Release assets and the project signing-certificate fingerprint `b85405a2fae2ef6df0ce370f8a89d6d68e1216380f919def5b32e060ae3110f4`.
+- Verify APKs against the file SHA-256 values in the [matching GitHub release](https://github.com/mihomet/mihomet/releases) (the [latest stable release API](https://api.github.com/repos/mihomet/mihomet/releases/latest) exposes asset digests) and the project signing-certificate fingerprint `b85405a2fae2ef6df0ce370f8a89d6d68e1216380f919def5b32e060ae3110f4`.
 - An `x-hwid` device header (a stable device identifier) is sent by default — if you distrust your panel, disable it in Settings → Subscriptions.
 
 ## ⚖️ License
