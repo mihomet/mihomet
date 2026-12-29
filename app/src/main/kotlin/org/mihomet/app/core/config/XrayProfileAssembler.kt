@@ -15,6 +15,7 @@ internal object XrayProfileAssembler {
         val nodes = model.nodes
         val groups = model.groups
         val issues = model.issues.toMutableList()
+        val settings = mutableListOf<ConversionIssue>()
         var importedRules = 0
         var unmerged = model.alternativeRules
 
@@ -31,6 +32,7 @@ internal object XrayProfileAssembler {
                 sourceRules = model.sourceRules,
                 importedRules = importedRules,
                 issues = issues.distinct(),
+                settings = settings.distinct(),
                 alternativeRules = unmerged
             )
             val warnings = report.issues.map { ConversionWarning.XrayLoss(it) }.toMutableList<ConversionWarning>()
@@ -120,6 +122,15 @@ internal object XrayProfileAssembler {
                             nodes[name] = linkedMapOf("name" to name, "type" to "direct", "xray-use-ip" to true)
                             issues.remove(ConversionIssue(ConversionIssueCode.DIRECT_DNS_APPROXIMATION, scope.pendingUseIp.getValue(tag)))
                         }
+                        for ((tag, adapter) in shared) {
+                            if (nodes[adapter]?.get("xray-local-skip") == true && sourceRules.any {
+                                    val rule = it as? JsonObject
+                                    rule?.text("outboundTag") == tag && rule.text("port") != "53"
+                                }) {
+                                issue(ConversionIssueCode.DNS_RESOLVER_SUBSTITUTED,
+                                    "configs[${scope.index}].outbounds[${scope.dnsOutbounds.getValue(tag)}].settings.nonIPQuery")
+                            }
+                        }
                         if (child != null) branchDns[member] = child
                         branches[member] = branch
                         unmerged -= sourceRules.size
@@ -160,10 +171,20 @@ internal object XrayProfileAssembler {
                     if (balancer != null) throw NativeMappingRejected(path)
                     val name = dnsTargets.getOrPut(outbound) {
                         val policy = dnsPolicy(scope, dnsIndex)
-                        issue(if (policy.mode == null) ConversionIssueCode.DNS_RESOLVER_SUBSTITUTED
-                            else ConversionIssueCode.DNS_POLICY_REQUIRED, policy.path)
+                        val localSkip = org.mihomet.app.BuildConfig.LOCAL_DNS && org.mihomet.app.BuildConfig.LOCAL_AUTH &&
+                            policy.skip &&
+                            scope.item.array("inbounds").isNotEmpty() && isLocalProxySet(scope.item) &&
+                            sourceRules.filterIsInstance<JsonObject>().all {
+                                it.text("outboundTag") != outbound || it.text("port") == "53"
+                            }
+                        when {
+                            localSkip -> settings.add(ConversionIssue(ConversionIssueCode.LOCAL_DNS_CONSENT, policy.path))
+                            policy.mode == null -> issue(ConversionIssueCode.DNS_RESOLVER_SUBSTITUTED, policy.path)
+                            else -> issue(ConversionIssueCode.DNS_POLICY_REQUIRED, policy.path)
+                        }
                         model.nameAllocator.allocate("DNS").also {
                             val proxy = linkedMapOf<String, Any>("name" to it, "type" to "dns")
+                            if (localSkip) proxy["xray-local-skip"] = true
                             if (policy.mode != null) proxy[DnsNonIpPolicy.KEY] = policy.mode
                             nodes[it] = proxy
                         }
@@ -243,13 +264,20 @@ internal object XrayProfileAssembler {
         if (org.mihomet.app.BuildConfig.LOCAL_SNIFF && org.mihomet.app.BuildConfig.LOCAL_AUTH) {
             XrayLocalSniff.profile(routingScope, model.scopes, branches.keys)?.let { output[XrayLocalSniff.KEY] = it }
         }
+        if (XrayLocalSniff.KEY in output && org.mihomet.app.BuildConfig.LOCAL_SPLIT &&
+            LocalProxyPorts.common(model.scopes.map { it.item }) != null
+        ) {
+            val managed = issues.filter { it.code == ConversionIssueCode.LOCAL_PROXY_OVERRIDE }
+            settings.addAll(managed)
+            issues.removeAll(managed.toSet())
+        }
         if (branches.isNotEmpty()) {
             output["sub-rules"] = branches
             output["rules"] = listOf("XRAY-SCOPE,$mainName,REJECT") + rules
         }
         resolvers?.emit(output, branchDns)
         if (resolvers?.usesSystemDns == true || branchDns.values.any { it.usesSystemDns }) {
-            issue(ConversionIssueCode.SYSTEM_DNS_CONSENT, "dns.servers")
+            settings.add(ConversionIssue(ConversionIssueCode.SYSTEM_DNS_CONSENT, "dns.servers"))
         }
         if (hosts.isNotEmpty() || ipv4Only) {
             val dns = (output["dns"] as? Map<*, *>).orEmpty().toMutableMap()
@@ -274,7 +302,7 @@ internal object XrayProfileAssembler {
         return result(yaml)
     }
 
-    private data class DnsPolicy(val path: String, val mode: String? = null)
+    private data class DnsPolicy(val path: String, val mode: String? = null, val skip: Boolean = false)
 
     // A shared skip adapter keeps the primary substitution warning. Never alias a
     // rewrite, a conditional policy or a device-wide capture into a branch.
@@ -335,6 +363,6 @@ internal object XrayProfileAssembler {
             JsonPrimitive("drop") -> "drop"
             else -> "reject" // Empty string or blockTypes: [] also means REFUSED, not NOERROR.
         }
-        return DnsPolicy("$path.settings.$field", policy)
+        return DnsPolicy("$path.settings.$field", policy, skip = mode == JsonPrimitive("skip"))
     }
 }

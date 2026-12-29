@@ -854,6 +854,17 @@ private fun LocalProxySettings(settings: org.mihomet.app.data.preferences.AppSet
             onCheckedChange = viewModel::updateLocalProxySniff
         )
     }
+    if (org.mihomet.app.BuildConfig.LOCAL_DNS) {
+        ExpressiveSwitchRow(
+            icon = Icons.Default.Router,
+            iconBg = AccentGreen.copy(alpha = 0.16f),
+            iconTint = accentContentColor(AccentGreen, AccentGreenDeep),
+            title = stringResource(R.string.settings_local_dns),
+            subtitle = stringResource(R.string.settings_local_dns_hint),
+            checked = settings.allowLocalDns,
+            onCheckedChange = viewModel::updateLocalDns
+        )
+    }
     TextButton(onClick = { reveal = true }) { Text(stringResource(R.string.local_proxy_show)) }
     if (reveal) {
         AlertDialog(

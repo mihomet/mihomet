@@ -376,7 +376,7 @@ class XrayDnsSubscriptionTest {
         val convertedLocal = XrayJsonConverter.convert("[${source(1)},$local]")
         val localReport = requireNotNull(convertedLocal.report)
         assertEquals(0, localReport.alternativeRules)
-        assertEquals(listOf("dns.servers"), localReport.issues.filter { it.code.name == "SYSTEM_DNS_CONSENT" }.map { it.path })
+        assertEquals(listOf("dns.servers"), localReport.settings.filter { it.code.name == "SYSTEM_DNS_CONSENT" }.map { it.path })
         val consent = AppSettings(allowXraySystemDns = true)
         fun slot(settings: AppSettings, fd: Int?): Any? {
             val yaml = ConfigGenerator.generateRuntimeConfig(convertedLocal.yaml, settings, fd)

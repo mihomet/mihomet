@@ -13,7 +13,7 @@ import java.io.StringReader
 /** Storage is offline: retain requested semantics; executable admission happens on every use. */
 internal object CoreRequirements {
     private val critical = setOf("required-capabilities", "xray-observatories")
-    private val featureKeys = setOf("xray-local", "auth-associate", "auth-http-port", "xray-timeout-ms", "xray-skip-fallback", "xray-ipv4-only", "xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive", "xray-heartbeat")
+    private val featureKeys = setOf("xray-local", "auth-associate", "auth-http-port", "allow-original-dns", "xray-local-skip", "xray-timeout-ms", "xray-skip-fallback", "xray-ipv4-only", "xray-scopes", "xray-use-ip", "xray-default-index", "required-capabilities", "xray-observatories", "least-load", "mldsa65-verify", "spider-path", "xray-mux", "xray-fragment", "xray-keep-alive", "xray-heartbeat")
 
     private fun isFeatureKey(key: String?) = key in featureKeys || DnsNonIpPolicy.matches(key) || DnsNonIpPolicy.matchesCapture(key)
 
@@ -186,6 +186,7 @@ internal object CoreRequirements {
         }
         for (listener in (root["listeners"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()) {
             if (listener["auth-associate"] == true) feature(CoreCapabilities.LOCAL_AUTH)
+            if (listener["allow-original-dns"] == true) feature(CoreCapabilities.LOCAL_DNS)
             if ("auth-http-port" in listener) feature(CoreCapabilities.LOCAL_SPLIT)
         }
         if ((root["sniffer"] as? Map<*, *>)?.containsKey("xray-local") == true) feature(CoreCapabilities.LOCAL_SNIFF)

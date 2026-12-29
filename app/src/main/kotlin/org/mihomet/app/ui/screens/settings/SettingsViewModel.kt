@@ -239,6 +239,10 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.updateXraySystemDns(enabled) }
     }
 
+    fun updateLocalDns(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.updateLocalDns(enabled) }
+    }
+
     fun updateCustomDns(dns: String) {
         viewModelScope.launch {
             settingsRepository.updateCustomDns(dns)

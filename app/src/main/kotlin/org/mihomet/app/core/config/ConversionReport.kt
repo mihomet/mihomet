@@ -10,7 +10,7 @@ enum class ConversionIssueCode {
     UNRESOLVED_REFERENCE, REFERENCE_CYCLE, BALANCER_APPROXIMATION, MUX_UNSUPPORTED,
     ALTERNATIVE_RULES_NOT_MERGED, NATIVE_CONTRACT_REJECTED, BLOCKED_RULE, DNS_RESOLVER_SUBSTITUTED,
     DNS_POLICY_REQUIRED, DNS_ROUTING_APPROXIMATION,
-    DIRECT_DNS_APPROXIMATION, ROUTING_IP_APPROXIMATION, LOCAL_PROXY_OVERRIDE, SYSTEM_DNS_CONSENT
+    DIRECT_DNS_APPROXIMATION, ROUTING_IP_APPROXIMATION, LOCAL_PROXY_OVERRIDE, SYSTEM_DNS_CONSENT, LOCAL_DNS_CONSENT
 }
 
 /** Paths are generated schema paths, never source values, credentials or parser excerpts. */
@@ -26,7 +26,10 @@ data class ConversionReport(
     val sourceRules: Int = 0,
     val importedRules: Int = 0,
     val issues: List<ConversionIssue> = emptyList(),
-    val alternativeRules: Int = 0
+    val alternativeRules: Int = 0,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val settings: List<ConversionIssue> = emptyList()
 ) {
     val skippedNodes: Int get() = (sourceNodes - importedNodes - duplicateNodes).coerceAtLeast(0)
     val skippedRules: Int get() = (sourceRules - importedRules).coerceAtLeast(0)
