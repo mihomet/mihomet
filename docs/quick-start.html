@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#101113">
   <title>Первое подключение — Mihomet</title>
-  <meta name="description" content="Установка APK Mihomet 1.3.10, импорт подписки, отчёт и проверка первого подключения без root.">
+  <meta name="description" content="Установка актуального APK Mihomet, импорт подписки, отчёт и проверка первого подключения без root.">
   <link rel="canonical" href="https://mihomet.cmd.page/quick-start.html">
   <link rel="alternate" hreflang="ru" href="https://mihomet.cmd.page/quick-start.html">
   <link rel="alternate" hreflang="en" href="https://mihomet.cmd.page/en/quick-start.html">
@@ -19,24 +19,24 @@
   <header><a class="brand" href="./" translate="no" aria-label="Mihomet — Главная"><img src="site-assets/logo.png" alt="" width="44" height="44">Mihomet</a><nav aria-label="Меню инструкции"><a href="./">Главная</a><a class="language" href="en/quick-start.html" lang="en" hreflang="en">English</a></nav></header>
   <main class="guide" id="main" tabindex="-1">
     <h1>Mihomet: первое подключение</h1>
-<p><a href="en/quick-start.html">English</a> · <a href="https://github.com/mihomet/mihomet/releases/tag/v1.3.10">Скачать APK 1.3.10</a> · <a href="https://t.me/Mihomet_VPN">Новости проекта</a></p>
-<p>Проверено по опубликованному стабильному релизу <strong>1.3.10, 11 декабря 2026 года</strong>. Инструкция описывает этот APK; изменения в <code>main</code> и тестовые сборки не входят в установленную версию автоматически.</p>
+<p><a href="en/quick-start.html">English</a> · <a href="https://github.com/mihomet/mihomet/releases/latest">Скачать актуальный стабильный APK</a> · <a href="https://t.me/Mihomet_VPN">Новости проекта</a></p>
+<p><strong>Актуальная стабильная версия: 1.4.0.</strong> <a href="https://github.com/mihomet/mihomet/releases/latest">Скачайте последнюю стабильную сборку</a>. Инструкция проверена по релизу <strong>1.3.10, 11 декабря 2026 года</strong>; конкретные экраны и поведение ниже относятся к этой исторической версии. Различия см. в описании актуального релиза. Изменения в <code>main</code> и тестовые сборки не входят в установленную версию автоматически.</p>
 <p>Mihomet — Android-клиент для Mihomo с конвертером подписок. Нужна <strong>своя подписка или конфигурация</strong>: серверов в комплекте нет. Требуется Android 8.0 или новее. Для обычного VPN-режима root не нужен.</p>
 
     <nav class="guide-nav" aria-label="Шаги инструкции"><a href="#install">Установка</a><a href="#import">Импорт</a><a href="#connect">Подключение</a><a href="#troubleshooting">Проблемы</a><a href="#feedback">Отзыв</a></nav>
     <section aria-labelledby="install" class="section"><h2 id="install">1. Установите APK</h2>
 <ol>
-<li>Откройте <a href="./#downloads">загрузки на сайте</a> или официальный <a href="https://github.com/mihomet/mihomet/releases/tag/v1.3.10">релиз 1.3.10</a>.</li>
+<li>Откройте <a href="./#downloads">загрузки на сайте</a> или официальный <a href="https://github.com/mihomet/mihomet/releases/latest">последний стабильный релиз</a>. <a href="https://github.com/mihomet/mihomet/releases/tag/v1.3.10">Релиз 1.3.10</a> оставлен только для воспроизведения этой датированной инструкции.</li>
 <li>Выберите APK для архитектуры устройства:<ul>
-<li><strong>ARM64 / <code>arm64-v8a</code></strong> — большинство современных телефонов, 30,1 МБ;</li>
-<li><strong>ARMv7 / <code>armeabi-v7a</code></strong> — старые 32-битные устройства, 30,4 МБ;</li>
-<li><strong><code>x86_64</code></strong> — эмуляторы и устройства Intel, 31,7 МБ. 32-битный x86 APK не выпускается.</li>
+<li><strong>ARM64 / <code>arm64-v8a</code></strong> — большинство современных телефонов;</li>
+<li><strong>ARMv7 / <code>armeabi-v7a</code></strong> — старые 32-битные устройства;</li>
+<li><strong><code>x86_64</code></strong> — эмуляторы и устройства Intel. 32-битный x86 APK не выпускается.</li>
 </ul>
 </li>
 <li>Откройте скачанный файл. Если Android спросит, разрешите установку для браузера или файлового менеджера, из которого открыт APK. После установки это разрешение можно отключить.</li>
 </ol>
 <p>При обновлении устанавливайте поверх существующего приложения. <strong>Не удаляйте приложение и данные ради ошибки подписи.</strong> Сначала проверьте источник APK и тип установленной сборки: debug и официальный release могут иметь разные сертификаты.</p>
-<p>SHA-256 каждого APK доступен в <a href="https://api.github.com/repos/mihomet/mihomet/releases/tags/v1.3.10">официальном API релиза</a> — поле <code>digest</code> у нужного файла в <code>assets</code>. Контрольная сумма подтверждает совпадение файла, а не отсутствие уязвимостей. Проект экспериментальный, код сгенерирован ИИ, независимого аудита не было. Прочитайте <a href="https://github.com/mihomet/mihomet/blob/v1.3.10/README.ru.md#-trust--threat-model-прочти-перед-установкой">модель угроз</a>; для проверки используйте отдельное устройство/профиль и тестовую подписку.</p>
+<p>SHA-256 каждого APK доступен в <a href="https://api.github.com/repos/mihomet/mihomet/releases/latest">API актуального стабильного релиза</a> (для других версий используйте соответствующий релиз GitHub) — поле <code>digest</code> у нужного файла в <code>assets</code>. Контрольная сумма подтверждает совпадение файла, а не отсутствие уязвимостей. Проект экспериментальный, код сгенерирован ИИ, независимого аудита не было. Прочитайте <a href="https://github.com/mihomet/mihomet/blob/main/README.ru.md#-trust--threat-model-прочти-перед-установкой">модель угроз</a>; для проверки используйте отдельное устройство/профиль и тестовую подписку.</p>
 </section><section aria-labelledby="import" class="section"><h2 id="import">2. Импортируйте свою подписку</h2>
 <ol>
 <li>Скопируйте <strong>URL подписки</strong>, выданный вашим сервисом. Это не адрес страницы личного кабинета. Ссылка может давать доступ к подписке — публично её не отправляйте.</li>
