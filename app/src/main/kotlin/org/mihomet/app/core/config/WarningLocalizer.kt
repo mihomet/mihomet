@@ -23,6 +23,7 @@ object WarningLocalizer {
     fun resolve(warning: ConversionWarning): Pair<Int, List<String?>> = when (warning) {
         is ConversionWarning.ConversionLoss -> resolve(ConversionWarning.XrayLoss(warning.issue))
         is ConversionWarning.XrayLoss -> when (warning.issue.code) {
+            ConversionIssueCode.LOCAL_DNS_CONSENT -> R.string.report_local_dns
             ConversionIssueCode.SYSTEM_DNS_CONSENT -> R.string.conv_system_dns_consent
             ConversionIssueCode.LOCAL_PROXY_OVERRIDE -> R.string.conv_local_proxy_override
             ConversionIssueCode.INVALID_NODE -> R.string.conv_xray_invalid_node

@@ -651,4 +651,9 @@
     <string name="settings_xray_system_dns">System DNS for Xray</string>
     <string name="settings_xray_system_dns_hint">Allow all Xray profiles with localhost to query Android DNS outside the tunnel. When off, the next profile resolvers are tried. A manual DNS override takes priority. Reconnect after changing this setting.</string>
     <string name="conv_system_dns_consent">%1$s — localhost needs permission to use system DNS in advanced settings. By default the next profile resolvers are tried.</string>
+    <string name="settings_local_dns">Original DNS for local proxies</string>
+    <string name="settings_local_dns_hint">For Xray skip rules, send queries other than A and AAAA directly to public DNS on port 53. This may expose names to the network. Authenticated clients only. Reconnect after changing.</string>
+    <string name="report_settings">Controlled in settings</string>
+    <string name="report_local_dns">Original DNS for local proxies is available for skip. The app resolver remains the default and is always used for TUN, TProxy, private addresses and other ports. Answers can differ.</string>
+    <string name="report_local_proxy">HTTP and SOCKS5 are off by default and require login and password. Ports and sniffing are configured separately. UDP requires the client to specify its port.</string>
 </resources>

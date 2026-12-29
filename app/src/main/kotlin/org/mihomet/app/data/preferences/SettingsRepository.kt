@@ -52,6 +52,7 @@ class SettingsRepository(
         val SELECTED_NODE_NAME = stringPreferencesKey("selected_node_name")
         val SHOW_SPEED_NOTIFICATION = booleanPreferencesKey("show_speed_notification")
         val XRAY_SYSTEM_DNS = booleanPreferencesKey("allow_xray_system_dns")
+        val LOCAL_DNS = booleanPreferencesKey("allow_local_dns")
         val CUSTOM_DNS = stringPreferencesKey("custom_dns")
         val CONTROLLER_SECRET = stringPreferencesKey("controller_secret")
         val TEST_URL = stringPreferencesKey("test_url")
@@ -126,6 +127,7 @@ class SettingsRepository(
                 amoledBlack = preferences[PreferencesKeys.AMOLED_BLACK] ?: false,
                 showSpeedInNotification = preferences[PreferencesKeys.SHOW_SPEED_NOTIFICATION] ?: true,
                 allowXraySystemDns = preferences[PreferencesKeys.XRAY_SYSTEM_DNS] ?: false,
+                allowLocalDns = preferences[PreferencesKeys.LOCAL_DNS] ?: false,
                 customDns = preferences[PreferencesKeys.CUSTOM_DNS] ?: "",
                 controllerSecret = resolveControllerSecret(preferences[PreferencesKeys.CONTROLLER_SECRET]),
                 testUrl = preferences[PreferencesKeys.TEST_URL]
@@ -433,6 +435,10 @@ class SettingsRepository(
         context.dataStore.edit { it[PreferencesKeys.XRAY_SYSTEM_DNS] = enabled }
     }
 
+    suspend fun updateLocalDns(enabled: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.LOCAL_DNS] = enabled && it[PreferencesKeys.LOCAL_PROXY] != null }
+    }
+
     suspend fun updateCustomDns(dns: String) {
         context.dataStore.edit { it[PreferencesKeys.CUSTOM_DNS] = dns.trim() }
     }
@@ -575,6 +581,7 @@ class SettingsRepository(
         context.dataStore.edit { prefs ->
             if (secret == null) {
                 prefs.remove(PreferencesKeys.LOCAL_SNIFF)
+                prefs.remove(PreferencesKeys.LOCAL_DNS)
                 prefs.remove(PreferencesKeys.LOCAL_HTTP_PORT)
             }
             if (secret == null) prefs.remove(PreferencesKeys.LOCAL_PROXY) else {

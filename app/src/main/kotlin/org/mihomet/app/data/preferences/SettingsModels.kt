@@ -101,6 +101,7 @@ data class AppSettings(
 
     val showSpeedInNotification: Boolean = true,
     val allowXraySystemDns: Boolean = false,
+    val allowLocalDns: Boolean = false,
     val customDns: String = "",
     val controllerSecret: String = "",
     val testUrl: String = "https://www.gstatic.com/generate_204",

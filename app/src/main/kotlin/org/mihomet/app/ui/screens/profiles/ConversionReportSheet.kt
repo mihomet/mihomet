@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.mihomet.app.BuildConfig
 import org.mihomet.app.R
+import org.mihomet.app.core.config.ConversionIssueCode
 import org.mihomet.app.core.config.WarningLocalizer
 import org.mihomet.app.core.stringRes
 import org.mihomet.app.ui.components.DiagnosticExportActions
@@ -63,7 +64,20 @@ fun ConversionReportSheet(
                     }
                     if (report.duplicateNodes > 0) Text(stringResource(R.string.conversion_report_duplicates, report.duplicateNodes))
                 }
-                if (descriptions.isEmpty() && failure == null) Text(stringResource(if (report == null) R.string.conversion_report_unavailable else R.string.conversion_report_complete), color = MaterialTheme.colorScheme.primary)
+                if (descriptions.isEmpty() && failure == null && report?.settings.isNullOrEmpty()) Text(stringResource(if (report == null) R.string.conversion_report_unavailable else R.string.conversion_report_complete), color = MaterialTheme.colorScheme.primary)
+            }
+            if (report != null && report.settings.isNotEmpty()) {
+                item {
+                    Text(stringResource(R.string.report_settings), style = MaterialTheme.typography.titleMedium)
+                    for (note in report.settings.distinctBy { it.code }) {
+                        when (note.code) {
+                            ConversionIssueCode.LOCAL_PROXY_OVERRIDE -> Text(stringResource(R.string.report_local_proxy))
+                            ConversionIssueCode.LOCAL_DNS_CONSENT -> Text(stringResource(R.string.report_local_dns))
+                            ConversionIssueCode.SYSTEM_DNS_CONSENT -> Text(stringResource(R.string.conv_system_dns_consent, note.path))
+                            else -> Unit
+                        }
+                    }
+                }
             }
             if (onApplyPorts != null) diagnostic.localPorts?.let { ports ->
                 item {

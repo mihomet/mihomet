@@ -465,7 +465,7 @@ class ProfilesViewModel(
     private fun showConversionResult(message: String, result: ProfileRefreshResult): String {
         val diagnostic = ConversionDiagnostic(result.outcome.report, result.outcome.warnings,
             sourcePayload = result.sourcePayload, localPorts = result.outcome.localPorts)
-        reportFlow.value = diagnostic.takeIf { it.safeWarnings.isNotEmpty() }
+        reportFlow.value = diagnostic.takeIf { it.safeWarnings.isNotEmpty() || it.localPorts != null || !it.report?.settings.isNullOrEmpty() }
         return diagnostic.importConfirmation(context, message)
     }
 
