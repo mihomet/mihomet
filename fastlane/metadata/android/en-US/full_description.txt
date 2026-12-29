@@ -1,0 +1,3 @@
+Mihomet is an open-source Android client for Mihomo. Import a compatible subscription or configuration, including supported Clash/Mihomo YAML and Xray/Happ JSON. The conversion report shows which settings carried over and which were skipped.
+
+Standard VPN mode does not require root. Mihomet needs Android 8 or later. Bring your own compatible subscription or configuration: Mihomet does not provide VPN servers.
