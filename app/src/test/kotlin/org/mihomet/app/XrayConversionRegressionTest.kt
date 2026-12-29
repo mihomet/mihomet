@@ -9,13 +9,13 @@ import org.yaml.snakeyaml.Yaml
 @Suppress("UNCHECKED_CAST")
 class XrayConversionRegressionTest {
     @Test fun localSniffingFollowsTheSelectedBranchThroughRuntimeGeneration() {
-        fun source(tag: String, user: String, route: Boolean) = """
+        fun source(tag: String, user: String, route: Boolean, extra: String = "") = """
             {"inbounds":[
               {"protocol":"socks","listen":"127.0.0.1","port":1080,"settings":{"udp":true},
                "sniffing":{"enabled":true,"routeOnly":$route,"destOverride":["tls","quic","http"]}},
               {"protocol":"http","listen":"127.0.0.1","port":1081,"settings":{},
                "sniffing":{"enabled":true,"routeOnly":false,"destOverride":["tls","http","quic"]}}],
-             "outbounds":[${node(tag, user)}],
+             "outbounds":[${node(tag, user)}$extra],
              "routing":{"rules":[{"domain":["full:$tag.invalid"],"outboundTag":"$tag"}]}}
         """
         val first = source("primary", "11111111-2222-4333-8444-555555555555", true)
@@ -35,6 +35,31 @@ class XrayConversionRegressionTest {
         if (!BuildConfig.LOCAL_SNIFF || !BuildConfig.LOCAL_AUTH || !BuildConfig.XRAY_ROUTING_SCOPES) {
             assertFalse(yaml.contains(XrayLocalSniff.KEY))
             return
+        }
+        if (BuildConfig.LOCAL_SPLIT) {
+            val report = requireNotNull(converted.report)
+            assertEquals(2, report.settings.count { it.code == ConversionIssueCode.LOCAL_PROXY_OVERRIDE })
+            assertEquals(report, ConversionReport.fromJson(report.toJson()))
+            assertTrue(report.issues.none { it.code == ConversionIssueCode.LOCAL_PROXY_OVERRIDE })
+            for (bad in listOf(second.replace("1081", "1082"), second.replace("quic", "unknown"))) {
+                assertTrue(outcome("[$first,$bad]").report!!.issues.any { it.code == ConversionIssueCode.LOCAL_PROXY_OVERRIDE })
+            }
+        }
+        if (BuildConfig.LOCAL_DNS) {
+            val dns = source("primary", "11111111-2222-4333-8444-555555555555", true,
+                """,{"protocol":"dns","tag":"resolver","settings":{"nonIPQuery":"skip"}}""")
+                .replace(""""rules":[""", """"rules":[{"port":"53","outboundTag":"resolver"},""")
+            val result = outcome(dns)
+            assertTrue(result.report?.toJson(), result.yaml.contains("xray-local-skip: true"))
+            assertTrue(result.report!!.settings.any { it.code == ConversionIssueCode.LOCAL_DNS_CONSENT })
+            assertTrue(outcome(dns.replace("53", "54")).report!!.issues.any { it.code == ConversionIssueCode.DNS_RESOLVER_SUBSTITUTED })
+            val login = org.mihomet.app.data.preferences.LocalProxyLogin("ba".repeat(16))
+            for (enabled in listOf(false, true)) for (auth in listOf(null, login)) {
+                val options = org.mihomet.app.data.preferences.AppSettings(localProxy = auth, allowLocalDns = enabled)
+                val runtime = ConfigGenerator.generateRuntimeConfig(result.yaml, options, 42)
+                assertEquals(enabled && auth != null, "allow-original-dns: true" in runtime)
+                assertEquals(enabled && auth != null, "mihomet.local.original-dns" in runtime)
+            }
         }
         val prefs = org.mihomet.app.data.preferences.AppSettings(
             localProxy = org.mihomet.app.data.preferences.LocalProxyLogin("ab".repeat(16)),

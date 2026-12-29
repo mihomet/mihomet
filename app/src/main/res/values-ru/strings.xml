@@ -653,4 +653,9 @@
     <string name="settings_xray_system_dns">Системный DNS для Xray</string>
     <string name="settings_xray_system_dns_hint">Разрешить всем профилям Xray с localhost отправлять запросы через Android вне туннеля. При выключении используются следующие серверы профиля. Приоритет у DNS, заданного вручную. Переподключитесь после изменения.</string>
     <string name="conv_system_dns_consent">%1$s — Для localhost нужен доступ к системному DNS в расширенных настройках. По умолчанию используются следующие DNS-серверы профиля.</string>
+    <string name="settings_local_dns">Исходный DNS локального прокси</string>
+    <string name="settings_local_dns_hint">Для правил Xray skip разрешить запросы кроме A и AAAA напрямую к публичному DNS на порту 53. Имена могут быть видны сети. Только для клиентов с паролем. После изменения переподключитесь.</string>
+    <string name="report_settings">Управляется в настройках</string>
+    <string name="report_local_dns">Для skip доступен исходный DNS локального прокси. По умолчанию, в TUN и TProxy, а также для частных адресов и других портов используется DNS приложения. Ответы могут отличаться.</string>
+    <string name="report_local_proxy">HTTP и SOCKS5 выключены по умолчанию. При включении нужны логин и пароль. Порты и распознавание трафика настраиваются отдельно. Для UDP клиент должен указать свой порт.</string>
 </resources>

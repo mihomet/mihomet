@@ -617,8 +617,8 @@ fun ExpressiveProfileCard(
                 }
             }
             Text(dates.format(Date(profile.lastUpdated)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (report != null && report.issues.isNotEmpty()) {
-                AssistChip(onClick = onReport, label = { Text(stringResource(R.string.conversion_report_warning_count, report.issues.size)) },
+            if (report != null && (report.issues.isNotEmpty() || report.settings.isNotEmpty())) {
+                AssistChip(onClick = onReport, label = { Text(if (report.issues.isEmpty()) stringResource(R.string.report_settings) else stringResource(R.string.conversion_report_warning_count, report.issues.size)) },
                     leadingIcon = { Icon(Icons.Default.Info, null, Modifier.size(18.dp)) })
             }
             val used = (profile.uploadUsed.toDouble() + profile.downloadUsed.toDouble()).coerceAtLeast(0.0)
