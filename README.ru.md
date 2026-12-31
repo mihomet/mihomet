@@ -5,7 +5,7 @@
 
 Русская версия README. Английская (основная): [README.md](README.md).
 
-**Начать здесь:** [Сайт](https://mihomet.github.io/mihomet/) · [Скачать подписанный APK](https://github.com/mihomet/mihomet/releases/latest) · [Первое подключение](docs/quick-start.ru.md) · [Новости в Telegram](https://t.me/Mihomet_VPN)
+**Начать здесь:** [Сайт](https://mihomet.cmd.page/) · [Скачать подписанный APK](https://github.com/mihomet/mihomet/releases/latest) · [Первое подключение](docs/quick-start.ru.md) · [Новости в Telegram](https://t.me/Mihomet_VPN)
 
 Нужна своя подписка или конфигурация: встроенных VPN-серверов нет. Для большинства телефонов нужен APK `arm64-v8a`; обычному VPN-режиму root не требуется. Импортируйте подписку в разделе **«Подписки»**, проверьте отчёт конвертации, выберите сервер и подключитесь. Пошаговая настройка, частые проблемы и безопасная отправка отзыва — в [краткой инструкции](docs/quick-start.ru.md).
 
