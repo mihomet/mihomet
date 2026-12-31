@@ -133,6 +133,8 @@ Grab a prebuilt APK from the [Releases](https://github.com/mihomet/mihomet/relea
 
 > GitHub Releases is the distribution channel for the project's signed APKs.
 
+**Optional:** [Add Mihomet to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522org.mihomet.app%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fmihomet%252Fmihomet%2522%252C%2522author%2522%253A%2522mihomet%2522%252C%2522name%2522%253A%2522Mihomet%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Afalse%252C%255C%2522includeDrafts%255C%2522%253Afalse%252C%255C%2522fallbackToOlderReleases%255C%2522%253Afalse%252C%255C%2522autoApkFilterByArch%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255EMihomet-.%252A-%2528arm64-v8a%257Carmeabi-v7a%257Cx86_64%2529%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522invertAPKFilter%255C%2522%253Afalse%252C%255C%2522trackOnly%255C%2522%253Afalse%257D%2522%257D) if you prefer managing updates there. It tracks stable releases from the same GitHub repository and filters APKs by device architecture. Confirm the import and check the selected APK before installing.
+
 ---
 
 ## 🛠 Building

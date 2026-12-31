@@ -132,6 +132,8 @@
 
 > Подписанные APK проекта распространяются через GitHub Releases.
 
+**Дополнительно:** [Добавить Mihomet в Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522org.mihomet.app%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fmihomet%252Fmihomet%2522%252C%2522author%2522%253A%2522mihomet%2522%252C%2522name%2522%253A%2522Mihomet%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522includePrereleases%255C%2522%253Afalse%252C%255C%2522includeDrafts%255C%2522%253Afalse%252C%255C%2522fallbackToOlderReleases%255C%2522%253Afalse%252C%255C%2522autoApkFilterByArch%255C%2522%253Atrue%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255EMihomet-.%252A-%2528arm64-v8a%257Carmeabi-v7a%257Cx86_64%2529%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522invertAPKFilter%255C%2522%253Afalse%252C%255C%2522trackOnly%255C%2522%253Afalse%257D%2522%257D), если удобнее управлять обновлениями через него. Obtainium отслеживает стабильные релизы из того же репозитория GitHub и фильтрует APK по архитектуре устройства. Подтвердите импорт и проверьте выбранный APK перед установкой.
+
 ---
 
 ## 🛠 Сборка проекта
