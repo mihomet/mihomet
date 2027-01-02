@@ -198,8 +198,8 @@ The GitHub release workflows keep the keystore in the `KEYSTORE_BASE64` reposito
   traffic coverage across devices.
 - **Do not use it on your primary phone** for banking or work data. Use a separate profile/device, a throwaway subscription, and avoid the root mode.
 - Verify APKs against the file SHA-256 values in the [matching GitHub release](https://github.com/mihomet/mihomet/releases) (the [latest stable release API](https://api.github.com/repos/mihomet/mihomet/releases/latest) exposes asset digests) and the project signing-certificate fingerprint `b85405a2fae2ef6df0ce370f8a89d6d68e1216380f919def5b32e060ae3110f4`.
-- An `x-hwid` device header (a stable device identifier) is sent by default — if you distrust your panel, disable it in Settings → Subscriptions.
+- In v1.4.0, a stable, derived `x-hwid` device identifier is sent to the configured subscription provider by default. If it is not required, turn it off in Settings → Subscriptions **and** remove any explicit `x-hwid` header in the profile: per-profile headers take precedence. Review the [data handling and privacy notes](docs/data-handling.md).
 
 ## ⚖️ License
 
-Distributed under [GPL-3.0](LICENSE) because it bundles the mihomo core binary (GPL-3.0). The corresponding source of the bundled core (patch + build scripts): <https://github.com/mihomet/core>; upstream: <https://github.com/MetaCubeX/mihomo>.
+Distributed under [GPL-3.0](LICENSE) because it bundles the mihomo core binary (GPL-3.0). For stable v1.4.0, the [exact corresponding core source archive and build recipe](https://github.com/mihomet/core/releases/tag/core-v1.19.35-mihomet.2) are available with the pinned core release. Fork: <https://github.com/mihomet/core>; upstream: <https://github.com/MetaCubeX/mihomo>. Third-party components retain their own licenses. For a different app version, use its matching tag and core pin.

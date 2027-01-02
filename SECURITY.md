@@ -25,12 +25,16 @@ against devices you do not own.
 ### Bundled core
 
 - Mihomet does **not** ship the stock [MetaCubeX mihomo](https://github.com/MetaCubeX/mihomo)
-  binary. It bundles the **patched build published at
-  [github.com/mihomet/core](https://github.com/mihomet/core/releases)**: mihomo
-  v1.19.34 with a non-root TUN fix (patch idea: [Tropa](https://github.com/Tropa-App), GPL-3.0 —
-  stock core fails reading `/data/system/packages.xml` without root).
-- **GPL-3.0 source offer:** the complete corresponding source of the bundled GPL
-  core is the `mihomet/core` repository (patch + reproducible build script).
+  binary. Stable app v1.4.0 bundles the patched
+  [core-v1.19.35-mihomet.2 release](https://github.com/mihomet/core/releases/tag/core-v1.19.35-mihomet.2),
+  based on upstream Mihomo v1.19.35, including the non-root TUN fix
+  (patch idea: [Tropa](https://github.com/Tropa-App), GPL-3.0).
+  The actual selected runtime core may differ after an explicit root-core update.
+- **GPL-3.0 corresponding source:** the exact bundled core release publishes
+  `mihomet-core-v1.19.35-mihomet.2-source.tar.gz`, with fork and upstream source,
+  patch, licenses, build recipe and verifier. See the [release assets and source links](https://github.com/mihomet/core/releases/tag/core-v1.19.35-mihomet.2).
+  For other app versions, use the core pin from the matching app tag. The app's
+  own source and license are available in this repository.
 - **Build-time integrity:** the exact release is pinned in
   `gradle/mihomo-core.properties`; the Gradle `downloadMihomoCore` task verifies
   the sha256 (and byte size) of every ABI before the binary enters the APK. CI
@@ -94,6 +98,9 @@ against devices you do not own.
   disabling certificate verification.
 
 ### Diagnostics and optional analytics
+
+See [data handling and privacy](docs/data-handling.md) for what stays on the
+device, provider-facing requests, analytics and diagnostic sharing.
 
 Source export and optional analytics shipped in v1.3.9; the subscription and
 secret-write hardening above is included starting with 1.3.10-beta1.

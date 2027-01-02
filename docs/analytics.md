@@ -2,8 +2,11 @@
 
 Mihomet analytics is optional and disabled by default. The integration is available
 only in builds configured with a supported Aptabase app key; the published v1.3.8
-release was built without one. It uses the Aptabase Kotlin SDK only after the user
-enables the setting.
+release was built without one. The three official v1.4.0 ABI APKs contain an
+EU-region app identifier; this establishes the build configuration, not that any
+analytics event was delivered or that a particular user opted in. It uses the
+Aptabase Kotlin SDK only after the user enables the setting. See [data handling
+and privacy](data-handling.md) for the wider client data flows.
 
 ## Build configuration
 
